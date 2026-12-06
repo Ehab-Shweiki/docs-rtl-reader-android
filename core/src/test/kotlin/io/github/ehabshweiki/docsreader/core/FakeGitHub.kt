@@ -79,6 +79,181 @@ class FakeGitHub(
 
     private val ids = AtomicLong(1000)
 
+    // ───────── تسجيل الدخول برمز الجهاز (تطبيق GitHub) ─────────
+
+    /** معرّفات التطبيقات التي يُقبل الدخول بها. */
+    val clients: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** طلب دخول ينتظر أن يكتب المستخدم [userCode] «على GitHub»: [approve] أو [deny]. */
+    class Device(val deviceCode: String, val userCode: String, val expiresAt: Long) {
+        @Volatile var login: String? = null
+        @Volatile var denied = false
+    }
+
+    val devices = CopyOnWriteArrayList<Device>()
+
+    /** المهلة بين سؤالين كما تُعلن للتطبيق، بالثواني. الخادم لا يفرضها إلا بـ [slowDownOnce]. */
+    @Volatile var deviceInterval = 5
+    @Volatile var deviceLifetime = 900L
+
+    /** عمر الرمز الصادر بالثواني (8 ساعات عند GitHub)، وعمر رمز التجديد. */
+    @Volatile var tokenLifetime = 28_800L
+    @Volatile var refreshLifetime = 15_897_600L
+
+    /** السؤال التالي يُجاب بـ slow_down مرة واحدة. */
+    @Volatile var slowDownOnce = false
+
+    /** كأن «Enable Device Flow» غير مفعّل في التطبيق المسجَّل. */
+    @Volatile var deviceFlowDisabled = false
+
+    /** رمز تجديد صالح: صاحبه، والرمز الذي صدر معه. */
+    class Grant(val user: User, val access: String)
+
+    val refreshTokens = ConcurrentHashMap<String, Grant>()
+
+    /** متى ينتهي كل رمز صادر عن تسجيل الدخول، بالميلي ثانية. */
+    private val expiry = ConcurrentHashMap<String, Long>()
+
+    private val random = java.security.SecureRandom()
+
+    private fun randomText(length: Int, alphabet: String) = String(CharArray(length) { alphabet[random.nextInt(alphabet.length)] })
+
+    /** المستخدم أذن للتطبيق: يكتب الرمز على صفحة GitHub. يعيد false إن لم يُعرف الرمز. */
+    fun approve(userCode: String, login: String): Boolean {
+        val device = devices.firstOrNull { it.userCode == userCode && !it.denied } ?: return false
+        device.login = login
+        return true
+    }
+
+    /** المستخدم ضغط «إلغاء» على صفحة GitHub. */
+    fun deny(userCode: String): Boolean {
+        val device = devices.firstOrNull { it.userCode == userCode } ?: return false
+        device.denied = true
+        return true
+    }
+
+    /** الرمز انتهى عمره، كما بعد 8 ساعات. */
+    fun expire(token: String) {
+        expiry[token] = 0
+    }
+
+    /** صاحب الرمز، أو null إن لم يُعرف أو انتهى. */
+    fun userOf(token: String): User? {
+        val user = users[token] ?: return null
+        val until = expiry[token] ?: return user
+        return user.takeIf { System.currentTimeMillis() < until }
+    }
+
+    private fun issue(user: User): JsonObject {
+        val access = "ghu_" + randomText(36, ALNUM)
+        val refresh = "ghr_" + randomText(40, ALNUM)
+        users[access] = user
+        expiry[access] = System.currentTimeMillis() + tokenLifetime * 1000
+        refreshTokens[refresh] = Grant(user, access)
+        return buildJsonObject {
+            put("access_token", access)
+            put("expires_in", tokenLifetime)
+            put("refresh_token", refresh)
+            put("refresh_token_expires_in", refreshLifetime)
+            put("token_type", "bearer")
+            put("scope", "")
+        }
+    }
+
+    private fun form(ex: HttpExchange): Map<String, String> {
+        val text = listOf(ex.requestURI.rawQuery.orEmpty(), ex.requestBody.readBytes().toString(Charsets.UTF_8)).filter { it.isNotEmpty() }.joinToString("&")
+        return text.split('&').filter { '=' in it }.associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+    }
+
+    private fun error(ex: HttpExchange, code: String, extra: Map<String, Int> = emptyMap()) = ex.reply(
+        200,
+        buildJsonObject {
+            put("error", code)
+            put("error_description", "fake: $code")
+            extra.forEach { (k, v) -> put(k, v) }
+        }.toString(),
+    )
+
+    /** صفحات تسجيل الدخول: بلا رمز، وأخطاؤها تعود بـ 200 وحقل error كما في GitHub. */
+    private fun login(ex: HttpExchange, path: String): Boolean {
+        when ("${ex.requestMethod} $path") {
+            "POST /login/device/code" -> {
+                val f = form(ex)
+                if (f["client_id"] !in clients) return true.also { error(ex, "incorrect_client_credentials") }
+                if (deviceFlowDisabled) return true.also { error(ex, "device_flow_disabled") }
+                val device = Device(randomText(40, "0123456789abcdef"), randomText(4, LETTERS) + "-" + randomText(4, LETTERS), System.currentTimeMillis() + deviceLifetime * 1000)
+                devices += device
+                if (verbose) println("device code issued: user_code=${device.userCode}")
+                ex.reply(
+                    200,
+                    buildJsonObject {
+                        put("device_code", device.deviceCode)
+                        put("user_code", device.userCode)
+                        put("verification_uri", "http://${ex.requestHeaders.getFirst("Host")}/login/device")
+                        put("expires_in", deviceLifetime)
+                        put("interval", deviceInterval)
+                    }.toString(),
+                )
+            }
+            "POST /login/oauth/access_token" -> {
+                val f = form(ex)
+                if (f["client_id"] !in clients) return true.also { error(ex, "incorrect_client_credentials") }
+                when (f["grant_type"]) {
+                    GitHubAuth.DEVICE_GRANT -> {
+                        val device = devices.firstOrNull { it.deviceCode == f["device_code"] } ?: return true.also { error(ex, "incorrect_device_code") }
+                        val login = device.login
+                        when {
+                            slowDownOnce -> {
+                                slowDownOnce = false
+                                deviceInterval += 5
+                                error(ex, "slow_down", mapOf("interval" to deviceInterval))
+                            }
+                            device.denied -> error(ex, "access_denied")
+                            System.currentTimeMillis() >= device.expiresAt -> error(ex, "expired_token")
+                            login == null -> error(ex, "authorization_pending")
+                            else -> {
+                                // الرمز يُصرف مرة واحدة
+                                devices -= device
+                                val user = users.values.firstOrNull { it.login == login } ?: User(login, "Fake $login")
+                                ex.reply(200, issue(user).toString())
+                            }
+                        }
+                    }
+                    "refresh_token" -> {
+                        // رمز التجديد يُستعمل مرة: يبطل هو والرمز الذي صدر معه
+                        val grant = f["refresh_token"]?.let { refreshTokens.remove(it) } ?: return true.also { error(ex, "bad_refresh_token") }
+                        users.remove(grant.access)
+                        ex.reply(200, issue(grant.user).toString())
+                    }
+                    else -> error(ex, "unsupported_grant_type")
+                }
+            }
+            // ما يفعله المستخدم في المتصفح، للتشغيل المستقل: ?user_code=ABCD-EFGH&login=octo أو &deny=1
+            "POST /_fake/device" -> {
+                val f = form(ex)
+                val code = f["user_code"].orEmpty()
+                val ok = if (f["deny"] != null) deny(code) else approve(code, f["login"] ?: "octo")
+                ex.reply(if (ok) 200 else 404, """{"ok":$ok}""")
+            }
+            // ?login=octo: رموز هذا المستخدم الصادرة عن تسجيل الدخول تنتهي الآن، كما بعد 8 ساعات
+            "POST /_fake/expire" -> {
+                val login = form(ex)["login"]
+                val ended = users.filter { (token, u) -> u.login == login && expiry.containsKey(token) }.keys.onEach(::expire)
+                ex.reply(200, """{"expired":${ended.size}}""")
+            }
+            // ?login=octo: المستخدم سحب الإذن على GitHub: رموزه ورموز تجديدها تبطل
+            "POST /_fake/revoke" -> {
+                val login = form(ex)["login"]
+                users.filter { (token, u) -> u.login == login && expiry.containsKey(token) }.keys.forEach(::expire)
+                refreshTokens.entries.removeIf { it.value.user.login == login }
+                ex.reply(200, """{"revoked":true}""")
+            }
+            "GET /login/device" -> ex.reply(200, "<html><body><h1>Fake GitHub</h1><p>Enter the code shown in the app.</p></body></html>", "text/html; charset=utf-8")
+            else -> return false
+        }
+        return true
+    }
+
     /** كل طلب وصل، ليتحقق الاختبار مما أُرسل فعلاً. */
     val requests = CopyOnWriteArrayList<Seen>()
 
@@ -92,7 +267,7 @@ class FakeGitHub(
 
     val port: Int get() = server.address.port
 
-    fun endpoints(host: String = "127.0.0.1") = GitHubEndpoints(apiBase = "http://$host:$port/api", gitHost = host)
+    fun endpoints(host: String = "127.0.0.1") = GitHubEndpoints(apiBase = "http://$host:$port/api", gitHost = host, loginBase = "http://$host:$port")
 
     fun repoUrl(repo: String, host: String = "127.0.0.1") = "http://$host:$port/$repo.git"
 
@@ -124,10 +299,11 @@ class FakeGitHub(
 
         routes["${ex.requestMethod} $path"]?.let { return it(ex) }
         GIT_PATH.matchEntire(path)?.let { return git(ex, it.groupValues[1], it.groupValues[2]) }
+        if (login(ex, path)) return
         if (!path.startsWith("/api/")) return ex.reply(404, """{"message":"Not Found"}""")
 
         val token = headers["authorization"]?.removePrefix("Bearer ")?.trim()
-        val user = token?.let { users[it] }
+        val user = token?.let(::userOf)
             ?: return ex.reply(401, """{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}""")
         REPO_API.matchEntire(path.removePrefix("/api"))?.let { return repoApi(ex, token, user, it.groupValues[1], it.groupValues[2]) }
         when ("${ex.requestMethod} ${path.removePrefix("/api")}") {
@@ -350,7 +526,7 @@ class FakeGitHub(
         }
         if (repo in privateRepos) {
             val token = basicPassword(ex) ?: return ex.askForLogin()
-            if (!users.containsKey(token)) return ex.askForLogin()
+            if (userOf(token) == null) return ex.askForLogin()
             if (repo in denied[token].orEmpty()) return ex.reply(404, "Repository not found.")
         }
         val pb = ProcessBuilder("git", "http-backend")
@@ -417,6 +593,8 @@ class FakeGitHub(
         private val PULL_REPLIES = Regex("""^pulls/(\d+)/comments/(\d+)/replies$""")
         private val COMMIT_COMMENTS = Regex("""^commits/([0-9a-f]+)/comments$""")
         private val COMMIT = Regex("""^commits/([0-9a-f]+)$""")
+        private const val LETTERS = "BCDFGHJKLMNPQRSTVWXZ"
+        private const val ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         private const val NOT_FOUND = """{"message":"Not Found","documentation_url":"https://docs.github.com/rest"}"""
 
         fun gitAvailable(): Boolean = runCatching {
@@ -427,6 +605,7 @@ class FakeGitHub(
         /**
          * تشغيل مستقل: --port 8099 --repos <dir> --user <token>=<login> --private owner/name --deny <token>=owner/name
          *   --pull owner/name=<head>:<base> (Pull Request مفتوح) --without <token>=<permission> --no-issues owner/name
+         *   --client <id> (معرّف تطبيق يُقبل الدخول به برمز الجهاز) --token-life <ثوانٍ> (عمر الرمز الصادر)
          * الرموز تُعطى عند التشغيل، ولا يُكتب أي رمز في المستودع.
          */
         @JvmStatic
@@ -448,6 +627,8 @@ class FakeGitHub(
             }
             values("--without").forEach { v -> fake.missing.merge(v.substringBefore('='), setOf(v.substringAfter('='))) { a, b -> a + b } }
             fake.issuesDisabled += values("--no-issues")
+            fake.clients += values("--client")
+            values("--token-life").firstOrNull()?.let { fake.tokenLifetime = it.toLong() }
             println("fake GitHub on port ${fake.port}: api at /api, repositories at /<owner>/<name>.git")
             Thread.currentThread().join()
         }

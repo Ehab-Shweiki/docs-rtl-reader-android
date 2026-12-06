@@ -23,8 +23,8 @@ any public repository URL instead of `git://10.0.2.2/sample.git`.
 | MT-09 | Open a file, tap *Compare*, choose an older commit | A rendered diff: added, changed and removed blocks, changed words marked; the arrows jump between changes | same ✅ |
 | MT-10 | Open a source file, compare it with an older commit | Line numbers of both sides, changed characters marked, unchanged lines folded ("N unchanged lines") | same ✅ |
 | MT-11 | Set the device language to Arabic | Every screen mirrored; file names such as `.vscode` read correctly; commit rows keep the id in one piece | same ✅ |
-| MT-12 | Clone a public repository **from GitHub over https** | As MT-02 | not run: the emulator has no internet here; **owner, on a phone** |
-| MT-13 | Use the app for a few minutes on a real phone: scroll long files, switch tabs, rotate | No stutter, no crash | not run; **owner** |
+| MT-12 | Clone a public repository **from GitHub over https** | As MT-02 | 2026-12-06, **the owner on a phone**: "it works excellently" (no detail given) ✅ |
+| MT-13 | Use the app for a few minutes on a real phone: scroll long files, switch tabs, rotate | No stutter, no crash | same ✅ |
 
 ## GitHub account (P3.1)
 
@@ -113,3 +113,25 @@ writes on GitHub" is posted with that user's token through the same calls
 | MT-62 | Sign in with a token that cannot read pull requests (fake: `--without <token>=pull_requests`); *Update* | A message says the comments were not read and names `pull_requests=read`, with *GitHub account*. The discussions read earlier stay | ✅ |
 | MT-63 | In the panel: *Open on GitHub* under a discussion; *Edit* then *Delete* on a reply not sent yet | The browser opens at the last comment of the discussion. The form opens with the reply's text and "Reply to @author"; after *Delete* the discussion is as before, and *Undo* brings the reply back | ✅ (nothing reached the fake) |
 | MT-64 | **Real GitHub, on a phone**: write a review comment on a line of a pull request on github.com and a comment on a line of a commit; *Update* in the app; reply to both from the app; look at github.com. Then push a commit that changes the commented line, and *Update* | Both comments on their lines in the app; both replies on github.com (the first inside the review discussion, the second as a new comment on the same line of the commit); after the push the first discussion is counted as "on an earlier version" | not run: no real token may be given to a session; **owner** |
+
+## Sign in with GitHub (P3.5)
+
+On an emulator: the debug build and the fake GitHub started with `--client fake-client`;
+the user's part in the browser is played with `curl`
+([how](README.md#fake-github)). On a phone: the real GitHub, after the owner has
+registered the GitHub App ([how](../github-app.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-65 | Settings: *Sign in with GitHub*; *Copy the code and open GitHub*; approve on GitHub; come back | A code of eight letters. The browser opens GitHub's page for the code. Back in the app the account appears by itself within a few seconds, with "the sign-in renews itself" | 2026-12-06, Android 9 emulator, fake GitHub ✅ |
+| MT-66 | Start a sign-in and cancel it **on GitHub** | "The request was cancelled on GitHub. Nothing was changed." | same ✅ |
+| MT-67 | Start a sign-in and tap *Cancel* in the app | The sign-in button is back; the app stops asking GitHub | same ✅ |
+| MT-68 | Signed in this way, add a private repository | It clones and opens | same ✅ |
+| MT-69 | Eight hours later (fake: `POST /_fake/expire?login=octo`), tap *Update* | The update works and nothing is said about the sign-in: the app renewed the token | same ✅ |
+| MT-70 | Close the app and open it again | Still signed in; no token is stored in the clear | same ✅ |
+| MT-71 | Withdraw the permission on GitHub (Settings -> Applications -> Authorized GitHub Apps; fake: restart it or `POST /_fake/revoke?login=octo`), then *Update* or add a private repository | "Your GitHub sign-in has ended ..." with *Sign in*; the account is signed out; the cloned repositories stay readable | same ✅ |
+| MT-72 | Signed out: *Use an access token instead* | The token form of MT-14, with a link back to *Sign in with GitHub*; a pasted token signs in | same ✅ |
+| MT-73 | A build whose client id GitHub does not know (fake: start it without `--client`) | A message under the button: GitHub does not accept this sign-in from this build, use an access token instead, and GitHub's answer | same ✅ |
+| MT-74 | Arabic interface: the code and the sentences around it | The code reads left to right; punctuation stays at the end of each sentence | same ✅ |
+| MT-75 | **Real GitHub, on a phone**, after the GitHub App is registered and its client id is in the build: sign in with the code; install the GitHub App on one private repository; clone it; comment and reply; use the app again the next day (the token has been renewed by then); withdraw the permission on GitHub and tap *Update* | Each step as in MT-65 to MT-71, and the approval page on GitHub names the GitHub App and lists Contents, Pull requests and Issues | not run: the GitHub App is not registered yet; **owner** |
+

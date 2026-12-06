@@ -2,8 +2,10 @@
 
 # The GitHub token
 
-> How to create the personal access token the app asks for, and what each permission
-> is for. Why a token and how it is stored: [ADR-0004](adr/0004-github-token-auth.md).
+> How to create the personal access token the app accepts, and what each permission
+> is for. Since P3.5 this is the **second** way to sign in, behind *Use an access token
+> instead*; the first is [Sign in with GitHub](github-app.md). Why a token and how it is
+> stored: [ADR-0004](adr/0004-github-token-auth.md).
 
 ## Fine-grained token (recommended)
 
@@ -35,7 +37,7 @@ is more than the app needs.
 
 ## In the app
 
-Settings -> GitHub account. *Create a token* opens GitHub's page with the name and the
+Settings -> GitHub account -> *Use an access token instead*. *Create a token* opens GitHub's page with the name and the
 three permissions above already filled in: choose the repositories and the expiry
 (GitHub proposes 30 days), generate, copy. Then paste the token and tap *Sign in*. The app checks it, shows the account
 name, and keeps the token encrypted on the device. *Sign out* deletes it. A token that

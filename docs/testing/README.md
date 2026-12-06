@@ -75,6 +75,9 @@ java -cp "$(cat core/build/fake-github.classpath)" io.github.ehabshweiki.docsrea
 #   --pull <owner>/<name>=<head>:<base>   an open pull request (numbered 1, 2... per repository)
 #   --without <token>=<permission>        a token without pull_requests, issues or contents
 #   --no-issues <owner>/<name>            a repository with issues turned off
+# for "Sign in with GitHub":
+#   --client <id>                         a GitHub App whose device flow is accepted (the debug build sends fake-client)
+#   --token-life <seconds>                how long an issued token lasts (28800 as on GitHub)
 ```
 
 It answers the calls the app makes to send a comment: the open pull request of a
@@ -95,6 +98,18 @@ curl -s -X POST -H "Authorization: Bearer $OTHER" http://127.0.0.1:8099/api/repo
 
 The JVM tests add entries to `reviewComments` and `commitComments` directly for what
 the calls cannot produce: an outdated comment, one on a removed line.
+
+It answers the **device flow** of a GitHub App (`/login/device/code`,
+`/login/oauth/access_token`, the refresh included) and issues tokens that end. What
+the user does in the browser is done with `curl`; the code to type is printed in the
+fake's log (`device code issued: user_code=...`):
+
+```sh
+curl -X POST "http://127.0.0.1:8099/_fake/device?user_code=ABCD-EFGH&login=octo"   # approve as octo
+curl -X POST "http://127.0.0.1:8099/_fake/device?user_code=ABCD-EFGH&deny=1"       # cancel
+curl -X POST "http://127.0.0.1:8099/_fake/expire?login=octo"    # the tokens of octo's sign-in end now
+curl -X POST "http://127.0.0.1:8099/_fake/revoke?login=octo"    # octo withdrew the permission
+```
 
 A **debug** build is pointed at it with an intent extra (and back with `off`):
 

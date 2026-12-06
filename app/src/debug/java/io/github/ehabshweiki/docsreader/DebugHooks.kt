@@ -25,6 +25,10 @@ object DebugHooks {
     fun endpoints(context: Context): GitHubEndpoints {
         val base = prefs(context).getString(KEY, null) ?: return GitHubEndpoints()
         val host = base.toUri().host ?: return GitHubEndpoints()
-        return GitHubEndpoints(apiBase = "$base/api", gitHost = host)
+        return GitHubEndpoints(apiBase = "$base/api", gitHost = host, loginBase = base)
     }
+
+    /** معرّف تطبيق GitHub لتسجيل الدخول. الخادم الوهمي يُشغَّل بـ --client fake-client. */
+    fun clientId(context: Context): String? =
+        if (prefs(context).getString(KEY, null) != null) "fake-client" else BuildConfig.GITHUB_CLIENT_ID.takeIf { it.isNotBlank() }
 }

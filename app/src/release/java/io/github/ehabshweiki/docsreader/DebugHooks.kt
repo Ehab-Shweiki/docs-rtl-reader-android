@@ -11,4 +11,7 @@ object DebugHooks {
 
     @Suppress("UNUSED_PARAMETER")
     fun endpoints(context: Context): GitHubEndpoints = GitHubEndpoints()
+
+    @Suppress("UNUSED_PARAMETER")
+    fun clientId(context: Context): String? = BuildConfig.GITHUB_CLIENT_ID.takeIf { it.isNotBlank() }
 }

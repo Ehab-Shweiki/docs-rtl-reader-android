@@ -13,7 +13,7 @@
 | Technology | The best-performing option: native Kotlin with a WebView for the viewer ([ADR-0001](adr/0001-native-shell-webview-viewer.md)) |
 | Viewer code | Copied from the VS Code extension `markdown-rtl-diff`, not shared ([ADR-0003](adr/0003-copied-viewer-core.md)) |
 | Hosts | Any git host for reading; do not go deep into other platforms' APIs while it is complicated. GitHub only for accounts and comments |
-| Sign-in | A **personal access token**, not OAuth ([ADR-0004](adr/0004-github-token-auth.md)) |
+| Sign-in | First a **personal access token** ([ADR-0004](adr/0004-github-token-auth.md)). After trying the app (2026-12-06): connect **directly to GitHub after giving permission, in a safer way, "as the Claude app does"**, then ask which repository; keep cloning from any link. Built as a GitHub App over the device flow, the token kept as the second way ([ADR-0006](adr/0006-github-app-sign-in.md)) |
 | Comment types | The proposed set is enough; **fewer options and shorter forms are preferred** ([ADR-0005](adr/0005-comment-targets.md)) |
 | Distribution | An APK is enough for now; keep the way to Google Play open (bundle built by CI, separate signing key) |
 | Phase order | As in the [roadmap](roadmap/README.md); private repositories came with phase 3 |
@@ -24,6 +24,8 @@
 - Replies in Modern Standard Arabic.
 - No pull request unless asked. Work is pushed to the branch the session was given.
 - Honest reports: what was not tested is said plainly.
+- The owner reports in a few words ("it works excellently", "steps 2-5 not done"): record
+  exactly that, and do not read more into it.
 
 ## Lessons about this environment
 
@@ -97,3 +99,20 @@
   `dumpsys`, `screencap` hangs): restart it; the app's data survives. An intent sent
   before the app has drawn is lost: wait for `Displayed …MainActivity` in logcat.
 - **Running the device tests uninstalls the app**: do the manual cases first.
+- **GitHub facts used for the sign-in** (read from the source of GitHub's documentation,
+  `raw.githubusercontent.com/github/docs/main/content/apps/...`, which is reachable when
+  docs.github.com is not): the device flow of a GitHub App needs no client secret; a
+  refresh needs none either "unless ... generated using the device flow" is the
+  exception stated for `client_secret`; errors come back as HTTP 200 with an `error`
+  field; `slow_down` adds 5 seconds and returns the new `interval`; a used refresh
+  token and its access token stop working. Not found there: the fields of the token
+  answer for a GitHub App, the git user name for such a token, whether the
+  registration form demands a callback URL. The REST pages in that repository are
+  stubs (the endpoint text is generated elsewhere).
+- **The GitHub App is the owner's to register** ([github-app.md](github-app.md)); its
+  client id and slug go into `gradle.properties` (both public). Until then *Sign in
+  with GitHub* runs against the fake only (`--client fake-client`).
+- **`adb shell input text` drops characters** of a long string on the slow emulator:
+  type a token in parts of about 13 characters and check the count of dots.
+- **`uiautomator dump` fails while a progress spinner turns** ("could not get idle
+  state"): tap by coordinates taken from an earlier dump.

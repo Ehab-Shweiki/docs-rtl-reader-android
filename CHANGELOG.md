@@ -6,6 +6,20 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased] - 0.2.0, phase 3: review
 
+### P3.5 Sign in with GitHub
+
+- **Sign in with GitHub** in Settings: the app shows a short code, you type it on
+  GitHub in your browser and approve, and the account appears in the app. The app
+  never sees your password, and no token is copied by hand.
+- The sign-in reaches only the repositories you install the GitHub App on, with three
+  permissions (Contents read; Pull requests and Issues read and write).
+- Its token lasts 8 hours and **renews itself**; a sign-in ended on GitHub (not used
+  for six months, or the permission withdrawn) says so and asks for a new one.
+- The pasted **access token still works**, behind *Use an access token instead*.
+- This needs a GitHub App registered by the owner ([how](docs/github-app.md)); a build
+  without its client id offers the access token only.
+- Messages that named "the token" now say "your sign-in", for both ways.
+
 ### P3.4 Comments from GitHub, and replies
 
 - **Update** now also brings what was said on GitHub: the review comments of the

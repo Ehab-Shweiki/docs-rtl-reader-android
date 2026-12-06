@@ -1,0 +1,61 @@
+[↑ docs](README.md) · [Root](../README.md)
+
+# The GitHub App behind "Sign in with GitHub"
+
+> What the owner registers once on github.com so that the app can offer *Sign in with
+> GitHub*, and what a user sees. Why this way: [ADR-0006](adr/0006-github-app-sign-in.md).
+> The other way to sign in, a pasted token: [github-token.md](github-token.md).
+
+## Register the GitHub App (the owner, once)
+
+On github.com: Settings -> Developer settings -> GitHub Apps -> **New GitHub App**
+(`https://github.com/settings/apps/new`).
+
+| Field | Value |
+| --- | --- |
+| GitHub App name | for example `Docs RTL Reader` (must be free on GitHub; it becomes the address `github.com/apps/docs-rtl-reader`, and the last part is the **slug**) |
+| Homepage URL | the repository's address |
+| Callback URL | leave empty; if the form insists, repeat the homepage address (the device flow never uses it) |
+| Expire user authorization tokens | keep **checked** |
+| Request user authorization (OAuth) during installation | leave unchecked |
+| **Enable Device Flow** | **check** |
+| Webhook -> Active | **uncheck** |
+| Repository permissions | **Contents**: Read-only · **Pull requests**: Read and write · **Issues**: Read and write (Metadata: Read-only is added by GitHub) |
+| Where can this GitHub App be installed? | *Only on this account* if you alone use the app; *Any account* if other people will read their own repositories with it |
+
+After *Create GitHub App*, the app's page shows the **Client ID** (it starts with
+`Iv`). Do **not** generate a client secret: the app has no use for one.
+
+Then give the two values to the build, in [`gradle.properties`](../gradle.properties):
+
+```
+githubAppClientId=Iv23...
+githubAppSlug=docs-rtl-reader
+```
+
+Both are public (the client id is sent in the clear to anyone who signs in), so they
+are committed. With them empty the app offers the pasted token only.
+
+## What a user does
+
+1. Settings -> GitHub account -> **Sign in with GitHub**. The app shows a code of eight
+   letters.
+2. *Copy the code and open GitHub*: the browser opens `github.com/login/device`. Paste
+   the code, check that the page names this GitHub App, approve.
+3. Back in the app the account appears by itself within a few seconds.
+4. The first time, the GitHub App must also be **installed** on the repositories to
+   read: `https://github.com/apps/<slug>/installations/new`, choose the account, then
+   *Only select repositories*. Without this the sign-in works but reaches no private
+   repository.
+
+To take a repository away, or add one: GitHub -> Settings -> Applications ->
+*Installed GitHub Apps* -> Configure. To withdraw the sign-in itself: the same page,
+*Authorized GitHub Apps* -> Revoke.
+
+## What the app can and cannot do with it
+
+- Read the contents of the installed repositories, read and write pull request
+  comments and issues there. Nothing else, and no other repository.
+- The token lasts 8 hours and is renewed by the app; a sign-in not used for six months
+  ends. *Sign out* deletes it from the device.
+- An organisation's owner may have to approve the installation.

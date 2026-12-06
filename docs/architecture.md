@@ -10,8 +10,8 @@
 | Part | Language | Owns | Depends on | Tests |
 | --- | --- | --- | --- | --- |
 | [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones. Bundled into one script the app ships as an asset | markdown-it, diff, highlight.js | `npm test` (Node) |
-| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; comments (model, store, following lines between versions, choosing the form and the text sent to GitHub, reading the comments on GitHub and placing them) | JGit, kotlinx.serialization | `./gradlew :core:test` |
-| [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store | `core`, the built `web` bundle | on a device |
+| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; the sign-in with a GitHub App (device flow) and the session that renews its token; comments (model, store, following lines between versions, choosing the form and the text sent to GitHub, reading the comments on GitHub and placing them) | JGit, kotlinx.serialization | `./gradlew :core:test` |
+| [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store (a `TokenVault` of `core`) | `core`, the built `web` bundle | on a device |
 | [`buildSrc/`](../buildSrc) | Kotlin (Gradle) | A bytecode rewrite applied to JGit at build time ([ADR-0002](adr/0002-jgit-bare-clones.md)) | AGP instrumentation API | the API scan in the [test strategy](testing/README.md#api-level-scan) |
 
 ```mermaid
@@ -27,6 +27,7 @@ flowchart LR
     GR[GitRepo<br/>JGit, bare clones]
     MD[Model + StateStore]
     GH[GitHubApi]
+    AU[GitHubAuth<br/>GitHubSession]
     CS[CommentStore<br/>CommentPlacement]
     SND[CommentSender]
     FET[CommentFetcher<br/>RemoteCommentStore]
@@ -37,6 +38,8 @@ flowchart LR
   RM --> GR
   VM --> MD
   VM --> GH
+  VM --> AU
+  AU --> TS
   VM --> SND
   SND --> GH
   VM --> FET
@@ -46,6 +49,7 @@ flowchart LR
   WV --> GR
   GR -- "https, git" --> Remote[(git remote)]
   GH -- "https" --> API[(api.github.com)]
+  AU -- "https" --> LOGIN[(github.com/login)]
 ```
 
 ## The links between the parts
@@ -57,7 +61,8 @@ flowchart LR
 | viewer -> repository files | `GET https://appassets.androidplatform.net/repo/<repoId>/<rev>/<path>`, answered from git objects; a revision that is a commit id is cached for ever | same |
 | app -> git | `GitRepo`: clone, fetch, list, read, log, file history, changed files. Read only: the app never commits or pushes | [GitRepo.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitRepo.kt) |
 | app -> GitHub | `GitHubApi` over HTTPS with the user's token: the account (`/user`), and for comments the branch's open pull request, a review comment, a commit's patch, a commit comment, an issue; the review comments of a pull request, the comments of a commit, a reply. The token goes to `api.github.com`, and to `github.com` when git asks for it (`GitCredentials` answers for that host only) | [GitHubApi.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitHubApi.kt), [CommentSend.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/CommentSend.kt), [RemoteComments.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/RemoteComments.kt), [GitAuth.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitAuth.kt), [ADR-0004](adr/0004-github-token-auth.md) |
-| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones), `account.bin` (the encrypted token), `comments.json` (the user's comments and replies with their send state: queued, refused and why, sent and where), `remote-comments.json` (a copy of the comments read from GitHub, per repository) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt), [Comments.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/Comments.kt), [RemoteComments.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/RemoteComments.kt) |
+| app -> GitHub sign-in | `GitHubAuth` over HTTPS to `github.com/login`: ask for a device code, ask whether the user approved, refresh a token. It sends the public client id and no secret; `GitHubSession` keeps the current pair and renews it under a lock | [GitHubAuth.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitHubAuth.kt), [ADR-0006](adr/0006-github-app-sign-in.md) |
+| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones), `account.bin` (the encrypted token, with its refresh token for a GitHub sign-in), `comments.json` (the user's comments and replies with their send state: queued, refused and why, sent and where), `remote-comments.json` (a copy of the comments read from GitHub, per repository) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt), [Comments.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/Comments.kt), [RemoteComments.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/RemoteComments.kt) |
 
 ## Main flows
 
@@ -75,8 +80,13 @@ long press). Back pops it and restores the scroll position.
 viewer fetches both sides and renders one document: Markdown as a rendered diff with
 word marks, code as a unified diff with intra-line marks.
 
-**Sign in.** The user pastes a token in Settings. `GitHubApi.user()` checks it; then
-the token is encrypted into `account.bin` and the login is kept in the state. A clone
+**Sign in.** *Sign in with GitHub*: `GitHubAuth` asks GitHub for a short code, the
+user types it on GitHub in the browser, and the app asks every few seconds until the
+answer is a token (or "cancelled", or the code ran out). The other way: the user
+pastes a token. Either way `GitHubApi.user()` checks it; then
+the tokens are encrypted into `account.bin` and the login is kept in the state. Every
+later request takes its token from `GitHubSession`, which renews a GitHub sign-in
+before its eight hours end and once more if GitHub refuses it early. A clone
 or an update of a `https://github.com/...` repository offers the token when the server
 asks for it. When git is refused, the app asks GitHub whether the token itself is still
 accepted, to tell "token expired" (it signs out) from "token does not include this
@@ -123,5 +133,8 @@ GitHub (above).
   from the viewer's origin only.
 - The token is encrypted with a key that never leaves the Android Keystore, is excluded
   from backups, and is sent only to GitHub's own hosts ([ADR-0004](adr/0004-github-token-auth.md)).
+- *Sign in with GitHub* puts no secret in the app: the client id is public, the
+  approval happens in the user's browser, the token lasts eight hours
+  ([ADR-0006](adr/0006-github-app-sign-in.md)).
 - A debug build can be pointed at the [fake GitHub](testing/README.md#fake-github); the
   code for that is in `app/src/debug` and is not part of a release build.

@@ -2,7 +2,9 @@
 
 # ADR-0004 - GitHub access with a personal access token
 
-Status: accepted (2026-12-06, owner: "personal access token")
+Status: accepted (2026-12-06, owner: "personal access token"). Since P3.5 the token is
+the second way to sign in: [ADR-0006](0006-github-app-sign-in.md) puts a GitHub App
+sign-in before it.
 
 ## Context
 
@@ -42,6 +44,7 @@ OAuth app registered and maintained by the owner.
 ## Alternatives
 
 - **OAuth device flow**: friendlier sign-in, but an OAuth app to register, and
-  organisations may have to approve it. Can be added later beside the token.
+  organisations may have to approve it. Can be added later beside the token (done in
+  P3.5 with a GitHub App: [ADR-0006](0006-github-app-sign-in.md)).
 - **Other platforms (GitLab, Gitea)**: not now (owner, 2026-12-05). The git layer
   already takes credentials per call; a second host would add its own client.

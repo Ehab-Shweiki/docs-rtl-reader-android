@@ -29,6 +29,8 @@ data class GitHubEndpoints(
     val apiBase: String = "https://api.github.com",
     /** اسم الخادم الذي يُرسَل إليه الرمز عند الاستنساخ والتحديث. */
     val gitHost: String = "github.com",
+    /** أساس صفحات تسجيل الدخول (رمز الجهاز وتجديد الرمز)، بلا شرطة أخيرة. */
+    val loginBase: String = "https://github.com",
 ) {
     /** صحيح للخادم الوهمي فقط: يسمح بإرسال الرمز عبر http إلى gitHost. */
     val insecure: Boolean get() = apiBase.startsWith("http://")
@@ -45,6 +47,8 @@ data class Account(
     val tokenExpiresAt: Long? = null,
     /** صلاحيات الرمز الكلاسيكي (مثل repo). null للرمز الدقيق (fine-grained) الذي لا يعلن صلاحياته. */
     val scopes: List<String>? = null,
+    /** الدخول تمّ بتطبيق GitHub (رمز يتجدد وحده)، لا برمز وصول شخصي لصقه المستخدم. */
+    val viaApp: Boolean = false,
 ) {
     /** رمز كلاسيكي بلا صلاحية repo لا يفتح المستودعات الخاصة. */
     val lacksRepoScope: Boolean get() = scopes != null && "repo" !in scopes

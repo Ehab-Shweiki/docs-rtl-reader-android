@@ -19,10 +19,13 @@ import io.github.ehabshweiki.docsreader.core.Sent
 import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.GitCredentials
 import io.github.ehabshweiki.docsreader.core.GitErrorKind
+import io.github.ehabshweiki.docsreader.core.DevicePoll
 import io.github.ehabshweiki.docsreader.core.GitHubApi
+import io.github.ehabshweiki.docsreader.core.GitHubAuth
 import io.github.ehabshweiki.docsreader.core.GitHubEndpoints
 import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
 import io.github.ehabshweiki.docsreader.core.GitHubException
+import io.github.ehabshweiki.docsreader.core.GitHubSession
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
@@ -35,6 +38,7 @@ import io.github.ehabshweiki.docsreader.core.RemoteThread
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TextDirection
+import io.github.ehabshweiki.docsreader.core.TokenSet
 import io.github.ehabshweiki.docsreader.core.UpdateRecord
 import io.github.ehabshweiki.docsreader.core.ViewSettings
 import io.github.ehabshweiki.docsreader.core.Workspace
@@ -44,6 +48,8 @@ import io.github.ehabshweiki.docsreader.data.Progress
 import io.github.ehabshweiki.docsreader.data.ProgressReporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -65,6 +71,9 @@ data class Operation(val kind: OpKind, val progress: Progress = Progress(), val 
 sealed interface SignInState {
     data object Idle : SignInState
     data object Checking : SignInState
+
+    /** ينتظر أن يكتب المستخدم [userCode] في الصفحة [uri] على GitHub. */
+    data class Device(val userCode: String, val uri: String) : SignInState
     data class Failed(val text: String) : SignInState
 }
 
@@ -124,10 +133,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** عناوين GitHub: الحقيقية دائماً في نسخة الإصدار. */
     val endpoints: GitHubEndpoints get() = DebugHooks.endpoints(getApplication())
 
-    // الرمز يُقرأ من المخزن المشفَّر مرة واحدة ويبقى في الذاكرة فقط
-    private val tokenLock = Any()
-    private var tokenLoaded = false
-    private var cachedToken: String? = null
+    /** معرّف تطبيق GitHub لتسجيل الدخول، أو null إن لم يُهيَّأ هذا البناء له. */
+    private val clientId: String? get() = DebugHooks.clientId(getApplication())
+
+    val canSignInWithGitHub: Boolean get() = clientId != null
+
+    // الرمز يُقرأ من المخزن المشفَّر مرة واحدة ويبقى في الذاكرة فقط، ويتجدد قبل انتهائه إن كان من تطبيق GitHub
+    private val session = GitHubSession(docs.tokens, { clientId?.let { GitHubAuth(it, endpoints) } })
+
+    private var deviceJob: Job? = null
 
     /** موضع التمرير لكل تبويب: يُحدَّث كثيراً، فيُحفظ خارج الحالة ويُدمج عند التنقل أو الحفظ. */
     private val scrolls = ConcurrentHashMap<String, Int>()
@@ -141,7 +155,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { repos.removeOrphans(startedAt) }
         viewModelScope.launch(Dispatchers.IO) {
             // حساب في الحالة بلا رمز يُفتح (نسخة احتياطية على جهاز آخر، مفتاح مُسح): يُطلب الدخول من جديد
-            if (_state.value.account != null && token() == null) {
+            if (_state.value.account != null && !session.signedIn()) {
                 _state.update { it.copy(account = null) }
                 message(str(R.string.sign_in_again), str(R.string.sign_in)) { navigate(Location.Settings) }
             }
@@ -336,7 +350,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val repo = repos.clone(entry, entry.branch.ifEmpty { null }, reporter, credentialsFor(url))
+                    val repo = withGit(url) { repos.clone(entry, entry.branch.ifEmpty { null }, reporter, it) }
                     repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty()
                 }
             }
@@ -375,7 +389,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val repo = repos.get(id) ?: error("repository not found")
-                    val updates = repo.fetch(credentials = credentialsFor(entry.url), monitor = reporter)
+                    val updates = withGit(entry.url) { repo.fetch(credentials = it, monitor = reporter) }
                     val u = updates.firstOrNull { it.name == entry.branch }
                     if (u?.newId == null) null
                     else UpdateRecord(entry.branch, u.oldId, u.newId!!, System.currentTimeMillis(), repo.changedFiles(u.oldId, u.newId!!).size)
@@ -437,71 +451,152 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             !onGitHub -> message(str(if (kind == GitErrorKind.AUTH) R.string.error_auth_other_host else R.string.error_not_found))
             _state.value.account == null -> message(str(R.string.error_sign_in_needed), str(R.string.sign_in), openAccount)
             // GitHub يجيب «غير موجود» أو «غير مصرّح» للحالتين: نسأله هل الرمز نفسه ما زال مقبولاً
-            tokenRejected() -> {
-                signOut()
-                message(str(R.string.token_rejected), str(R.string.sign_in), openAccount)
-            }
+            tokenRejected() -> signedOutByGitHub()
             else -> message(str(R.string.error_no_access), str(R.string.github_account), openAccount)
         }
     }
 
     // ───────── حساب GitHub ─────────
 
-    private fun token(): String? = synchronized(tokenLock) {
-        if (!tokenLoaded) {
-            cachedToken = docs.tokens.load()
-            tokenLoaded = true
+    /** رمز الحساب الآن. قد يتصل بـ GitHub ليجدّده: يُستدعى خارج الخيط الرئيسي. */
+    private fun token(): String? {
+        val token = session.token()
+        // رمز التجديد رُفض: الحساب خرج دون طلب المستخدم
+        if (token == null && session.lapsed) signedOutByGitHub()
+        return token
+    }
+
+    /** GitHub لم يعد يقبل الدخول (رمز ملصوق انتهى أو أُلغي، أو إذن سُحب): يخرج الحساب ويُقال مرة واحدة. */
+    private fun signedOutByGitHub() {
+        if (_state.value.account == null) return
+        val lapsed = session.lapsed
+        signOut()
+        message(str(if (lapsed) R.string.sign_in_lapsed else R.string.token_rejected), str(R.string.sign_in)) { navigate(Location.Settings) }
+    }
+
+    /**
+     * ينفّذ طلباً إلى GitHub برمز الحساب. رمز رُفض قبل موعده يُجدَّد ويُعاد الطلب مرة واحدة.
+     * null إن لم يكن دخول. يُستدعى خارج الخيط الرئيسي.
+     */
+    private fun <T> withGitHub(block: (GitHubApi) -> T): Result<T>? {
+        val token = token() ?: return null
+        val first = runCatching { block(GitHubApi(token, endpoints)) }
+        if ((first.exceptionOrNull() as? GitHubException)?.kind != GitHubErrorKind.UNAUTHORIZED) return first
+        val fresh = session.renewAfterRejection(token) ?: return first
+        return runCatching { block(GitHubApi(fresh, endpoints)) }
+    }
+
+    /**
+     * ينفّذ استنساخاً أو تحديثاً ببيانات الدخول لعنوان المستودع: للمستودعات على GitHub فقط، وعبر https.
+     * رمز رُفض قبل موعده يُجدَّد وتُعاد العملية مرة واحدة. يُستدعى خارج الخيط الرئيسي.
+     */
+    private fun <T> withGit(url: String, block: (GitCredentials?) -> T): T {
+        val token = token()
+        val credentials = GitCredentials.forUrl(url, token, endpoints)
+        return try {
+            block(credentials)
+        } catch (e: Exception) {
+            if (token == null || credentials == null || gitErrorKind(e) != GitErrorKind.AUTH) throw e
+            val fresh = session.renewAfterRejection(token) ?: throw e
+            block(GitCredentials.forUrl(url, fresh, endpoints))
         }
-        cachedToken
     }
-
-    private fun setToken(token: String?) = synchronized(tokenLock) {
-        cachedToken = token
-        tokenLoaded = true
-    }
-
-    /** بيانات الدخول لعنوان مستودع: للمستودعات على GitHub فقط، وعبر https. يُستدعى خارج الخيط الرئيسي. */
-    private fun credentialsFor(url: String): GitCredentials? = GitCredentials.forUrl(url, token(), endpoints)
 
     private suspend fun tokenRejected(): Boolean = withContext(Dispatchers.IO) {
-        val token = token() ?: return@withContext true
-        val error = runCatching { GitHubApi(token, endpoints).user() }.exceptionOrNull()
-        (error as? GitHubException)?.kind == GitHubErrorKind.UNAUTHORIZED
+        val result = withGitHub { it.user() } ?: return@withContext true
+        (result.exceptionOrNull() as? GitHubException)?.kind == GitHubErrorKind.UNAUTHORIZED
     }
 
-    /** يتحقق من الرمز عند GitHub، ثم يحفظه مشفَّراً ويسجّل الحساب. */
+    /** يتحقق من رمز وصول شخصي عند GitHub، ثم يحفظه مشفَّراً ويسجّل الحساب. */
     fun signIn(rawToken: String) {
         val token = rawToken.trim()
-        if (token.isEmpty() || _signIn.value == SignInState.Checking) return
+        if (token.isEmpty() || _signIn.value != SignInState.Idle && _signIn.value !is SignInState.Failed) return
         _signIn.value = SignInState.Checking
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val account = GitHubApi(token, endpoints).user()
-                    docs.tokens.save(token)
-                    setToken(token)
-                    account
+        viewModelScope.launch { finishSignIn(TokenSet(token), viaApp = false) }
+    }
+
+    /**
+     * تسجيل الدخول بتطبيق GitHub: يُطلب رمز قصير يكتبه المستخدم على GitHub في متصفحه، ثم يُسأل GitHub
+     * إلى أن يأذن. التطبيق لا يرى كلمة المرور، ولا سرّ فيه (docs/adr/0006-github-app-sign-in.md).
+     */
+    fun signInWithGitHub() {
+        val id = clientId ?: return
+        if (_signIn.value != SignInState.Idle && _signIn.value !is SignInState.Failed) return
+        _signIn.value = SignInState.Checking
+        deviceJob = viewModelScope.launch {
+            val auth = GitHubAuth(id, endpoints)
+            val code = withContext(Dispatchers.IO) { runCatching { auth.start() } }.getOrElse { e ->
+                _signIn.value = SignInState.Failed(signInError(e))
+                return@launch
+            }
+            _signIn.value = SignInState.Device(code.userCode, code.verificationUri)
+            var interval = code.interval
+            while (true) {
+                delay(interval * 1000L)
+                if (System.currentTimeMillis() >= code.expiresAt) {
+                    _signIn.value = SignInState.Failed(str(R.string.device_expired))
+                    return@launch
+                }
+                val poll = withContext(Dispatchers.IO) { runCatching { auth.poll(code) } }.getOrElse { e ->
+                    // انقطاع عابر والمستخدم في المتصفح: يُعاد السؤال إلى أن تنتهي مهلة الرمز
+                    if ((e as? GitHubException)?.kind == GitHubErrorKind.NETWORK) return@getOrElse DevicePoll.Pending
+                    _signIn.value = SignInState.Failed(signInError(e))
+                    return@launch
+                }
+                when (poll) {
+                    DevicePoll.Pending -> Unit
+                    is DevicePoll.SlowDown -> interval = poll.interval
+                    DevicePoll.Denied -> {
+                        _signIn.value = SignInState.Failed(str(R.string.device_denied))
+                        return@launch
+                    }
+                    DevicePoll.Expired -> {
+                        _signIn.value = SignInState.Failed(str(R.string.device_expired))
+                        return@launch
+                    }
+                    is DevicePoll.Granted -> {
+                        _signIn.value = SignInState.Checking
+                        finishSignIn(poll.tokens, viaApp = true)
+                        return@launch
+                    }
                 }
             }
-            result.onSuccess { account ->
-                _state.update { it.copy(account = account) }
-                _signIn.value = SignInState.Idle
-                message(str(R.string.signed_in_as, account.login))
-                // ما طُلب إرساله قبل الدخول (أو قبل انتهاء الرمز السابق) يُرسَل الآن
-                flushQueue()
-                _state.value.repos.forEach { readComments(it.id) }
-            }.onFailure { e ->
-                val kind = (e as? GitHubException)?.kind
-                _signIn.value = SignInState.Failed(
-                    when (kind) {
-                        GitHubErrorKind.UNAUTHORIZED -> str(R.string.token_not_accepted)
-                        GitHubErrorKind.NETWORK -> str(R.string.error_network)
-                        GitHubErrorKind.RATE_LIMITED -> str(R.string.error_rate_limited)
-                        else -> str(R.string.error_generic, e.message ?: e.javaClass.simpleName)
-                    },
-                )
+        }
+    }
+
+    /** يترك طلب الدخول الجاري: الرمز المعروض يبطل وحده بعد مهلته. */
+    fun cancelSignIn() {
+        deviceJob?.cancel()
+        deviceJob = null
+        if (_signIn.value is SignInState.Device || _signIn.value == SignInState.Checking) _signIn.value = SignInState.Idle
+    }
+
+    private suspend fun finishSignIn(tokens: TokenSet, viaApp: Boolean) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val account = GitHubApi(tokens.access, endpoints).user()
+                session.set(tokens)
+                // رمز التطبيق يتجدد وحده: موعد انتهائه (8 ساعات) لا يهم المستخدم
+                if (viaApp) account.copy(viaApp = true, tokenExpiresAt = null) else account
             }
         }
+        result.onSuccess { account ->
+            _state.update { it.copy(account = account) }
+            _signIn.value = SignInState.Idle
+            message(str(R.string.signed_in_as, account.login))
+            // ما طُلب إرساله قبل الدخول (أو قبل انتهاء الرمز السابق) يُرسَل الآن
+            flushQueue()
+            _state.value.repos.forEach { readComments(it.id) }
+        }.onFailure { e -> _signIn.value = SignInState.Failed(signInError(e, pasted = !viaApp)) }
+    }
+
+    private fun signInError(e: Throwable, pasted: Boolean = false): String = when ((e as? GitHubException)?.kind) {
+        GitHubErrorKind.UNAUTHORIZED -> str(if (pasted) R.string.token_not_accepted else R.string.token_rejected)
+        GitHubErrorKind.NETWORK -> str(R.string.error_network)
+        GitHubErrorKind.RATE_LIMITED -> str(R.string.error_rate_limited)
+        // التطبيق المسجَّل على GitHub غير مهيأ: لا يصلحه المستخدم، فيُدلّ على الطريق الآخر
+        GitHubErrorKind.FORBIDDEN -> if (pasted) str(R.string.error_generic, e.message.orEmpty()) else str(R.string.sign_in_not_set_up, e.message.orEmpty().substringBefore(':'))
+        else -> str(R.string.error_generic, e.message ?: e.javaClass.simpleName)
     }
 
     fun clearSignInError() {
@@ -510,9 +605,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** يحذف الرمز من الجهاز. المستودعات المستنسخة تبقى للقراءة، وتحديث الخاص منها يطلب الدخول. */
     fun signOut() {
-        setToken(null)
         _state.update { it.copy(account = null) }
-        viewModelScope.launch(Dispatchers.IO) { docs.tokens.clear() }
+        viewModelScope.launch(Dispatchers.IO) { session.clear() }
     }
 
     fun openUrl(url: String) {
@@ -597,10 +691,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 continue
             }
             // بلا رمز (خرج المستخدم): يبقى الطابور كما هو إلى الدخول التالي
-            val token = withContext(Dispatchers.IO) { token() } ?: break
             _sending.update { it + next.id }
-            val result = withContext(Dispatchers.IO) { runCatching { CommentSender(GitHubApi(token, endpoints), remote).send(next) } }
+            val result = withContext(Dispatchers.IO) { withGitHub { CommentSender(it, remote).send(next) } }
             _sending.update { it - next.id }
+            if (result == null) break
             val sent = result.getOrNull()
             if (sent != null) {
                 updateComment(next.id) { it.copy(sent = sent, queued = false, failure = null) }
@@ -637,10 +731,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (stopped) {
             GitHubErrorKind.NETWORK -> message(str(R.string.comments_wait_network, waiting), str(R.string.show), showAll)
             GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER -> message(str(R.string.comments_wait_github, waiting), str(R.string.show), showAll)
-            GitHubErrorKind.UNAUTHORIZED -> {
-                signOut()
-                message(str(R.string.token_rejected), str(R.string.sign_in)) { navigate(Location.Settings) }
-            }
+            GitHubErrorKind.UNAUTHORIZED -> signedOutByGitHub()
             else -> Unit
         }
     }
@@ -666,8 +757,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .forEach { readCommitComments(repoId, it) }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val token = token() ?: return@withContext null
-                runCatching { CommentFetcher(GitHubApi(token, endpoints), remote).review(entry.branch) }
+                withGitHub { CommentFetcher(it, remote).review(entry.branch) }
             } ?: return@launch
             result.onSuccess { list ->
                 // بُدّل الفرع أثناء القراءة: ما وصل يخص الفرع السابق
@@ -683,10 +773,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.onFailure { e ->
                 val github = e as? GitHubException
                 when {
-                    github?.kind == GitHubErrorKind.UNAUTHORIZED -> {
-                        signOut()
-                        message(str(R.string.token_rejected), str(R.string.sign_in)) { navigate(Location.Settings) }
-                    }
+                    github?.kind == GitHubErrorKind.UNAUTHORIZED -> signedOutByGitHub()
                     // صلاحية ناقصة: يُقال مرة مع التحديث. انقطاع الاتصال لا يُذكر: المحفوظ يبقى معروضاً
                     github?.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission != null ->
                         message(str(R.string.comments_read_permission, github.requiredPermission.orEmpty()), str(R.string.github_account)) { navigate(Location.Settings) }
@@ -704,8 +791,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!commitsRead.add(key)) return
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val token = token() ?: return@withContext null
-                runCatching { CommentFetcher(GitHubApi(token, endpoints), remote).commit(sha) }
+                withGitHub { CommentFetcher(it, remote).commit(sha) }
             }
             val list = result?.getOrNull()
             if (list == null) commitsRead.remove(key)

@@ -2,6 +2,7 @@ package io.github.ehabshweiki.docsreader.data
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import io.github.ehabshweiki.docsreader.core.TokenVault
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -10,17 +11,17 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * يحفظ رمز GitHub مشفَّراً بـ AES-GCM. المفتاح يُولَّد داخل Android Keystore ولا يخرج منه،
- * فالملف وحده (من نسخة احتياطية أو جهاز آخر) لا يُفتح. الرمز لا يُكتب في state.json ولا في السجلات.
+ * يحفظ رمز GitHub (ورمز تجديده إن وُجد) مشفَّراً بـ AES-GCM. المفتاح يُولَّد داخل Android Keystore
+ * ولا يخرج منه، فالملف وحده (من نسخة احتياطية أو جهاز آخر) لا يُفتح. الرمز لا يُكتب في state.json ولا في السجلات.
  */
-class TokenStore(private val file: File, private val alias: String = "github-token") {
+class TokenStore(private val file: File, private val alias: String = "github-token") : TokenVault {
 
     @Synchronized
-    fun save(token: String) {
+    override fun save(text: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key(create = true))
         val iv = cipher.iv
-        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val encrypted = cipher.doFinal(text.toByteArray(Charsets.UTF_8))
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.outputStream().use {
@@ -37,7 +38,7 @@ class TokenStore(private val file: File, private val alias: String = "github-tok
 
     /** الرمز المحفوظ، أو null إن لم يوجد أو تعذّر فتحه (مفتاح مفقود، ملف تالف): حينها يُطلب الدخول من جديد. */
     @Synchronized
-    fun load(): String? {
+    override fun load(): String? {
         if (!file.exists()) return null
         return try {
             val bytes = file.readBytes()
@@ -54,7 +55,7 @@ class TokenStore(private val file: File, private val alias: String = "github-tok
 
     /** تسجيل الخروج: يُحذف الملف والمفتاح معاً. */
     @Synchronized
-    fun clear() {
+    override fun clear() {
         file.delete()
         runCatching { keyStore().deleteEntry(alias) }
     }

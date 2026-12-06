@@ -12,12 +12,12 @@
 
 | | |
 | --- | --- |
-| Version | 0.1.0 (reader and compare); 0.2.0 is phase 3 |
-| Done in phase 3 | all four steps: [P3.1](roadmap/phase-3-review.md#p31) GitHub account with a personal access token; [P3.2](roadmap/phase-3-review.md#p32) write a comment, kept on the device; [P3.3](roadmap/phase-3-review.md#p33) send comments to GitHub; [P3.4](roadmap/phase-3-review.md#p34) show the comments already on GitHub, and reply |
-| Current step | none open. The phase's exit waits for the [owner's run on the real GitHub](#waits-for-the-owner) |
-| Next | version 0.2.0 when the owner decides, then [phase 4](roadmap/phase-4-polish.md) |
+| Version | 0.1.0 (reader and compare); 0.2.0 is phase 3. The owner tagged `v0.1.0` on `cfa77c0`, so that release already carries phase 3 up to P3.4 |
+| Done in phase 3 | [P3.1](roadmap/phase-3-review.md#p31) GitHub account with a personal access token; [P3.2](roadmap/phase-3-review.md#p32) write a comment, kept on the device; [P3.3](roadmap/phase-3-review.md#p33) send comments to GitHub; [P3.4](roadmap/phase-3-review.md#p34) show the comments already on GitHub, and reply; [P3.5](roadmap/phase-3-review.md#p35) sign in with GitHub (a GitHub App, device flow) |
+| Current step | [P3.6](roadmap/phase-3-review.md#p36) choose a repository from the account |
+| Next | the phase's exit: the [owner's GitHub App and run on the real GitHub](#waits-for-the-owner), then version 0.2.0 |
 | Branch | `claude/android-docs-review-app-o86ym0` (no pull request opened; the owner has not asked for one) |
-| CI | green on `368449d` |
+| CI | green on `cfa77c0` |
 
 ## What works today
 
@@ -25,7 +25,9 @@ Everything in [phases 0 - 2](roadmap/phases-0-2-reader.md): clone and update pub
 repositories, browse, read Markdown right to left, follow links, tabs with their own
 history, compare any two versions of a file, file and repository history.
 
-From phase 3: sign in to GitHub with a personal access token (stored encrypted), clone
+From phase 3: **sign in with GitHub** by approving the app on GitHub with a short code
+(no token pasted, a token that renews itself; this needs the owner's GitHub App, which
+is **not registered yet**), or sign in with a personal access token (stored encrypted), clone
 and update **private** repositories, clear messages when access is refused; write a
 comment on a block or a line (four types), kept on the device with its block marked,
 following its lines across updates; **send** it to GitHub as a review comment on the
@@ -55,6 +57,9 @@ list is in the [README](../README.md#الميزات).
 | Sending from the app: the three forms, a suggestion on several lines, the queue without a connection, a refusal, a revoked token, *Send all*, signed out | [Manual cases MT-39 - MT-51](testing/manual.md) on the emulator against the fake server (debug build; saved send state also read by the R8 build) | pass |
 | Reading review and commit comments, turning them into lines, replies, the saved copy | JVM tests against the fake GitHub, a second user writing the comments | pass |
 | Comments from GitHub in the app: badges, the discussion panel, a reply sent and read back once, offline, restart, lines that moved or changed, a missing permission, signed out | [Manual cases MT-53 - MT-63](testing/manual.md) on the emulator against the fake server (debug build) | pass |
+| Sign in with GitHub: the device flow, the refresh, the session that renews | JVM tests against the fake GitHub | pass |
+| Sign in with GitHub in the app: the code, approval, cancelling on either side, a private clone, a token ended on GitHub, restart, a permission withdrawn, the token way | [Manual cases MT-65 - MT-74](testing/manual.md) on the emulator against the fake server (debug build) | pass |
+| The app on a real phone with a repository from GitHub | the owner, 2026-12-06 ([MT-12, MT-13](testing/manual.md)) | "works excellently" (no detail given) |
 | APIs above minSdk | [API scan](testing/README.md#api-level-scan) of the release APK | only guarded references |
 
 <a id="waits-for-the-owner"></a>
@@ -62,13 +67,17 @@ list is in the [README](../README.md#الميزات).
 
 | # | What | Why it needs the owner |
 | --- | --- | --- |
-| 1 | Install the APK on a **real phone** and run [MT-12 and MT-13](testing/manual.md): clone a public repository over https from GitHub, read, compare | The emulator here has no internet access and is Android 9 only; newer Android versions were too slow to drive without hardware acceleration |
-| 2 | Sign in with a real token ([how to create it](github-token.md)), clone a **private** repository from GitHub, try *Create a token* ([MT-23, MT-24](testing/manual.md)) | Everything about the account was verified against a fake server only. A real token must never be given to a session or committed; only the owner's phone can hold it |
-| 3 | **Send comments to the real GitHub** from the phone: a review comment, a suggestion on two lines, a commit comment, an issue ([MT-52](testing/manual.md)); tell the session what github.com shows | The three forms were exercised against a fake server written from GitHub's documentation. Only the real GitHub can confirm it accepts them as sent, in particular a review comment bound to a commit that is not the newest of the pull request |
-| 4 | **Read and answer comments on the real GitHub**: write a review comment and a commit comment on github.com, *Update* in the app, reply to both, then push a change to a commented line ([MT-64](testing/manual.md)); tell the session what the app and github.com show | The names of the fields GitHub sends were taken from its documentation, and the fake server was written from the same reading, so it cannot show a mistake in it |
-| 5 | Write a comment **in Arabic** on the phone, and look at the comment panels in the dark theme ([MT-38](testing/manual.md)) | `adb` cannot type Arabic into the emulator; only Latin text was typed there |
-| 6 | Decide when phase 3 becomes **version 0.2.0**, and whether to tag `v0.1.0` (CI then attaches the APK to a GitHub release) | A release is the owner's call |
-| 7 | The VS Code extension has the same bug fixed here in `a538d90` (a changed image description breaks the word diff) | It is another repository; no change was asked for there |
+| 1 | **Register the GitHub App** behind *Sign in with GitHub* and give the session its client id and slug ([the steps](github-app.md), about five minutes on github.com) | Only the owner of the GitHub account can register it. Until then a build offers the pasted token only, and the new sign-in has run against a fake server only |
+| 2 | With that build on the phone: sign in with the code, install the GitHub App on a private repository, clone it, use the app again the next day, withdraw the permission ([MT-75](testing/manual.md)) | Whether GitHub answers the way its documentation says can be seen there only |
+| 3 | Sign in with a real **token** and clone a private repository, try *Create a token* ([MT-23, MT-24](testing/manual.md)) | The token way was verified against a fake server only. A real token must never be given to a session or committed |
+| 4 | **Send comments to the real GitHub** from the phone: a review comment, a suggestion on two lines, a commit comment, an issue ([MT-52](testing/manual.md)); tell the session what github.com shows | The three forms were exercised against a fake server written from GitHub's documentation, in particular a review comment bound to a commit that is not the newest of the pull request |
+| 5 | **Read and answer comments on the real GitHub**: write a review comment and a commit comment on github.com, *Update* in the app, reply to both, then push a change to a commented line ([MT-64](testing/manual.md)) | The names of the fields GitHub sends were taken from its documentation, and the fake server was written from the same reading |
+| 6 | Write a comment **in Arabic** on the phone, and look at the comment panels in the dark theme ([MT-38](testing/manual.md)) | `adb` cannot type Arabic into the emulator; only Latin text was typed there |
+| 7 | Decide when phase 3 becomes **version 0.2.0** | A release is the owner's call |
+| 8 | The VS Code extension has the same bug fixed here in `a538d90` (a changed image description breaks the word diff) | It is another repository; no change was asked for there |
+
+Done by the owner on 2026-12-06: the APK on a real phone ("works excellently"), and
+the tag `v0.1.0` (CI attached the APK and the bundle to the release).
 
 ## Known limits
 
@@ -90,6 +99,10 @@ list is in the [README](../README.md#الميزات).
   is lost on the way back, sending again makes a duplicate.
 - A pull request opened **from a fork** is not found: the app looks for the branch in
   the repository it cloned.
+- *Sign in with GitHub* is not usable on the real GitHub until the owner's GitHub App
+  exists; a sign-in started when the app is then killed in the background must be
+  started again; *Sign out* deletes the tokens from the device but cannot revoke them
+  on GitHub ([ADR-0006](adr/0006-github-app-sign-in.md)).
 - Only GitHub is supported for accounts and comments; other hosts can be cloned when
   they are public ([ADR-0004](adr/0004-github-token-auth.md)).
 - Large repositories: a full clone of a big history is slow on a phone; the shallow

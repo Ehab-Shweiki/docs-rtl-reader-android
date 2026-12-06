@@ -1,5 +1,7 @@
 package io.github.ehabshweiki.docsreader.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -29,14 +32,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.AppViewModel
 import io.github.ehabshweiki.docsreader.R
@@ -51,7 +58,7 @@ private const val NEW_TOKEN_URL =
         "&description=Read+private+repositories+and+comment+from+the+Android+app" +
         "&contents=read&pull_requests=write&issues=write"
 
-/** قسم حساب GitHub في الإعدادات: لصق الرمز والدخول، أو الحساب المسجَّل والخروج. */
+/** قسم حساب GitHub في الإعدادات: الدخول بحساب GitHub أو برمز ملصوق، أو الحساب المسجَّل والخروج. */
 @Composable
 fun AccountSection(vm: AppViewModel, account: Account?) {
     Text(stringResource(R.string.github_account), style = MaterialTheme.typography.titleSmall)
@@ -65,13 +72,65 @@ fun AccountSection(vm: AppViewModel, account: Account?) {
 @Composable
 private fun SignedOut(vm: AppViewModel) {
     val state by vm.signIn.collectAsStateWithLifecycle()
+    val withGitHub = vm.canSignInWithGitHub
+    // بناء بلا تطبيق GitHub مسجَّل: الرمز الملصوق هو الطريق الوحيد
+    var pasting by rememberSaveable { mutableStateOf(!withGitHub) }
+    // رسالة الرفض تخص المحاولة الأخيرة: لا تبقى بعد مغادرة الشاشة. طلب دخول جارٍ يبقى
+    DisposableEffect(Unit) { onDispose { vm.clearSignInError() } }
+
+    val device = state as? SignInState.Device
+    when {
+        device != null -> DeviceCode(vm, device)
+        pasting -> TokenForm(vm, state, onUseGitHub = if (withGitHub) ({ pasting = false; vm.clearSignInError() }) else null)
+        else -> {
+            Text(stringResource(R.string.sign_in_app_intro), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = { vm.signInWithGitHub() }, enabled = state != SignInState.Checking, modifier = Modifier.testTag("signInWithGitHub")) {
+                if (state == SignInState.Checking) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(stringResource(R.string.sign_in_with_github))
+                }
+            }
+            (state as? SignInState.Failed)?.let { Text(it.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = { pasting = true; vm.clearSignInError() }) { Text(stringResource(R.string.use_token_instead)) }
+        }
+    }
+}
+
+/** الرمز القصير الذي يكتبه المستخدم على GitHub، وزر ينسخه ويفتح الصفحة. */
+@Composable
+private fun DeviceCode(vm: AppViewModel, device: SignInState.Device) {
+    val context = LocalContext.current
+    Text(stringResource(R.string.device_code_title), style = MaterialTheme.typography.bodyMedium)
+    SelectionContainer {
+        Text(
+            device.userCode,
+            modifier = Modifier.fillMaxWidth().testTag("userCode"),
+            style = MaterialTheme.typography.headlineMedium.copy(textDirection = TextDirection.Ltr, fontFamily = FontFamily.Monospace, letterSpacing = 4.sp),
+            textAlign = TextAlign.Center,
+        )
+    }
+    Button(
+        onClick = {
+            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("GitHub code", device.userCode))
+            vm.openUrl(device.uri)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.device_open)) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        Text(stringResource(R.string.device_waiting), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { vm.cancelSignIn() }) { Text(stringResource(R.string.cancel)) }
+    }
+}
+
+@Composable
+private fun TokenForm(vm: AppViewModel, state: SignInState, onUseGitHub: (() -> Unit)?) {
     // الرمز لا يُحفظ مع حالة الشاشة: يبقى في الذاكرة حتى الدخول فقط
     var token by remember { mutableStateOf("") }
     var visible by rememberSaveable { mutableStateOf(false) }
     val checking = state == SignInState.Checking
     val submit = { if (token.isNotBlank()) vm.signIn(token) }
-    // رسالة الرفض تخص الرمز المكتوب: لا تبقى بعد مغادرة الشاشة
-    DisposableEffect(Unit) { onDispose { vm.clearSignInError() } }
 
     Text(stringResource(R.string.sign_in_intro), style = MaterialTheme.typography.bodyMedium)
     OutlinedTextField(
@@ -114,6 +173,7 @@ private fun SignedOut(vm: AppViewModel) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (onUseGitHub != null) TextButton(onClick = onUseGitHub) { Text(stringResource(R.string.sign_in_with_github)) }
 }
 
 @Composable
@@ -125,6 +185,9 @@ private fun SignedIn(vm: AppViewModel, account: Account) {
             account.name?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
         OutlinedButton(onClick = { confirm = true }) { Text(stringResource(R.string.sign_out)) }
+    }
+    if (account.viaApp) {
+        Text(stringResource(R.string.signed_in_app), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     account.tokenExpiresAt?.let { at ->
         val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at))
