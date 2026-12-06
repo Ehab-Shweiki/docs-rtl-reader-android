@@ -1,0 +1,45 @@
+[↑ docs](README.md) · [Root](../README.md)
+
+# Session memory
+
+> What an AI session must know from earlier conversations with the owner, and what
+> this environment taught. Loaded by [CLAUDE.md](../CLAUDE.md). Facts about the project
+> itself live in their own documents; this page holds only what is written nowhere else.
+
+## The owner's decisions
+
+| Topic | Decision |
+| --- | --- |
+| Technology | The best-performing option: native Kotlin with a WebView for the viewer ([ADR-0001](adr/0001-native-shell-webview-viewer.md)) |
+| Viewer code | Copied from the VS Code extension `markdown-rtl-diff`, not shared ([ADR-0003](adr/0003-copied-viewer-core.md)) |
+| Hosts | Any git host for reading; do not go deep into other platforms' APIs while it is complicated. GitHub only for accounts and comments |
+| Sign-in | A **personal access token**, not OAuth ([ADR-0004](adr/0004-github-token-auth.md)) |
+| Comment types | The proposed set is enough; **fewer options and shorter forms are preferred** ([ADR-0005](adr/0005-comment-targets.md)) |
+| Distribution | An APK is enough for now; keep the way to Google Play open (bundle built by CI, separate signing key) |
+| Phase order | As in the [roadmap](roadmap/README.md); private repositories came with phase 3 |
+| Records | Progress is documented the way the owner's BimPlatformServices project does it: steps, one commit per step, an Arabic log, test reports, a README that is kept current |
+
+## The owner's preferences
+
+- Replies in Modern Standard Arabic.
+- No pull request unless asked. Work is pushed to the branch the session was given.
+- Honest reports: what was not tested is said plainly.
+
+## Lessons about this environment
+
+- **Emulator.** There is no hardware acceleration. Android 9
+  (`system-images;android-28;default;x86_64`) boots in about two minutes with
+  `ANDROID_I_WANT_MY_TCG=yes` and `-accel off`; Android 14 is too slow to drive. Stop
+  the Gradle daemon before starting the emulator: both together run out of memory.
+- **Network from the emulator.** No internet. The host is `10.0.2.2`; serve a
+  repository with `git daemon` and clone over `git://`
+  ([testing - on a device](testing/README.md#on-a-device)).
+- **Maven Central** answers 429 at times: retry the Gradle command after a pause.
+- **docs.github.com** is not reachable from here; a web search limited to that site
+  works for checking an API.
+- **Old Android text layout** (9) does not support the isolate characters U+2068/2069;
+  mixed-direction labels are joined with LRM/RLM marks (`joinParts`).
+- **Compose** `ModalBottomSheet` does not grow when its content arrives later: give the
+  content a fixed height.
+- **R8** does not report calls to Java APIs missing on old Android versions: run the
+  [API scan](testing/README.md#api-level-scan) after a dependency changes.

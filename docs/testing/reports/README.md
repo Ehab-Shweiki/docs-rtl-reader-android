@@ -1,0 +1,13 @@
+[↑ Testing](../README.md) · [Root](../../../README.md)
+
+# Test reports
+
+> What was checked in each commit: the automated numbers, the manual cases that were
+> run, and what was **not** tested. One row per commit, newest first; a commit with
+> more to say has its own file.
+
+| Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| this commit | 2026-12-06 | docs | 30 pass | 9 pass | not run (no code changed) | not run | documents only: the links between the documents were checked by a script (none broken) |
+| `a538d90` | 2026-12-06 | fix | 30 pass | 9 pass | 2 pass (debug and R8) | MT-01 - MT-11 ✅ | [phases 0 - 2](2026-12-06-phases-0-2.md) |
+| `e57e0b8` | 2026-12-06 | phases 0 - 2 | 29 pass | 9 pass | not run yet | not run yet | same |

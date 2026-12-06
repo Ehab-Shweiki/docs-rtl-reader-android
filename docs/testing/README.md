@@ -1,0 +1,63 @@
+[↑ docs](../README.md) · [Root](../../README.md)
+
+# Testing
+
+> How the project is tested, level by level, and where the evidence of each commit is.
+
+| Level | What it covers | Command | Where it runs |
+| --- | --- | --- | --- |
+| Viewer tests | RTL detection, rendered diff, code diff, link resolution, slugs | `cd web && npm test` | Node; CI |
+| Core tests | Git layer against real temporary repositories; navigation model; state store; the GitHub client against a local fake server | `./gradlew :core:test` | JVM; CI |
+| Device tests | The git layer and the token store on a real Android runtime | [on a device](#on-a-device) | emulator or phone |
+| API scan | No call to an Android API above minSdk in the built APK | [API-level scan](#api-level-scan) | any machine with the SDK |
+| Manual tests | What a person sees: screens, the viewer, navigation | [manual.md](manual.md) | emulator or phone |
+
+Evidence: [the test report of every commit](reports/README.md).
+
+<a id="on-a-device"></a>
+## On a device
+
+The device tests clone from a repository the host serves, because an emulator in a
+closed network cannot reach GitHub:
+
+```sh
+git daemon --export-all --base-path=/path/to/dir --port=9418 &   # dir holds sample.git
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.repoUrl=git://10.0.2.2/sample.git
+```
+
+Add `-PtestBuildType=release` to run them against the **R8 build**, the one users
+install. In that mode only, extra keep rules
+([proguard-instrumented.pro](../../app/proguard-instrumented.pro)) keep what the test
+runner needs; JGit stays fully shrunk.
+
+Without hardware acceleration (no `/dev/kvm`) use an **Android 9** image
+(`system-images;android-28;default;x86_64`) with `ANDROID_I_WANT_MY_TCG=yes`; it boots
+in about two minutes, and its WebView 66 is the oldest the viewer supports. Newer
+images are too slow to drive without acceleration.
+
+<a id="api-level-scan"></a>
+## API-level scan
+
+JGit is built for Java 11 and R8 does not complain about calls that are missing on old
+Android versions ([ADR-0002](../adr/0002-jgit-bare-clones.md)). The scan reads the
+method references in the APK's dex files and compares them with the SDK's
+`platforms/android-36/data/api-versions.xml`. It must report nothing above API 26
+except these, which are known and guarded:
+
+| Reference | Why it is safe |
+| --- | --- |
+| `java.lang.ClassValue`, `java.util.concurrent.Flow`, `java.lang.instrument.*` | kotlinx and the desugaring library test for them before use |
+| `ProcessHandle` | JGit's garbage collector; automatic GC is switched off |
+| `javax.management.*`, `java.lang.management.*` | JGit's monitoring, only when enabled in git config |
+| `InputStream.nullInputStream` (method reference), `java.sql.Timestamp.from` | `PatchApplier` and `ProposedTimestamp`, never used by the app |
+
+The script is [tools/api-scan.py](../../tools/api-scan.py):
+
+```sh
+python3 tools/api-scan.py $ANDROID_HOME/platforms/android-36/data/api-versions.xml 26 \
+  app/build/outputs/apk/release/*.apk
+```
+
+The first run is in the [report of phases 0 - 2](reports/2026-12-06-phases-0-2.md#api-scan).
+Run it again on every JGit upgrade.

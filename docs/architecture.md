@@ -1,0 +1,80 @@
+[↑ docs](README.md) · [Root](../README.md)
+
+# Architecture
+
+> The parts of the app, what each one owns, and how they talk to each other.
+> Why each choice was made: the [ADRs](adr/README.md).
+
+## Parts
+
+| Part | Language | Owns | Depends on | Tests |
+| --- | --- | --- | --- | --- |
+| [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution. Bundled into one script the app ships as an asset | markdown-it, diff, highlight.js | `npm test` (Node) |
+| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; from P3.1 the GitHub client | JGit, kotlinx.serialization | `./gradlew :core:test` |
+| [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; from P3.1 the encrypted token store | `core`, the built `web` bundle | on a device |
+| [`buildSrc/`](../buildSrc) | Kotlin (Gradle) | A bytecode rewrite applied to JGit at build time ([ADR-0002](adr/0002-jgit-bare-clones.md)) | AGP instrumentation API | the API scan in the [test strategy](testing/README.md#api-level-scan) |
+
+```mermaid
+flowchart LR
+  subgraph app [app - Android]
+    UI[Compose screens] --> VM[AppViewModel]
+    VM --> RM[RepoManager]
+    VM --> TS[TokenStore<br/>Android Keystore]
+    UI --> WV[ViewerWebView<br/>one per tab]
+  end
+  subgraph core [core - JVM]
+    GR[GitRepo<br/>JGit, bare clones]
+    MD[Model + StateStore]
+    GH[GitHubApi]
+  end
+  subgraph web [web - viewer bundle]
+    V[viewer.js<br/>render, diff, highlight, links]
+  end
+  RM --> GR
+  VM --> MD
+  VM --> GH
+  WV -- "open(request) / messages" --> V
+  V -- "GET /repo/id/rev/path" --> WV
+  WV --> GR
+  GR -- "https, git" --> Remote[(git remote)]
+  GH -- "https" --> API[(api.github.com)]
+```
+
+## The links between the parts
+
+| From -> to | Contract | Where |
+| --- | --- | --- |
+| app -> viewer | `window.viewer.open(request)` with an `OpenRequest` (kind, path, revisions, direction, style, labels); also `gotoChange`, `setStyle` | [main.ts](../web/src/viewer/main.ts), [ViewerRequests.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerRequests.kt) |
+| viewer -> app | Messages over the bridge: `ready`, `rendered`, `error`, `link`, `scroll`, `brokenAnchor` | [ViewerWebView.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerWebView.kt) |
+| viewer -> repository files | `GET https://appassets.androidplatform.net/repo/<repoId>/<rev>/<path>`, answered from git objects; a revision that is a commit id is cached for ever | same |
+| app -> git | `GitRepo`: clone, fetch, list, read, log, file history, changed files. Read only: the app never commits or pushes | [GitRepo.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitRepo.kt) |
+| app -> GitHub (from P3.1) | `GitHubApi` over HTTPS with the user's token; the token goes to `github.com` and `api.github.com` only | [ADR-0004](adr/0004-github-token-auth.md) |
+| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones); from P3.1 `account.bin` (the encrypted token) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt) |
+
+## Main flows
+
+**Open a file.** A tab holds a list of locations like a browser's history. The screen
+of a `File` location resolves the revision to a commit id, builds an `OpenRequest` and
+hands it to the tab's WebView. The viewer fetches the file from the `/repo/` path,
+renders it and reports `rendered` with the detected direction.
+
+**Follow a link.** The viewer resolves the `href` against the current path
+([paths.ts](../web/src/core/paths.ts)) and posts `link`. The app checks that the target
+exists in that revision, then pushes a new location on the tab (or opens a new tab on a
+long press). Back pops it and restores the scroll position.
+
+**Compare.** A `Diff` location names two revisions (and two paths, for renames). The
+viewer fetches both sides and renders one document: Markdown as a rendered diff with
+word marks, code as a unified diff with intra-line marks.
+
+**Update.** `fetch` moves the branch refs of the bare clone; nothing can conflict
+because there is no working tree. The list of changed files between the old and the new
+tip is kept so the user can open it later.
+
+## Security notes
+
+- Markdown from a repository is untrusted. The viewer page has a Content Security
+  Policy that forbids scripts other than the bundle, and the bridge accepts messages
+  from the viewer's origin only.
+- From P3.1: the token is encrypted with a key that never leaves the Android Keystore, is excluded
+  from backups, and is sent only to GitHub's own hosts ([ADR-0004](adr/0004-github-token-auth.md)).

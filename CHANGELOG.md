@@ -1,0 +1,44 @@
+# Changelog
+
+Changes that a user or a developer of the app can notice, newest first. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); entries of a version
+in progress are grouped by [step](docs/roadmap/README.md).
+
+## [Unreleased] - 0.2.0, phase 3: review
+
+### Documentation
+
+- The project's records: progress, an Arabic log of every commit, roadmap with steps,
+  architecture, decision records, conventions, test strategy with a manual guide and a
+  report per commit ([docs/](docs/README.md)).
+- `tools/check-links.py` checks the links between the Markdown files;
+  `tools/api-scan.py` lists references to APIs above the minimum Android version.
+
+## [0.1.0] - 2026-12-06, phases 0 - 2: reader and compare
+
+### Added
+
+- Clone public git repositories (https or `git://`), full or shallow; update with a
+  list of the files that changed; switch branches; open any commit.
+- File tree with breadcrumbs; tabs, each with its own back and forward history, kept
+  across restarts; long press opens in a new tab.
+- Markdown rendered with a direction per block; file direction can be forced; Arabic
+  comments in code blocks keep their order.
+- Links between files: relative, absolute, headings (GitHub's rules, Arabic included),
+  line ranges, and github.com links to the same repository; a message for a broken link.
+- Compare: rendered Markdown diff with changed words marked; code diff with syntax
+  highlighting, changed characters marked and unchanged parts folded; against the last
+  version read, a branch or any commit of the file's history; arrows to move between changes.
+- File history that follows renames; repository history with the files of each commit;
+  "changed since you last read it".
+- Code files with syntax highlighting; images.
+- Arabic and English interface, dark mode, font size and line spacing.
+
+### Fixed (found while testing on Android 9, before the first release)
+
+- The git library called Java APIs that Android 8 - 12 do not have; they are redirected
+  at build time.
+- The viewer did not start on WebView 66.
+- A changed image description showed broken markup in the diff.
+- Mixed Arabic and Latin text in lists and subtitles was shown in the wrong order.
+- The compare sheet stayed half open after its list loaded.

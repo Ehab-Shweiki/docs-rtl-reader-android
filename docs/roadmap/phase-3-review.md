@@ -1,0 +1,35 @@
+[↑ Roadmap](README.md) · [Root](../../README.md)
+
+# Phase 3: review
+
+> Goal: the user signs in to GitHub, reads private repositories, writes comments on
+> the lines of a document and sends them to GitHub, and sees the comments already there.
+> Decisions: [ADR-0004](../adr/0004-github-token-auth.md) (token),
+> [ADR-0005](../adr/0005-comment-targets.md) (where a comment goes).
+
+## Steps
+
+Legend: ✅ done · 🔄 in progress · ⬜ planned
+
+| Step | What | Done when | Status |
+| --- | --- | --- | --- |
+| <a id="p31"></a>**P3.1** | GitHub account: paste a token, check it, store it encrypted; clone and update private repositories; clear messages when access is refused | a private repository clones on a device with a token and fails with a "sign in" message without one; the token survives a restart and is gone after sign-out | 🔄 |
+| <a id="p32"></a>**P3.2** | Write a comment: pick a block or a line in the viewer, choose the type, write; the comment is kept on the device and marked on its block; a list of comments not sent yet | a comment written offline is still there after a restart, on the right lines | ⬜ |
+| <a id="p33"></a>**P3.3** | Send: review comment on the branch's pull request (with a suggestion block), commit comment, or issue with a permalink; a queue that retries when the network is back | each of the three forms appears on GitHub on the right lines | ⬜ |
+| <a id="p34"></a>**P3.4** | Existing comments: review comments and commit comments of the open file shown on their blocks; reply | a comment made on github.com appears in the app on its block after an update | ⬜ |
+
+## Exit criteria
+
+- The four steps done, each with its records.
+- The owner has sent one comment of each form from a phone to a real repository.
+- Version 0.2.0.
+
+## Plan changes
+
+None yet.
+
+<a id="log"></a>
+## Log
+
+| Commit | Date | Step | What it delivered |
+| --- | --- | --- | --- |
