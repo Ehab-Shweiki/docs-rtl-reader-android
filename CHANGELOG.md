@@ -6,6 +6,22 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased] - 0.2.0, phase 3: review
 
+### P3.1 GitHub account
+
+- Settings has a **GitHub account** section: paste a personal access token, the app
+  checks it with GitHub and shows the account; *Sign out* deletes the token.
+  *Create a token* opens GitHub's page with the needed permissions filled in.
+- **Private repositories** on GitHub clone and update with the token.
+- The token is stored encrypted with a key held by the Android Keystore, is left out of
+  backups, and is sent to GitHub only.
+- Clear messages instead of an error text: sign in needed, token expired or revoked
+  (the app signs out), token does not include this repository, repository not found,
+  no connection.
+- A GitHub address in SSH form (`git@github.com:owner/name.git`) is accepted and
+  cloned over https.
+- For developers: a fake GitHub server for tests and for the emulator
+  ([docs/testing](docs/testing/README.md#fake-github)).
+
 ### Documentation
 
 - The project's records: progress, an Arabic log of every commit, roadmap with steps,

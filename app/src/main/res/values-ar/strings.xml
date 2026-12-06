@@ -24,7 +24,6 @@
     <string name="up_to_date">المستودع محدَّث</string>
     <string name="files_changed">تغيّر %1$d ملفاً في آخر تحديث</string>
     <string name="updated_files">تغيّر %2$d ملفاً في %1$s</string>
-    <string name="error_auth">المستودع خاص أو غير موجود. ستُدعم المستودعات الخاصة مع تسجيل الدخول إلى GitHub.</string>
     <string name="error_network">لا يوجد اتصال بالخادم.</string>
     <string name="error_generic">فشلت العملية: %1$s</string>
     <string name="repo_exists">هذا المستودع مضاف مسبقاً.</string>
@@ -92,4 +91,26 @@
     <string name="cancelled">أُلغيت العملية</string>
     <string name="more">المزيد</string>
     <string name="just_now">الآن</string>
+    <string name="error_sign_in_needed">المستودع خاص أو غير موجود. سجّل الدخول إلى GitHub لفتح المستودعات الخاصة.</string>
+    <string name="error_no_access">لم يجد GitHub هذا المستودع لحسابك. تحقق من العنوان، ومن أن الرمز يشمل هذا المستودع.</string>
+    <string name="error_auth_other_host">هذا المستودع يطلب تسجيل الدخول. المستودعات الخاصة مدعومة على GitHub فقط.</string>
+    <string name="error_not_found">المستودع غير موجود. تحقق من العنوان.</string>
+    <string name="error_rate_limited">GitHub يحدّ عدد الطلبات الآن. حاول بعد دقائق.</string>
+    <string name="github_account">حساب GitHub</string>
+    <string name="sign_in">تسجيل الدخول</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="sign_out_confirm">سيُحذف الرمز من هذا الجهاز. تبقى المستودعات المستنسخة للقراءة، وتحديث الخاص منها يحتاج دخولاً جديداً.</string>
+    <string name="sign_in_intro">سجّل الدخول لفتح المستودعات الخاصة وللتعليق. الصق رمز وصول شخصي:</string>
+    <string name="access_token">رمز الوصول الشخصي</string>
+    <string name="show_token">إظهار الرمز</string>
+    <string name="hide_token">إخفاء الرمز</string>
+    <string name="create_token">إنشاء رمز</string>
+    <string name="token_permissions_hint">الصلاحيات: Contents (قراءة) للمستودعات الخاصة. للتعليق أضف Pull requests و Issues (قراءة وكتابة). يُحفظ الرمز مشفَّراً على هذا الجهاز، ولا يُرسَل إلا إلى GitHub.</string>
+    <string name="signed_in_as">سُجّل الدخول باسم %1$s</string>
+    <string name="sign_in_again">تعذّرت قراءة رمز GitHub المحفوظ على هذا الجهاز. سجّل الدخول من جديد.</string>
+    <string name="token_not_accepted">لم يقبل GitHub هذا الرمز. تحقق من أنك نسخته كاملاً ومن أنه لم ينتهِ.</string>
+    <string name="token_rejected">لم يعد GitHub يقبل رمزك (انتهى أو أُلغي). سجّل الدخول برمز جديد.</string>
+    <string name="token_expires_on">ينتهي الرمز في %1$s</string>
+    <string name="token_expired_on">انتهى الرمز في %1$s</string>
+    <string name="token_lacks_repo">هذا الرمز الكلاسيكي بلا صلاحية «repo»: لن تُفتح المستودعات الخاصة.</string>
 </resources>

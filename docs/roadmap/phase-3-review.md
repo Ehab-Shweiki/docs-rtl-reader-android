@@ -13,8 +13,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Step | What | Done when | Status |
 | --- | --- | --- | --- |
-| <a id="p31"></a>**P3.1** | GitHub account: paste a token, check it, store it encrypted; clone and update private repositories; clear messages when access is refused | a private repository clones on a device with a token and fails with a "sign in" message without one; the token survives a restart and is gone after sign-out | 🔄 |
-| <a id="p32"></a>**P3.2** | Write a comment: pick a block or a line in the viewer, choose the type, write; the comment is kept on the device and marked on its block; a list of comments not sent yet | a comment written offline is still there after a restart, on the right lines | ⬜ |
+| <a id="p31"></a>**P3.1** | GitHub account: paste a token, check it, store it encrypted; clone and update private repositories; clear messages when access is refused | a private repository clones on a device with a token and fails with a "sign in" message without one; the token survives a restart and is gone after sign-out | ✅ (against the fake GitHub; the real one waits for the owner, [MT-23](../testing/manual.md)) |
+| <a id="p32"></a>**P3.2** | Write a comment: pick a block or a line in the viewer, choose the type, write; the comment is kept on the device and marked on its block; a list of comments not sent yet | a comment written offline is still there after a restart, on the right lines | 🔄 |
 | <a id="p33"></a>**P3.3** | Send: review comment on the branch's pull request (with a suggestion block), commit comment, or issue with a permalink; a queue that retries when the network is back | each of the three forms appears on GitHub on the right lines | ⬜ |
 | <a id="p34"></a>**P3.4** | Existing comments: review comments and commit comments of the open file shown on their blocks; reply | a comment made on github.com appears in the app on its block after an update | ⬜ |
 
@@ -33,3 +33,4 @@ None yet.
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
+| this commit | 2026-12-06 | P3.1 | GitHub client and host-bound git credentials in `core`, with a fake GitHub server for tests; encrypted token store; the account section in Settings; private clone and update; messages for each kind of refusal ([report](../testing/reports/2026-12-06-p3.1.md)) |

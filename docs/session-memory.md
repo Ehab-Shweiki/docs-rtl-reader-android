@@ -34,6 +34,14 @@
 - **Network from the emulator.** No internet. The host is `10.0.2.2`; serve a
   repository with `git daemon` and clone over `git://`
   ([testing - on a device](testing/README.md#on-a-device)).
+- **Driving the emulator's screen.** In software rendering, typing with `adb shell
+  input text` into a field inside a dialog freezes the display (restart the emulator).
+  Fill the *Add repository* dialog with a share intent; type long text in two halves;
+  a snackbar with a button stays 10 seconds, so take the screenshot within 5.
+- **GitHub without GitHub.** Phase 3 is verified against the
+  [fake GitHub](testing/README.md#fake-github); extend it with each API the app starts
+  to call. What only the real GitHub can show goes to the owner's list in
+  [progress](progress.md#waits-for-the-owner).
 - **Maven Central** answers 429 at times: retry the Gradle command after a pause.
 - **docs.github.com** is not reachable from here; a web search limited to that site
   works for checking an API.

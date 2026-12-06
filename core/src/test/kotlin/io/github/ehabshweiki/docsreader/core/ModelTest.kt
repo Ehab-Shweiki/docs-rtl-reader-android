@@ -83,4 +83,20 @@ class ModelTest {
         assertEquals(FileKind.CODE, FileKinds.kind("Makefile") { false })
         assertEquals("image/svg+xml", FileKinds.mimeType("a/b.svg"))
     }
+
+    @Test
+    fun repositoryUrlsAreNormalized() {
+        assertEquals("https://github.com/owner/name", normalizeRepoUrl(" github.com/owner/name/ "))
+        assertEquals("https://github.com/owner/name", normalizeRepoUrl("https://github.com/owner/name.git"))
+        assertEquals("https://github.com/owner/name", normalizeRepoUrl("https://github.com/owner/name/tree/main/docs"))
+        assertEquals("https://github.com/owner/name", normalizeRepoUrl("https://github.com/owner/name/blob/main/README.md#L3"))
+        // صيغة SSH من GitHub تصير https ليعمل رمز الوصول
+        assertEquals("https://github.com/owner/name", normalizeRepoUrl("git@github.com:owner/name.git"))
+        assertEquals("https://github.com/owner/name", normalizeRepoUrl("ssh://git@github.com/owner/name"))
+        // خوادم أخرى تبقى كما هي
+        assertEquals("git@gitlab.com:group/sub/name.git", normalizeRepoUrl("git@gitlab.com:group/sub/name.git"))
+        assertEquals("https://gitlab.com/group/sub/name", normalizeRepoUrl("gitlab.com/group/sub/name"))
+        assertEquals("git://10.0.2.2/sample.git", normalizeRepoUrl("git://10.0.2.2/sample.git"))
+        assertEquals("http://10.0.2.2:8099/team/handbook.git", normalizeRepoUrl("http://10.0.2.2:8099/team/handbook.git"))
+    }
 }

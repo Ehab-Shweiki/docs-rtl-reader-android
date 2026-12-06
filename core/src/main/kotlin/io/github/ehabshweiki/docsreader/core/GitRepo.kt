@@ -14,9 +14,7 @@ import org.eclipse.jgit.revwalk.RevCommit
 import org.eclipse.jgit.revwalk.RevTree
 import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder
-import org.eclipse.jgit.transport.CredentialsProvider
 import org.eclipse.jgit.transport.RefSpec
-import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import org.eclipse.jgit.treewalk.TreeWalk
 import org.eclipse.jgit.treewalk.filter.AndTreeFilter
 import org.eclipse.jgit.treewalk.filter.PathFilter
@@ -55,11 +53,6 @@ data class FileChange(val kind: ChangeKind, val oldPath: String?, val newPath: S
 enum class PathType { FILE, DIR, NONE }
 
 data class RefUpdate(val name: String, val oldId: String?, val newId: String?)
-
-/** رمز دخول اختياري لمستودع خاص (GitHub/GitLab/Gitea): يُرسل كاسم مستخدم/كلمة مرور عبر HTTPS. */
-data class GitCredentials(val token: String, val username: String = "x-access-token") {
-    fun provider(): CredentialsProvider = UsernamePasswordCredentialsProvider(username, token)
-}
 
 /**
  * مستودع محلي للقراءة فقط. يُحفظ «عارياً» (bare): لا نسخة عمل على القرص، وكل الملفات تُقرأ

@@ -10,8 +10,8 @@
 | Part | Language | Owns | Depends on | Tests |
 | --- | --- | --- | --- | --- |
 | [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution. Bundled into one script the app ships as an asset | markdown-it, diff, highlight.js | `npm test` (Node) |
-| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; from P3.1 the GitHub client | JGit, kotlinx.serialization | `./gradlew :core:test` |
-| [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; from P3.1 the encrypted token store | `core`, the built `web` bundle | on a device |
+| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client | JGit, kotlinx.serialization | `./gradlew :core:test` |
+| [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store | `core`, the built `web` bundle | on a device |
 | [`buildSrc/`](../buildSrc) | Kotlin (Gradle) | A bytecode rewrite applied to JGit at build time ([ADR-0002](adr/0002-jgit-bare-clones.md)) | AGP instrumentation API | the API scan in the [test strategy](testing/README.md#api-level-scan) |
 
 ```mermaid
@@ -48,8 +48,8 @@ flowchart LR
 | viewer -> app | Messages over the bridge: `ready`, `rendered`, `error`, `link`, `scroll`, `brokenAnchor` | [ViewerWebView.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerWebView.kt) |
 | viewer -> repository files | `GET https://appassets.androidplatform.net/repo/<repoId>/<rev>/<path>`, answered from git objects; a revision that is a commit id is cached for ever | same |
 | app -> git | `GitRepo`: clone, fetch, list, read, log, file history, changed files. Read only: the app never commits or pushes | [GitRepo.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitRepo.kt) |
-| app -> GitHub (from P3.1) | `GitHubApi` over HTTPS with the user's token; the token goes to `github.com` and `api.github.com` only | [ADR-0004](adr/0004-github-token-auth.md) |
-| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones); from P3.1 `account.bin` (the encrypted token) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt) |
+| app -> GitHub | `GitHubApi` over HTTPS with the user's token. The token goes to `api.github.com`, and to `github.com` when git asks for it (`GitCredentials` answers for that host only) | [GitHubApi.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitHubApi.kt), [GitAuth.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitAuth.kt), [ADR-0004](adr/0004-github-token-auth.md) |
+| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones), `account.bin` (the encrypted token) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt) |
 
 ## Main flows
 
@@ -67,6 +67,13 @@ long press). Back pops it and restores the scroll position.
 viewer fetches both sides and renders one document: Markdown as a rendered diff with
 word marks, code as a unified diff with intra-line marks.
 
+**Sign in.** The user pastes a token in Settings. `GitHubApi.user()` checks it; then
+the token is encrypted into `account.bin` and the login is kept in the state. A clone
+or an update of a `https://github.com/...` repository offers the token when the server
+asks for it. When git is refused, the app asks GitHub whether the token itself is still
+accepted, to tell "token expired" (it signs out) from "token does not include this
+repository".
+
 **Update.** `fetch` moves the branch refs of the bare clone; nothing can conflict
 because there is no working tree. The list of changed files between the old and the new
 tip is kept so the user can open it later.
@@ -76,5 +83,7 @@ tip is kept so the user can open it later.
 - Markdown from a repository is untrusted. The viewer page has a Content Security
   Policy that forbids scripts other than the bundle, and the bridge accepts messages
   from the viewer's origin only.
-- From P3.1: the token is encrypted with a key that never leaves the Android Keystore, is excluded
+- The token is encrypted with a key that never leaves the Android Keystore, is excluded
   from backups, and is sent only to GitHub's own hosts ([ADR-0004](adr/0004-github-token-auth.md)).
+- A debug build can be pointed at the [fake GitHub](testing/README.md#fake-github); the
+  code for that is in `app/src/debug` and is not part of a release build.

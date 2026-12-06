@@ -44,6 +44,8 @@ fun SettingsScreen(env: ScreenEnv) {
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            AccountSection(vm, env.state.account)
+            HorizontalDivider()
             Text(stringResource(R.string.font_size, s.fontSize))
             Slider(
                 value = s.fontSize.toFloat(),

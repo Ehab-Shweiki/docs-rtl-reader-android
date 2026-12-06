@@ -1,5 +1,6 @@
 package io.github.ehabshweiki.docsreader.data
 
+import io.github.ehabshweiki.docsreader.core.GitCredentials
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import org.eclipse.jgit.lib.ProgressMonitor
@@ -71,11 +72,11 @@ class RepoManager(private val root: File) {
         }
     }
 
-    fun clone(entry: RepoEntry, branch: String?, reporter: ProgressReporter): GitRepo {
+    fun clone(entry: RepoEntry, branch: String?, reporter: ProgressReporter, credentials: GitCredentials? = null): GitRepo {
         root.mkdirs()
         val dir = dirFor(entry)
         if (dir.exists()) dir.deleteRecursively()
-        val repo = GitRepo.clone(entry.url, dir, branch = branch, depth = if (entry.shallow) 1 else null, monitor = reporter)
+        val repo = GitRepo.clone(entry.url, dir, branch = branch, depth = if (entry.shallow) 1 else null, credentials = credentials, monitor = reporter)
         dirs[entry.id] = dir
         open.put(entry.id, repo)?.close()
         return repo

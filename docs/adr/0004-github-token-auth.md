@@ -30,6 +30,15 @@ OAuth app registered and maintained by the owner.
 - A token expires or is revoked outside the app: every GitHub call must turn a 401 into
   a clear "sign in again".
 
+## How it was built (P3.1)
+
+- `GitCredentials` is bound to a host: JGit asks for credentials for every address it
+  contacts, a redirect target included, and gets the token for `https://github.com` only.
+- `GitHubApi` does not follow a redirect to another origin, so the `Authorization`
+  header cannot travel.
+- For tests the two hosts are a value (`GitHubEndpoints`). Only a debug build can
+  change it, towards the [fake GitHub](../testing/README.md#fake-github).
+
 ## Alternatives
 
 - **OAuth device flow**: friendlier sign-in, but an OAuth app to register, and

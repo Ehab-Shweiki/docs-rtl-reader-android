@@ -1,0 +1,218 @@
+package io.github.ehabshweiki.docsreader.core
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+/**
+ * عناوين GitHub. القيم الافتراضية هي GitHub نفسه، ولا تتغيّر إلا في الاختبارات ونسخة debug
+ * التي توجَّه إلى خادم وهمي محلي (انظر docs/testing/README.md).
+ */
+data class GitHubEndpoints(
+    /** أساس واجهة REST، بلا شرطة أخيرة. */
+    val apiBase: String = "https://api.github.com",
+    /** اسم الخادم الذي يُرسَل إليه الرمز عند الاستنساخ والتحديث. */
+    val gitHost: String = "github.com",
+) {
+    /** صحيح للخادم الوهمي فقط: يسمح بإرسال الرمز عبر http إلى gitHost. */
+    val insecure: Boolean get() = apiBase.startsWith("http://")
+
+    val isReal: Boolean get() = this == GitHubEndpoints()
+}
+
+/** حساب GitHub كما يُعرض في التطبيق ويُحفظ في الحالة. الرمز نفسه لا يُحفظ هنا أبداً. */
+@Serializable
+data class Account(
+    val login: String,
+    val name: String? = null,
+    /** موعد انتهاء الرمز بالميلي ثانية، إن أعلنه GitHub. */
+    val tokenExpiresAt: Long? = null,
+    /** صلاحيات الرمز الكلاسيكي (مثل repo). null للرمز الدقيق (fine-grained) الذي لا يعلن صلاحياته. */
+    val scopes: List<String>? = null,
+) {
+    /** رمز كلاسيكي بلا صلاحية repo لا يفتح المستودعات الخاصة. */
+    val lacksRepoScope: Boolean get() = scopes != null && "repo" !in scopes
+}
+
+enum class GitHubErrorKind {
+    /** 401: الرمز خاطئ أو منتهٍ أو مُلغى. */
+    UNAUTHORIZED,
+    /** 403: الرمز صحيح لكن لا يملك الصلاحية المطلوبة. */
+    FORBIDDEN,
+    NOT_FOUND,
+    RATE_LIMITED,
+    /** لا اتصال بالخادم. */
+    NETWORK,
+    /** خطأ في خادم GitHub (5xx). */
+    SERVER,
+    /** رد غير متوقع. */
+    INVALID,
+}
+
+/** فشل طلب إلى GitHub. الرسالة من GitHub نفسه ولا تحوي الرمز أبداً. */
+class GitHubException(
+    val kind: GitHubErrorKind,
+    message: String,
+    val status: Int? = null,
+    /** الصلاحية التي يطلبها GitHub لهذا الطلب، كما يعلنها (مثل pull_requests=write). */
+    val requiredPermission: String? = null,
+    /** متى يُسمح بالمحاولة من جديد بعد تجاوز حد الطلبات، بالميلي ثانية. */
+    val retryAt: Long? = null,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+class HttpRequest(val method: String, val url: String, val headers: Map<String, String>, val body: String? = null)
+
+/** @param headers بأسماء صغيرة الأحرف. */
+class HttpResponse(val status: Int, val headers: Map<String, String>, val body: String)
+
+/** طبقة النقل: مفصولة ليُختبر العميل على JVM وليبقى بلا مكتبات إضافية. لا تتبع التحويلات (3xx) بنفسها. */
+fun interface HttpTransport {
+    @Throws(IOException::class)
+    fun execute(request: HttpRequest): HttpResponse
+}
+
+/** نقل فوق HttpURLConnection، يعمل على JVM وعلى Android. */
+class UrlConnectionTransport(
+    private val connectTimeoutMs: Int = 15_000,
+    private val readTimeoutMs: Int = 30_000,
+) : HttpTransport {
+    override fun execute(request: HttpRequest): HttpResponse {
+        val conn = URL(request.url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = request.method
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
+            // التحويل إلى خادم آخر كان سيحمل ترويسة Authorization معه: العميل يقرّر
+            conn.instanceFollowRedirects = false
+            conn.useCaches = false
+            request.headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            if (request.body != null) {
+                conn.doOutput = true
+                conn.outputStream.use { it.write(request.body.toByteArray()) }
+            }
+            val status = conn.responseCode
+            val stream = if (status >= 400) conn.errorStream else conn.inputStream
+            val body = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            val headers = conn.headerFields
+                .filterKeys { it != null }
+                .map { (k, v) -> k.lowercase(Locale.ROOT) to v.joinToString(", ") }
+                .toMap()
+            return HttpResponse(status, headers, body)
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
+
+/**
+ * عميل واجهة GitHub REST بما يحتاجه التطبيق فقط.
+ * الرمز يُرسَل إلى [GitHubEndpoints.apiBase] وحده: أي تحويل إلى خادم آخر يُرفض.
+ */
+class GitHubApi(
+    private val token: String,
+    private val endpoints: GitHubEndpoints = GitHubEndpoints(),
+    private val transport: HttpTransport = UrlConnectionTransport(),
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** صاحب الرمز. يُستخدم للتحقق من الرمز عند تسجيل الدخول وعند الشك في صلاحيته. */
+    fun user(): Account {
+        val res = call("GET", "/user")
+        val o = res.json().jsonObject
+        val login = o.string("login") ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no login", res.status)
+        return Account(
+            login = login,
+            name = o.string("name")?.takeIf { it.isNotBlank() },
+            tokenExpiresAt = res.headers["github-authentication-token-expiration"]?.let(::parseExpiry),
+            // الترويسة موجودة للرموز الكلاسيكية فقط
+            scopes = res.headers["x-oauth-scopes"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() },
+        )
+    }
+
+    private fun call(method: String, path: String, body: JsonElement? = null): HttpResponse {
+        var url = endpoints.apiBase + path
+        val headers = buildMap {
+            put("Authorization", "Bearer $token")
+            put("Accept", "application/vnd.github+json")
+            put("X-GitHub-Api-Version", API_VERSION)
+            put("User-Agent", USER_AGENT)
+            if (body != null) put("Content-Type", "application/json; charset=utf-8")
+        }
+        repeat(MAX_REDIRECTS + 1) {
+            val res = try {
+                transport.execute(HttpRequest(method, url, headers, body?.toString()))
+            } catch (e: GitHubException) {
+                throw e
+            } catch (e: IOException) {
+                throw GitHubException(GitHubErrorKind.NETWORK, e.message ?: e.javaClass.simpleName, cause = e)
+            }
+            if (res.status !in 300..399 || res.status == 304) return check(res)
+            // مستودع أُعيدت تسميته: GitHub يحوّل داخل الخادم نفسه. غير ذلك لا يُتبع
+            val next = res.headers["location"]?.let { runCatching { URI(url).resolve(it).toString() }.getOrNull() }
+            if (next == null || !sameOrigin(next, endpoints.apiBase)) {
+                throw GitHubException(GitHubErrorKind.INVALID, "Redirect to another server refused", res.status)
+            }
+            url = next
+        }
+        throw GitHubException(GitHubErrorKind.INVALID, "Too many redirects")
+    }
+
+    private fun check(res: HttpResponse): HttpResponse {
+        if (res.status in 200..299) return res
+        val message = runCatching { res.json().jsonObject.string("message") }.getOrNull() ?: "HTTP ${res.status}"
+        val limited = res.status == 429 ||
+            (res.status == 403 && (res.headers["x-ratelimit-remaining"] == "0" || res.headers.containsKey("retry-after")))
+        val kind = when {
+            limited -> GitHubErrorKind.RATE_LIMITED
+            res.status == 401 -> GitHubErrorKind.UNAUTHORIZED
+            res.status == 403 -> GitHubErrorKind.FORBIDDEN
+            res.status == 404 || res.status == 410 -> GitHubErrorKind.NOT_FOUND
+            res.status >= 500 -> GitHubErrorKind.SERVER
+            else -> GitHubErrorKind.INVALID
+        }
+        val retryAt = if (!limited) null else {
+            res.headers["retry-after"]?.toLongOrNull()?.let { System.currentTimeMillis() + it * 1000 }
+                ?: res.headers["x-ratelimit-reset"]?.toLongOrNull()?.let { it * 1000 }
+        }
+        throw GitHubException(kind, message, res.status, res.headers["x-accepted-github-permissions"], retryAt)
+    }
+
+    private fun HttpResponse.json(): JsonElement = try {
+        json.parseToJsonElement(body)
+    } catch (e: Exception) {
+        throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not JSON", status, cause = e)
+    }
+
+    private fun JsonObject.string(key: String): String? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+
+    companion object {
+        const val API_VERSION = "2022-11-28"
+        const val USER_AGENT = "docs-rtl-reader-android"
+        private const val MAX_REDIRECTS = 3
+
+        private fun sameOrigin(a: String, b: String): Boolean {
+            val x = URI(a)
+            val y = URI(b)
+            return x.scheme.equals(y.scheme, true) && x.host.equals(y.host, true) && x.port == y.port
+        }
+
+        /** GitHub يكتب الموعد مثل "2026-12-31 00:00:00 UTC" أو بإزاحة "+0200". */
+        internal fun parseExpiry(text: String): Long? {
+            for (pattern in listOf("yyyy-MM-dd HH:mm:ss z", "yyyy-MM-dd HH:mm:ss Z")) {
+                runCatching { SimpleDateFormat(pattern, Locale.ROOT).parse(text.trim())?.time }.getOrNull()?.let { return it }
+            }
+            return null
+        }
+    }
+}

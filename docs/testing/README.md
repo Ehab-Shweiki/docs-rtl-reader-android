@@ -36,6 +36,41 @@ Without hardware acceleration (no `/dev/kvm`) use an **Android 9** image
 in about two minutes, and its WebView 66 is the oldest the viewer supports. Newer
 images are too slow to drive without acceleration.
 
+<a id="fake-github"></a>
+## Fake GitHub
+
+The core tests run the GitHub client and private clones against
+[FakeGitHub](../../core/src/test/kotlin/io/github/ehabshweiki/docsreader/core/FakeGitHub.kt):
+a local server with the REST paths the app uses under `/api` and repositories over
+smart HTTP (through `git http-backend`), asking for the token the way GitHub does. It
+records every request, so a test can assert what was sent, and what was **not**.
+
+The same server runs on its own for the manual cases on an emulator. Tokens are made
+up on the command line; none is ever written to the repository:
+
+```sh
+./gradlew :core:fakeGitHubClasspath          # writes core/build/fake-github.classpath
+TOKEN="ghp_$(openssl rand -hex 18)"
+java -cp "$(cat core/build/fake-github.classpath)" io.github.ehabshweiki.docsreader.core.FakeGitHub \
+  --port 8099 --repos /path/to/root --user "$TOKEN=octo" --private team/handbook
+# root holds <owner>/<name>.git; --deny <token>=<owner>/<name> hides a repository from a token
+```
+
+A **debug** build is pointed at it with an intent extra (and back with `off`):
+
+```sh
+adb shell am start -n io.github.ehabshweiki.docsreader/.MainActivity --es fakeGitHub http://10.0.2.2:8099
+```
+
+Settings then shows a red line "DEBUG: fake GitHub at ...". The repository URL in the
+app is `http://10.0.2.2:8099/team/handbook.git`. The release build has none of this:
+the hook lives in `app/src/debug` and cleartext HTTP is allowed in the debug manifest
+only ([ADR-0004](../adr/0004-github-token-auth.md)).
+
+Driving the emulator's screen from `adb` in software rendering: typing into a text
+field inside a **dialog** can freeze the display. Fill the *Add repository* dialog
+through a share intent instead (MT-01), and type long text in halves.
+
 <a id="api-level-scan"></a>
 ## API-level scan
 

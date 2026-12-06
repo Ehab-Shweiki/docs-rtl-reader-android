@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        DebugHooks.onIntent(this, intent)
         pool = WebViewPool(this, host)
         if (savedInstanceState == null) handleIntent(intent)
         setContent { DocsTheme { MainScreen(vm, pool) } }
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        DebugHooks.onIntent(this, intent)
         handleIntent(intent)
     }
 

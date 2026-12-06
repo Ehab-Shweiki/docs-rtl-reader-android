@@ -4,3 +4,6 @@
 -keep class kotlin.** { *; }
 -keep class io.github.ehabshweiki.docsreader.core.** { *; }
 # JGit نفسها تبقى خاضعة لـ R8 كما في النسخة المنشورة
+
+# الأصناف التي تختبرها اختبارات الجهاز مباشرة: R8 يحذف منها ما لا يستعمله التطبيق نفسه
+-keep class io.github.ehabshweiki.docsreader.data.TokenStore { *; }

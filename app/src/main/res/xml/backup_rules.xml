@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- تُنسخ الإعدادات والتبويبات فقط، لا المستودعات (يمكن استنساخها من جديد) -->
+<!-- تُنسخ الإعدادات والتبويبات فقط: لا المستودعات (تُستنسخ من جديد) ولا رمز GitHub المشفَّر -->
 <full-backup-content>
     <exclude domain="file" path="repos/" />
+    <exclude domain="file" path="account.bin" />
 </full-backup-content>

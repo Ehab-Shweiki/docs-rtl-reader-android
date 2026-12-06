@@ -5,6 +5,12 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ehabshweiki.docsreader.core.AppState
+import io.github.ehabshweiki.docsreader.core.GitCredentials
+import io.github.ehabshweiki.docsreader.core.GitErrorKind
+import io.github.ehabshweiki.docsreader.core.GitHubApi
+import io.github.ehabshweiki.docsreader.core.GitHubEndpoints
+import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
+import io.github.ehabshweiki.docsreader.core.GitHubException
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
@@ -16,6 +22,8 @@ import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.core.UpdateRecord
 import io.github.ehabshweiki.docsreader.core.ViewSettings
 import io.github.ehabshweiki.docsreader.core.Workspace
+import io.github.ehabshweiki.docsreader.core.gitErrorKind
+import io.github.ehabshweiki.docsreader.core.normalizeRepoUrl
 import io.github.ehabshweiki.docsreader.data.Progress
 import io.github.ehabshweiki.docsreader.data.ProgressReporter
 import kotlinx.coroutines.Dispatchers
@@ -29,15 +37,19 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.eclipse.jgit.api.errors.TransportException
 import org.json.JSONObject
-import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 enum class OpKind { CLONE, FETCH }
 
 data class Operation(val kind: OpKind, val progress: Progress = Progress(), val reporter: ProgressReporter? = null)
+
+sealed interface SignInState {
+    data object Idle : SignInState
+    data object Checking : SignInState
+    data class Failed(val text: String) : SignInState
+}
 
 /** رسالة قصيرة أسفل الشاشة، مع إجراء اختياري. */
 data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
@@ -62,6 +74,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** رابط مستودع وصل بالمشاركة، لتعبئة نافذة الإضافة. */
     val addRepoPrefill = MutableStateFlow<String?>(null)
 
+    private val _signIn = MutableStateFlow<SignInState>(SignInState.Idle)
+    val signIn: StateFlow<SignInState> = _signIn
+
+    /** عناوين GitHub: الحقيقية دائماً في نسخة الإصدار. */
+    val endpoints: GitHubEndpoints get() = DebugHooks.endpoints(getApplication())
+
+    // الرمز يُقرأ من المخزن المشفَّر مرة واحدة ويبقى في الذاكرة فقط
+    private val tokenLock = Any()
+    private var tokenLoaded = false
+    private var cachedToken: String? = null
+
     /** موضع التمرير لكل تبويب: يُحدَّث كثيراً، فيُحفظ خارج الحالة ويُدمج عند التنقل أو الحفظ. */
     private val scrolls = ConcurrentHashMap<String, Int>()
 
@@ -72,6 +95,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repos.register(_state.value.repos)
         val startedAt = System.currentTimeMillis()
         viewModelScope.launch(Dispatchers.IO) { repos.removeOrphans(startedAt) }
+        viewModelScope.launch(Dispatchers.IO) {
+            // حساب في الحالة بلا رمز يُفتح (نسخة احتياطية على جهاز آخر، مفتاح مُسح): يُطلب الدخول من جديد
+            if (_state.value.account != null && token() == null) {
+                _state.update { it.copy(account = null) }
+                message(str(R.string.sign_in_again), str(R.string.sign_in)) { navigate(Location.Settings) }
+            }
+        }
         @OptIn(FlowPreview::class)
         viewModelScope.launch(Dispatchers.IO) {
             _state.drop(1).debounce(400).collect { docs.store.save(withScrolls(it)) }
@@ -225,18 +255,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ───────── المستودعات ─────────
 
-    /** يطبّع الرابط: يضيف https:// ويحذف ما بعد owner/name في روابط GitHub (مثل /tree/main/docs). */
-    fun normalizeUrl(raw: String): String {
-        var url = raw.trim().removeSuffix("/")
-        if (!url.contains("://") && !url.startsWith("git@")) url = "https://$url"
-        val gh = Regex("""^(https?://github\.com/[^/]+/[^/#?]+).*$""", RegexOption.IGNORE_CASE).find(url)
-        if (gh != null) url = gh.groupValues[1].removeSuffix(".git")
-        return url
-    }
-
     fun addRepo(rawUrl: String, branch: String?, shallow: Boolean) {
-        val url = normalizeUrl(rawUrl)
-        if (_state.value.repos.any { normalizeUrl(it.url).equals(url, ignoreCase = true) }) {
+        val url = normalizeRepoUrl(rawUrl)
+        if (_state.value.repos.any { normalizeRepoUrl(it.url).equals(url, ignoreCase = true) }) {
             message(str(R.string.repo_exists))
             return
         }
@@ -259,7 +280,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val repo = repos.clone(entry, entry.branch.ifEmpty { null }, reporter)
+                    val repo = repos.clone(entry, entry.branch.ifEmpty { null }, reporter, credentialsFor(url))
                     repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty()
                 }
             }
@@ -271,7 +292,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.onFailure { e ->
                 _state.update { s -> s.copy(repos = s.repos.filterNot { it.id == id }) }
                 repos.register(_state.value.repos)
-                if (!reporter.cancelled) message(errorText(e)) else message(str(R.string.cancelled))
+                if (!reporter.cancelled) reportGitFailure(e, url) else message(str(R.string.cancelled))
             }
         }
     }
@@ -297,7 +318,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val repo = repos.get(id) ?: error("repository not found")
-                    val updates = repo.fetch(monitor = reporter)
+                    val updates = repo.fetch(credentials = credentialsFor(entry.url), monitor = reporter)
                     val u = updates.firstOrNull { it.name == entry.branch }
                     if (u?.newId == null) null
                     else UpdateRecord(entry.branch, u.oldId, u.newId!!, System.currentTimeMillis(), repo.changedFiles(u.oldId, u.newId!!).size)
@@ -313,7 +334,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         navigate(Location.Changes(id, record.fromRev, record.toRev, entry.name))
                     }
                 }
-            }.onFailure { e -> if (!reporter.cancelled) message(errorText(e)) }
+            }.onFailure { e -> if (!reporter.cancelled) reportGitFailure(e, entry.url) }
         }
     }
 
@@ -339,17 +360,94 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun switchBranch(id: String, branch: String) = updateRepo(id) { it.copy(branch = branch, lastUpdate = null) }
 
-    private fun errorText(e: Throwable): String {
-        var c: Throwable? = e
-        while (c != null) {
-            if (c is UnknownHostException) return str(R.string.error_network)
-            val m = c.message.orEmpty()
-            if (c is TransportException && (m.contains("not authorized", true) || m.contains("Authentication", true) || m.contains("401") || m.contains("403") || m.contains("not found", true))) {
-                return str(R.string.error_auth)
+    /** يشرح فشل استنساخ أو تحديث بما يستطيع المستخدم فعله: الاتصال، أو تسجيل الدخول، أو صلاحيات الرمز. */
+    private suspend fun reportGitFailure(e: Throwable, url: String) {
+        val kind = gitErrorKind(e)
+        val onGitHub = GitCredentials.forUrl(url, "-", endpoints) != null
+        val openAccount: () -> Unit = { navigate(Location.Settings) }
+        when {
+            kind == GitErrorKind.NETWORK -> message(str(R.string.error_network))
+            kind == GitErrorKind.OTHER -> message(str(R.string.error_generic, e.message ?: e.javaClass.simpleName))
+            !onGitHub -> message(str(if (kind == GitErrorKind.AUTH) R.string.error_auth_other_host else R.string.error_not_found))
+            _state.value.account == null -> message(str(R.string.error_sign_in_needed), str(R.string.sign_in), openAccount)
+            // GitHub يجيب «غير موجود» أو «غير مصرّح» للحالتين: نسأله هل الرمز نفسه ما زال مقبولاً
+            tokenRejected() -> {
+                signOut()
+                message(str(R.string.token_rejected), str(R.string.sign_in), openAccount)
             }
-            c = c.cause
+            else -> message(str(R.string.error_no_access), str(R.string.github_account), openAccount)
         }
-        return str(R.string.error_generic, e.message ?: e.javaClass.simpleName)
+    }
+
+    // ───────── حساب GitHub ─────────
+
+    private fun token(): String? = synchronized(tokenLock) {
+        if (!tokenLoaded) {
+            cachedToken = docs.tokens.load()
+            tokenLoaded = true
+        }
+        cachedToken
+    }
+
+    private fun setToken(token: String?) = synchronized(tokenLock) {
+        cachedToken = token
+        tokenLoaded = true
+    }
+
+    /** بيانات الدخول لعنوان مستودع: للمستودعات على GitHub فقط، وعبر https. يُستدعى خارج الخيط الرئيسي. */
+    private fun credentialsFor(url: String): GitCredentials? = GitCredentials.forUrl(url, token(), endpoints)
+
+    private suspend fun tokenRejected(): Boolean = withContext(Dispatchers.IO) {
+        val token = token() ?: return@withContext true
+        val error = runCatching { GitHubApi(token, endpoints).user() }.exceptionOrNull()
+        (error as? GitHubException)?.kind == GitHubErrorKind.UNAUTHORIZED
+    }
+
+    /** يتحقق من الرمز عند GitHub، ثم يحفظه مشفَّراً ويسجّل الحساب. */
+    fun signIn(rawToken: String) {
+        val token = rawToken.trim()
+        if (token.isEmpty() || _signIn.value == SignInState.Checking) return
+        _signIn.value = SignInState.Checking
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val account = GitHubApi(token, endpoints).user()
+                    docs.tokens.save(token)
+                    setToken(token)
+                    account
+                }
+            }
+            result.onSuccess { account ->
+                _state.update { it.copy(account = account) }
+                _signIn.value = SignInState.Idle
+                message(str(R.string.signed_in_as, account.login))
+            }.onFailure { e ->
+                val kind = (e as? GitHubException)?.kind
+                _signIn.value = SignInState.Failed(
+                    when (kind) {
+                        GitHubErrorKind.UNAUTHORIZED -> str(R.string.token_not_accepted)
+                        GitHubErrorKind.NETWORK -> str(R.string.error_network)
+                        GitHubErrorKind.RATE_LIMITED -> str(R.string.error_rate_limited)
+                        else -> str(R.string.error_generic, e.message ?: e.javaClass.simpleName)
+                    },
+                )
+            }
+        }
+    }
+
+    fun clearSignInError() {
+        if (_signIn.value is SignInState.Failed) _signIn.value = SignInState.Idle
+    }
+
+    /** يحذف الرمز من الجهاز. المستودعات المستنسخة تبقى للقراءة، وتحديث الخاص منها يطلب الدخول. */
+    fun signOut() {
+        setToken(null)
+        _state.update { it.copy(account = null) }
+        viewModelScope.launch(Dispatchers.IO) { docs.tokens.clear() }
+    }
+
+    fun openUrl(url: String) {
+        _external.tryEmit(url)
     }
 
     // ───────── القراءة والإعدادات ─────────

@@ -156,6 +156,23 @@ data class RemoteIdentity(val host: String, val owner: String, val name: String)
     }
 }
 
+/**
+ * يطبّع رابط مستودع كتبه المستخدم أو شاركه:
+ * - يضيف https:// إن غاب البروتوكول.
+ * - روابط GitHub بصيغة SSH تصير https، لأن التطبيق يدخل برمز وصول لا بمفتاح SSH.
+ * - يحذف ما بعد owner/name في روابط GitHub (مثل /tree/main/docs).
+ */
+fun normalizeRepoUrl(raw: String): String {
+    var url = raw.trim().removeSuffix("/")
+    GITHUB_SSH.find(url)?.let { url = "https://github.com/${it.groupValues[1]}" }
+    if (!url.contains("://") && !url.startsWith("git@")) url = "https://$url"
+    GITHUB_HTTPS.find(url)?.let { url = it.groupValues[1].removeSuffix(".git") }
+    return url
+}
+
+private val GITHUB_SSH = Regex("""^(?:ssh://)?git@github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$""", RegexOption.IGNORE_CASE)
+private val GITHUB_HTTPS = Regex("""^(https?://github\.com/[^/]+/[^/#?]+).*$""", RegexOption.IGNORE_CASE)
+
 @Serializable
 data class UpdateRecord(
     val branch: String,
@@ -204,6 +221,8 @@ data class AppState(
     /** اتجاه يدوي لكل ملف: المفتاح repoId + "\u0000" + path */
     val directions: Map<String, TextDirection> = emptyMap(),
     val settings: ViewSettings = ViewSettings(),
+    /** حساب GitHub المسجَّل، للعرض. الرمز نفسه في مخزن مشفَّر خارج هذه الحالة. */
+    val account: Account? = null,
 ) {
     fun repo(id: String?): RepoEntry? = repos.firstOrNull { it.id == id }
 

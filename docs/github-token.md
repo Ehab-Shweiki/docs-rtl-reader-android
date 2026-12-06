@@ -33,9 +33,14 @@ is more than the app needs.
 
 ## In the app
 
-Settings -> GitHub account -> paste the token. The app checks it, shows the account
+Settings -> GitHub account. *Create a token* opens GitHub's page with the name and the
+three permissions above already filled in: choose the repositories and the expiry
+(GitHub proposes 30 days), generate, copy. Then paste the token and tap *Sign in*. The app checks it, shows the account
 name, and keeps the token encrypted on the device. *Sign out* deletes it. A token that
 expired or was revoked shows as "sign in again" the next time GitHub refuses it.
+
+A repository address copied in its SSH form (`git@github.com:owner/name.git`) is
+turned into the https form, because the app signs in with the token, not an SSH key.
 
 An organisation may require approval of fine-grained tokens, or SSO authorisation of a
 classic token, before its repositories open.
