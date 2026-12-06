@@ -68,3 +68,21 @@
   scroll vertically with `window.scrollBy`.
 - **R8** does not report calls to Java APIs missing on old Android versions: run the
   [API scan](testing/README.md#api-level-scan) after a dependency changes.
+- **Driving the emulator, stale dumps.** A failed `uiautomator dump` leaves the
+  previous file in place: delete it before each dump, or the next taps go to a screen
+  that is no longer there (two *Back* presses too many left the app). `adb shell input
+  text` drops characters of a long string on the slow emulator: type a token in chunks
+  of 8 and count the dots before *Sign in*.
+- **Network on the emulator** is cut and restored with `adb shell svc wifi disable|enable`
+  and `svc data disable|enable`; that fires the app's network callback.
+- **Mixed-direction labels again.** An Arabic string that starts with a Latin word
+  ("Issue رقم 1") gets a left-to-right base direction and reads scrambled: start the
+  string with U+200F.
+- **The fake's log** is ASCII unless Java is started with `-Dstdout.encoding=UTF-8`;
+  Arabic then shows as `?` although the data is intact.
+- **GitHub facts used for sending** (from its documentation; the real service has not
+  been called): a commit comment is placed by `position`, the line index in the file's
+  patch counted from the line under the first `@@`; a review comment on lines outside
+  the pull request's diff is refused with 422; a refusal of a fine-grained token names
+  the needed permission in `X-Accepted-GitHub-Permissions`.
+

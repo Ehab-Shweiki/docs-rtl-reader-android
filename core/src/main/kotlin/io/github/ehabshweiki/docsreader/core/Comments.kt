@@ -23,9 +23,35 @@ data class LineRange(val line: Int, val lineEnd: Int) {
     override fun toString() = if (line == lineEnd) "$line" else "$line-$lineEnd"
 }
 
+/** الأشكال الثلاثة التي يأخذها التعليق على GitHub (ADR-0005). */
+@Serializable
+enum class CommentTarget { REVIEW, COMMIT, ISSUE }
+
+/** ما صار إليه التعليق بعد إرساله. */
+@Serializable
+data class Sent(
+    val target: CommentTarget,
+    /** رابط التعليق أو الـ Issue على GitHub. */
+    val url: String,
+    val at: Long,
+    /** رقم الـ Pull Request أو الـ Issue؛ null لتعليق على commit. */
+    val number: Int? = null,
+    /** معرّف التعليق عند GitHub، لمطابقته مع ما يُقرأ منه لاحقاً. */
+    val remoteId: Long? = null,
+)
+
+/** آخر رفض من GitHub يحتاج تصرّفاً من المستخدم (صلاحية ناقصة مثلاً). انقطاع الاتصال لا يُسجَّل هنا. */
+@Serializable
+data class SendFailure(
+    val kind: GitHubErrorKind,
+    val message: String,
+    val status: Int? = null,
+    val permission: String? = null,
+)
+
 /**
  * تعليق كتبه المستخدم على سطور من ملف. موضعه commit محدَّد وسطور فيه، فيبقى دقيقاً مهما
- * تحرّك الفرع بعده. يُحفظ على الجهاز أولاً، ثم يُرسَل إلى GitHub (P3.3).
+ * تحرّك الفرع بعده. يُحفظ على الجهاز أولاً، ثم يُرسَل إلى GitHub حين يطلب المستخدم.
  */
 @Serializable
 data class Comment(
@@ -44,8 +70,17 @@ data class Comment(
     val suggestion: String? = null,
     val createdAt: Long,
     val updatedAt: Long = createdAt,
+    /** الفرع الذي كان معروضاً بآخر نسخة منه؛ null إن كُتب التعليق على commit بعينه. يحدّد أين يُرسَل. */
+    val branch: String? = null,
+    /** طلب المستخدم إرساله وهو ينتظر الاتصال أو دوره. */
+    val queued: Boolean = false,
+    /** طلب المستخدم إرساله Issue مهما كان موضعه. */
+    val asIssue: Boolean = false,
+    val failure: SendFailure? = null,
+    val sent: Sent? = null,
 ) {
     val range: LineRange get() = LineRange(line, lineEnd)
+    val isSent: Boolean get() = sent != null
 }
 
 /** حفظ التعليقات في ملف JSON مستقل عن حالة التطبيق، بكتابة ذرّية. */

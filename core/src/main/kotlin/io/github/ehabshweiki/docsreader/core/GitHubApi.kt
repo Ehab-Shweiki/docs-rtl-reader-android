@@ -2,15 +2,21 @@ package io.github.ehabshweiki.docsreader.core
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -44,6 +50,7 @@ data class Account(
     val lacksRepoScope: Boolean get() = scopes != null && "repo" !in scopes
 }
 
+@Serializable
 enum class GitHubErrorKind {
     /** 401: الرمز خاطئ أو منتهٍ أو مُلغى. */
     UNAUTHORIZED,
@@ -70,6 +77,12 @@ class GitHubException(
     val retryAt: Long? = null,
     cause: Throwable? = null,
 ) : IOException(message, cause)
+
+/** Pull Request مفتوح. */
+data class PullRef(val number: Int, val url: String)
+
+/** ما أنشأه GitHub: رابطه، ورقمه (Pull Request أو Issue)، ومعرّفه. */
+data class Posted(val url: String, val number: Int? = null, val id: Long? = null)
 
 class HttpRequest(val method: String, val url: String, val headers: Map<String, String>, val body: String? = null)
 
@@ -140,6 +153,73 @@ class GitHubApi(
         )
     }
 
+    /** الـ Pull Request المفتوح الذي فرعه [branch] في المستودع نفسه، أو null. */
+    fun openPull(repo: RemoteIdentity, branch: String): PullRef? {
+        val head = URLEncoder.encode("${repo.owner}:$branch", "UTF-8")
+        val list = call("GET", "${repo.apiPath}/pulls?state=open&per_page=1&head=$head").json() as? JsonArray
+        val o = list?.firstOrNull() as? JsonObject ?: return null
+        return PullRef(o.int("number") ?: return null, o.string("html_url").orEmpty())
+    }
+
+    /**
+     * تعليق مراجعة على سطور من ملف في Pull Request. السطور من نسخة [commit] (الجهة الجديدة من المقارنة).
+     * GitHub يرفضه بـ 422 إن لم تكن السطور ضمن ما غيّره الـ Pull Request.
+     */
+    fun createReviewComment(repo: RemoteIdentity, pull: Int, commit: String, path: String, range: LineRange, body: String): Posted {
+        val payload = buildJsonObject {
+            put("body", body)
+            put("commit_id", commit)
+            put("path", path)
+            put("line", range.lineEnd)
+            put("side", "RIGHT")
+            if (range.count > 1) {
+                put("start_line", range.line)
+                put("start_side", "RIGHT")
+            }
+        }
+        return posted(call("POST", "${repo.apiPath}/pulls/$pull/comments", payload), pull)
+    }
+
+    /** ما غيّره commit في ملف، بصيغة diff كما يحسبها GitHub؛ null إن لم يغيّر الملف أو كان التغيير أكبر من أن يُعرض. */
+    fun commitPatch(repo: RemoteIdentity, sha: String, path: String): String? {
+        for (page in 1..MAX_FILE_PAGES) {
+            val o = call("GET", "${repo.apiPath}/commits/$sha?per_page=$FILES_PER_PAGE&page=$page").json() as? JsonObject ?: return null
+            val files = (o["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            files.firstOrNull { it.string("filename") == path }?.let { return it.string("patch") }
+            if (files.size < FILES_PER_PAGE) return null
+        }
+        return null
+    }
+
+    /** تعليق على commit عند سطر من diff ملف فيه ([position] يبدأ من 1 بعد أول @@). */
+    fun createCommitComment(repo: RemoteIdentity, sha: String, path: String, position: Int, body: String): Posted {
+        val payload = buildJsonObject {
+            put("body", body)
+            put("path", path)
+            put("position", position)
+        }
+        return posted(call("POST", "${repo.apiPath}/commits/$sha/comments", payload), null)
+    }
+
+    fun createIssue(repo: RemoteIdentity, title: String, body: String): Posted {
+        val payload = buildJsonObject {
+            put("title", title)
+            put("body", body)
+        }
+        val res = call("POST", "${repo.apiPath}/issues", payload)
+        return posted(res, (res.json() as? JsonObject)?.int("number"))
+    }
+
+    private fun posted(res: HttpResponse, number: Int?): Posted {
+        val o = res.json() as? JsonObject
+        val url = o?.string("html_url") ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no link", res.status)
+        return Posted(url, number, o.long("id"))
+    }
+
+    private val RemoteIdentity.apiPath: String get() = "/repos/${segment(owner)}/${segment(name)}"
+
+    private fun segment(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+
     private fun call(method: String, path: String, body: JsonElement? = null): HttpResponse {
         var url = endpoints.apiBase + path
         val headers = buildMap {
@@ -194,12 +274,16 @@ class GitHubApi(
         throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not JSON", status, cause = e)
     }
 
-    private fun JsonObject.string(key: String): String? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+    private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 
     companion object {
         const val API_VERSION = "2022-11-28"
         const val USER_AGENT = "docs-rtl-reader-android"
         private const val MAX_REDIRECTS = 3
+        private const val FILES_PER_PAGE = 100
+        private const val MAX_FILE_PAGES = 10
 
         private fun sameOrigin(a: String, b: String): Boolean {
             val x = URI(a)

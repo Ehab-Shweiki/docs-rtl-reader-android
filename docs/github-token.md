@@ -17,13 +17,15 @@ Fine-grained tokens -> Generate new token
 
 | Permission | Level | Needed for |
 | --- | --- | --- |
-| Contents | Read-only | cloning and updating private repositories; commit comments |
-| Pull requests | Read and write | reading and writing review comments on pull requests |
+| Contents | Read-only | cloning and updating private repositories; reading what a commit changed and commenting on it |
+| Pull requests | Read and write | finding the branch's pull request and writing review comments on it |
 | Issues | Read and write | creating an issue from selected lines |
 | Metadata | Read-only | added by GitHub automatically |
 
 Reading private repositories needs **Contents** only; add the other two when you want
-to comment.
+to comment. When a permission is missing the app does not guess: the comment stays on
+the device and says which permission GitHub asked for. A token with *Issues* but
+without *Pull requests* can still send every comment with *Send as an issue*.
 
 ## Classic token
 

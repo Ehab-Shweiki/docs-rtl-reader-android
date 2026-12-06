@@ -6,6 +6,28 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased] - 0.2.0, phase 3: review
 
+### P3.3 Send comments to GitHub
+
+- **Send** a comment from the message that follows *Save*, from the comment's panel,
+  or all at once from the **Comments** screen. Nothing is sent without a tap.
+- The comment takes the form that fits where it was written:
+  - on the latest version of a branch with an open pull request, on lines the pull
+    request changed: a **review comment** on those lines; a *suggestion* becomes a
+    block the author can apply;
+  - on one commit (opened from a history), on lines that commit changed: a **comment
+    on the commit**, under the line;
+  - anything else, or *Send as an issue*: an **issue** with a permanent link to the
+    lines and their text.
+- The text starts with the type: `**question:**`, `**suggestion:**`...
+- **Without a connection** the comment waits and goes out when the connection is back
+  (while the app is open).
+- When GitHub refuses, the reason is written under the comment with what to do: which
+  permission the token lacks, issues turned off, repository not included in the token.
+- The Comments screen is now the outbox: what waits, what was sent and where (with
+  *Open on GitHub*), what was refused. The home badge counts what is not sent yet.
+- Comments of a repository that is not on GitHub stay on the device, and say so.
+- New permission: *view network connections*, to know when the connection is back.
+
 ### P3.2 Write a comment
 
 - A round **Comment** button on every file and comparison: tap it, then tap a
@@ -13,7 +35,7 @@ in progress are grouped by [step](docs/roadmap/README.md).
   and **-** widen and narrow the lines.
 - Four types: note, question, suggestion, error. A *suggestion* has a second field
   with the source of the lines, to rewrite them.
-- The comment is **kept on the device** (nothing is sent yet, that is P3.3), bound to
+- The comment is **kept on the device**, bound to
   the exact version of the file. Its block is tinted and carries a badge; tapping the
   badge lists the comments there, to edit or delete (with undo).
 - After an update the comment **follows its lines**. When the lines themselves changed

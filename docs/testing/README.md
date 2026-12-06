@@ -71,7 +71,17 @@ TOKEN="ghp_$(openssl rand -hex 18)"
 java -cp "$(cat core/build/fake-github.classpath)" io.github.ehabshweiki.docsreader.core.FakeGitHub \
   --port 8099 --repos /path/to/root --user "$TOKEN=octo" --private team/handbook
 # root holds <owner>/<name>.git; --deny <token>=<owner>/<name> hides a repository from a token
+# for sending comments:
+#   --pull <owner>/<name>=<head>:<base>   an open pull request (numbered 1, 2... per repository)
+#   --without <token>=<permission>        a token without pull_requests, issues or contents
+#   --no-issues <owner>/<name>            a repository with issues turned off
 ```
+
+It answers the calls the app makes to send a comment: the open pull request of a
+branch, a review comment (refused with 422 when the lines are not in the pull request's
+diff, which it computes with `git diff`), a commit and its patches, a commit comment
+(the position is checked against the patch), an issue. Every created object is printed
+in its log, and kept in `created` for the JVM tests.
 
 A **debug** build is pointed at it with an intent extra (and back with `off`):
 

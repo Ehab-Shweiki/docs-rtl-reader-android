@@ -1,6 +1,8 @@
 package io.github.ehabshweiki.docsreader
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +11,10 @@ import io.github.ehabshweiki.docsreader.core.Comment
 import io.github.ehabshweiki.docsreader.core.CommentLines
 import io.github.ehabshweiki.docsreader.core.CommentMark
 import io.github.ehabshweiki.docsreader.core.CommentPlacement
+import io.github.ehabshweiki.docsreader.core.CommentSender
+import io.github.ehabshweiki.docsreader.core.CommentTarget
+import io.github.ehabshweiki.docsreader.core.SendFailure
+import io.github.ehabshweiki.docsreader.core.Sent
 import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.GitCredentials
 import io.github.ehabshweiki.docsreader.core.GitErrorKind
@@ -41,6 +47,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
@@ -86,6 +93,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _comments = MutableStateFlow(docs.comments.load())
     val comments: StateFlow<List<Comment>> = _comments
 
+    /** معرّفات التعليقات التي تُرسَل في هذه اللحظة. */
+    private val _sending = MutableStateFlow<Set<String>>(emptySet())
+    val sending: StateFlow<Set<String>> = _sending
+
+    // إرسال واحد في كل مرة: الطابور يُقرأ من جديد بعد كل تعليق
+    private val sendLock = Mutex()
+
+    private val connectivity: ConnectivityManager? = app.getSystemService(ConnectivityManager::class.java)
+
+    /** عند عودة الاتصال (وعند بدء التطبيق إن وُجد اتصال): يُرسَل ما ينتظر في الطابور. */
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (_comments.value.any { it.queued }) flushQueue()
+        }
+    }
+
     /** عناوين GitHub: الحقيقية دائماً في نسخة الإصدار. */
     val endpoints: GitHubEndpoints get() = DebugHooks.endpoints(getApplication())
 
@@ -119,6 +142,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             _comments.drop(1).collect { docs.comments.save(it) }
         }
+        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
     }
 
     private fun str(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
@@ -435,6 +463,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(account = account) }
                 _signIn.value = SignInState.Idle
                 message(str(R.string.signed_in_as, account.login))
+                // ما طُلب إرساله قبل الدخول (أو قبل انتهاء الرمز السابق) يُرسَل الآن
+                flushQueue()
             }.onFailure { e ->
                 val kind = (e as? GitHubException)?.kind
                 _signIn.value = SignInState.Failed(
@@ -472,17 +502,129 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveComment(comment: Comment) {
         val isNew = _comments.value.none { it.id == comment.id }
         _comments.update { list -> if (isNew) list + comment else list.map { if (it.id == comment.id) comment else it } }
-        message(str(if (isNew) R.string.comment_saved else R.string.comment_updated))
+        val text = str(if (isNew) R.string.comment_saved else R.string.comment_updated)
+        if (canSend(comment.repoId) && !comment.queued) message(text, str(R.string.send)) { sendComments(listOf(comment.id)) } else message(text)
     }
 
+    /** يحذف التعليق من الجهاز. ما أُرسل منه يبقى على GitHub. */
     fun deleteComment(id: String) {
         val index = _comments.value.indexOfFirst { it.id == id }
         if (index < 0) return
         val removed = _comments.value[index]
         _comments.update { list -> list.filterNot { it.id == id } }
-        message(str(R.string.comment_deleted), str(R.string.undo)) {
+        message(str(if (removed.isSent) R.string.comment_removed_sent else R.string.comment_deleted), str(R.string.undo)) {
             _comments.update { list -> if (list.any { it.id == id }) list else list.toMutableList().apply { add(index.coerceAtMost(size), removed) } }
         }
+    }
+
+    // ───────── إرسال التعليقات إلى GitHub ─────────
+
+    /** الإرسال لمستودعات GitHub وحدها (وللخادم الوهمي في نسخة debug). */
+    fun canSend(repoId: String): Boolean {
+        val entry = repoEntry(repoId) ?: return false
+        return entry.remote != null && GitCredentials.forUrl(entry.url, "-", endpoints) != null
+    }
+
+    private fun updateComment(id: String, f: (Comment) -> Comment) {
+        _comments.update { list -> list.map { if (it.id == id) f(it) else it } }
+    }
+
+    /**
+     * يضع التعليقات في طابور الإرسال ويبدأ به. [asIssue] يرسلها Issue مهما كان موضعها،
+     * و null يُبقي لكل تعليق ما اختير له من قبل (لزر «إرسال الكل»).
+     * ما لا يُرسَل الآن لانقطاع الاتصال يبقى في الطابور ويخرج عند عودته.
+     */
+    fun sendComments(ids: List<String>, asIssue: Boolean? = false) {
+        if (_state.value.account == null) {
+            message(str(R.string.send_sign_in), str(R.string.sign_in)) { navigate(Location.Settings) }
+            return
+        }
+        val wanted = ids.toSet()
+        _comments.update { list ->
+            list.map { if (it.id in wanted && !it.isSent && canSend(it.repoId)) it.copy(queued = true, asIssue = asIssue ?: it.asIssue, failure = null) else it }
+        }
+        flushQueue()
+    }
+
+    private fun flushQueue() {
+        viewModelScope.launch {
+            if (!sendLock.tryLock()) return@launch
+            try {
+                sendQueued()
+            } finally {
+                sendLock.unlock()
+            }
+        }
+    }
+
+    private suspend fun sendQueued() {
+        val tried = HashSet<String>()
+        var sentCount = 0
+        var lastSent: Sent? = null
+        var refused = 0
+        var stopped: GitHubErrorKind? = null
+        while (stopped == null) {
+            val next = _comments.value.firstOrNull { it.queued && !it.isSent && it.id !in tried } ?: break
+            tried += next.id
+            val remote = repoEntry(next.repoId)?.takeIf { canSend(it.id) }?.remote
+            if (remote == null) {
+                updateComment(next.id) { it.copy(queued = false) }
+                continue
+            }
+            // بلا رمز (خرج المستخدم): يبقى الطابور كما هو إلى الدخول التالي
+            val token = withContext(Dispatchers.IO) { token() } ?: break
+            _sending.update { it + next.id }
+            val result = withContext(Dispatchers.IO) { runCatching { CommentSender(GitHubApi(token, endpoints), remote).send(next) } }
+            _sending.update { it - next.id }
+            val sent = result.getOrNull()
+            if (sent != null) {
+                updateComment(next.id) { it.copy(sent = sent, queued = false, failure = null) }
+                sentCount++
+                lastSent = sent
+                continue
+            }
+            val error = result.exceptionOrNull()
+            val github = error as? GitHubException
+            when (github?.kind) {
+                // أعطال مؤقتة: التعليق يبقى في الطابور
+                GitHubErrorKind.NETWORK, GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER, GitHubErrorKind.UNAUTHORIZED -> stopped = github.kind
+                else -> {
+                    refused++
+                    val failure = SendFailure(
+                        github?.kind ?: GitHubErrorKind.INVALID,
+                        error?.message ?: error?.javaClass?.simpleName.orEmpty(),
+                        github?.status,
+                        github?.requiredPermission,
+                    )
+                    updateComment(next.id) { it.copy(queued = false, failure = failure) }
+                }
+            }
+        }
+
+        val waiting = _comments.value.count { it.queued && !it.isSent }
+        val showAll: () -> Unit = { if (activeTab?.location != Location.Comments) navigate(Location.Comments) }
+        val one = lastSent
+        when {
+            sentCount == 1 && one != null -> message(str(R.string.comments_sent_one, sentLabel(one)), str(R.string.open)) { openUrl(one.url) }
+            sentCount > 1 -> message(str(R.string.comments_sent_many, sentCount), str(R.string.show), showAll)
+        }
+        if (refused > 0) message(str(R.string.comments_refused, refused), str(R.string.show), showAll)
+        when (stopped) {
+            GitHubErrorKind.NETWORK -> message(str(R.string.comments_wait_network, waiting), str(R.string.show), showAll)
+            GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER -> message(str(R.string.comments_wait_github, waiting), str(R.string.show), showAll)
+            GitHubErrorKind.UNAUTHORIZED -> {
+                signOut()
+                message(str(R.string.token_rejected), str(R.string.sign_in)) { navigate(Location.Settings) }
+            }
+            else -> Unit
+        }
+    }
+
+    /** «تعليق مراجعة على Pull Request #7» وما شابه. */
+    fun sentLabel(sent: Sent): String = when (sent.target) {
+        CommentTarget.REVIEW -> str(R.string.comment_sent_review, sent.number ?: 0)
+        CommentTarget.COMMIT -> str(R.string.comment_sent_commit)
+        CommentTarget.ISSUE -> str(R.string.comment_sent_issue, sent.number ?: 0)
     }
 
     /** أين تُرسم تعليقات ملف على النسخة المعروضة منه؛ ما تغيّرت سطوره لا يعود هنا. */

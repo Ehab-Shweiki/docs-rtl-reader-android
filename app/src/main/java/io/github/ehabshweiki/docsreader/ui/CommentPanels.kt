@@ -44,7 +44,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.Comment
+import io.github.ehabshweiki.docsreader.core.CommentTarget
 import io.github.ehabshweiki.docsreader.core.CommentType
+import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
+import io.github.ehabshweiki.docsreader.core.SendFailure
 import io.github.ehabshweiki.docsreader.core.LineRange
 
 /*
@@ -73,6 +76,42 @@ fun commentTypeColor(type: CommentType): Color = when (type) {
 @Composable
 fun linesLabel(range: LineRange): String =
     stringResource(if (range.count == 1) R.string.comment_line else R.string.comment_lines, "‎$range‎")
+
+/**
+ * حالة إرسال التعليق: «لم يُرسل بعد»، «ينتظر الإرسال»، «تعليق مراجعة على Pull Request رقم 7»...
+ * [sendable] خطأ لمستودع ليس على GitHub: تعليقه يبقى على الجهاز.
+ */
+@Composable
+fun commentStatus(c: Comment, sending: Boolean, sendable: Boolean): String {
+    val sent = c.sent
+    // معرّف النص يُختار أولاً ثم يُقرأ بنداء واحد (انظر الملاحظة في CommentComposer)
+    val id = when {
+        sent != null -> when (sent.target) {
+            CommentTarget.REVIEW -> R.string.comment_sent_review
+            CommentTarget.COMMIT -> R.string.comment_sent_commit
+            CommentTarget.ISSUE -> R.string.comment_sent_issue
+        }
+        sending -> R.string.comment_status_sending
+        c.queued -> R.string.comment_status_queued
+        !sendable -> R.string.comment_status_local
+        else -> R.string.comment_not_sent
+    }
+    return stringResource(id, sent?.number ?: 0)
+}
+
+/** سبب رفض GitHub لتعليق، وما يستطيع المستخدم فعله. */
+@Composable
+fun failureText(f: SendFailure): String {
+    val permission = f.permission
+    val (id, arg) = when {
+        f.status == 410 -> R.string.send_fail_issues_off to ""
+        f.kind == GitHubErrorKind.FORBIDDEN && permission != null ->
+            (if (permission.startsWith("pull_requests=read")) R.string.send_fail_pull_permission else R.string.send_fail_permission) to permission
+        f.kind == GitHubErrorKind.NOT_FOUND -> R.string.send_fail_not_found to ""
+        else -> R.string.send_fail_forbidden to f.message
+    }
+    return stringResource(id, arg)
+}
 
 /** السطور المختارة ونصها بعد القراءة من المستودع؛ كلاهما null إن لم يكن فيها نص. */
 data class Quoted(val range: LineRange?, val text: String?)
@@ -200,9 +239,9 @@ private fun Quote(text: String, maxLines: Int, mono: Boolean = false) {
     )
 }
 
-/** نوع التعليق بلونه، ثم حالته ووقته. */
+/** نوع التعليق بلونه، ثم سطوره وحالة إرساله ووقته. */
 @Composable
-fun CommentMeta(comment: Comment, extra: String? = null) {
+fun CommentMeta(comment: Comment, status: String, extra: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(commentTypeLabel(comment.type)),
@@ -211,7 +250,7 @@ fun CommentMeta(comment: Comment, extra: String? = null) {
             modifier = Modifier.background(commentTypeColor(comment.type), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
         )
         Text(
-            joinParts(extra, stringResource(R.string.comment_not_sent), relativeTime(comment.updatedAt)),
+            joinParts(extra, status, relativeTime(comment.sent?.at ?: comment.updatedAt)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -221,9 +260,20 @@ fun CommentMeta(comment: Comment, extra: String? = null) {
     }
 }
 
-/** التعليقات التي على الكتلة التي لمس المستخدم شارتها. */
+/** التعليقات التي على الكتلة التي لمس المستخدم شارتها. [sendable]: المستودع على GitHub. */
 @Composable
-fun CommentList(comments: List<Comment>, rangeOf: (Comment) -> LineRange, maxHeight: Dp, onEdit: (Comment) -> Unit, onDelete: (Comment) -> Unit, onClose: () -> Unit) {
+fun CommentList(
+    comments: List<Comment>,
+    rangeOf: (Comment) -> LineRange,
+    maxHeight: Dp,
+    sending: Set<String>,
+    sendable: Boolean,
+    onEdit: (Comment) -> Unit,
+    onDelete: (Comment) -> Unit,
+    onSend: (Comment) -> Unit,
+    onOpen: (Comment) -> Unit,
+    onClose: () -> Unit,
+) {
     Panel {
         Column(Modifier.heightIn(max = maxHeight)) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -234,15 +284,24 @@ fun CommentList(comments: List<Comment>, rangeOf: (Comment) -> LineRange, maxHei
             comments.forEachIndexed { i, c ->
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 Column(Modifier.padding(start = 16.dp, end = 8.dp)) {
-                    CommentMeta(c, linesLabel(rangeOf(c)))
+                    val busy = c.id in sending
+                    CommentMeta(c, commentStatus(c, busy, sendable), linesLabel(rangeOf(c)))
                     if (c.body.isNotEmpty()) Text(c.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
                     c.suggestion?.let {
                         Text(stringResource(R.string.comment_suggestion), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
                         Column(Modifier.padding(end = 8.dp)) { Quote(it, maxLines = 6, mono = true) }
                     }
+                    c.failure?.let {
+                        Text(failureText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { onDelete(c) }) { Text(stringResource(R.string.delete)) }
-                        TextButton(onClick = { onEdit(c) }) { Text(stringResource(R.string.edit)) }
+                        TextButton(onClick = { onDelete(c) }, enabled = !busy) { Text(stringResource(R.string.delete)) }
+                        if (c.isSent) {
+                            TextButton(onClick = { onOpen(c) }) { Text(stringResource(R.string.open_on_github)) }
+                        } else {
+                            TextButton(onClick = { onEdit(c) }, enabled = !busy) { Text(stringResource(R.string.edit)) }
+                            if (sendable) TextButton(onClick = { onSend(c) }, enabled = !busy) { Text(stringResource(R.string.send)) }
+                        }
                     }
                 }
             }

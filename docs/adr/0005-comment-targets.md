@@ -46,3 +46,41 @@ Comments are saved on the device first and sent from a queue, so writing works o
   original commit and lines, which GitHub can always show.
 - Comments live in their own file (`comments.json`), apart from the app's state, and
   are written at once: they are text the user typed.
+
+## Added with P3.3 (2026-12-06): how the form is chosen and what is sent
+
+- **The form follows what the user was reading**, with no setting:
+  - written on the **latest version of a branch** -> a review comment on that branch's
+    open pull request; when there is none, or GitHub answers that the lines are not in
+    its diff (422) -> an issue;
+  - written on **one fixed commit** (opened from a history or a commit's changes) -> a
+    commit comment when the lines are in that commit's own diff, otherwise an issue;
+  - *Send as an issue* in the comment's menu skips the first two.
+- A review comment is sent with **the comment's own commit and lines**
+  (`commit_id`, `line`, `start_line`, side `RIGHT`), not re-mapped to the newest
+  commit: GitHub keeps it on its lines or shows it as outdated, exactly as the app
+  does. To be confirmed on the real GitHub ([MT-52](../testing/manual.md)).
+- A commit comment needs a **position in the diff**. The app asks GitHub for the
+  commit's patch and counts in it, so the position matches GitHub's own diff whatever
+  algorithm it used.
+- **The issue stands on its own**: the type and the comment, a named link to the exact
+  lines (`blob/<sha>/<path>?plain=1#L10-L14` for Markdown), then the lines in a code
+  fence. The link is not left bare, so GitHub does not also embed the same lines.
+- **A suggestion** is a `suggestion` block in a review comment (the author applies it
+  with one tap). In a commit comment and in an issue, where GitHub has no such button,
+  it is a before/after `diff` block.
+- **Nothing is sent without a tap**: *Send* on the saved message, on the comment, or
+  *Send all*. A reader may want to reread before publishing.
+- **A refusal is not papered over.** A token without the pull-request permission does
+  not silently turn the comment into an issue: the comment says which permission
+  GitHub asks for, and the user chooses. Only "these lines are not in the diff" falls
+  through to the issue, because that is the rule above, not an error.
+- **The queue** lives in `comments.json` (a `queued` flag). No connection, a busy
+  GitHub or a rate limit leave the comment queued; the queue runs on *Send*, when the
+  network comes back and after a sign-in, **while the app is open**. Sending in the
+  background belongs to [phase 4](../roadmap/phase-4-polish.md).
+- A sent comment stays in the app with its link; it can no longer be edited there, and
+  deleting it removes the local copy only.
+- If the answer to a request is lost after GitHub accepted it, sending again makes a
+  duplicate. Accepted: GitHub's create calls have no idempotency key.
+

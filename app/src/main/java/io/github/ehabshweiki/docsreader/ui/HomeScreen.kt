@@ -98,7 +98,9 @@ fun HomeScreen(env: ScreenEnv) {
             }
             if (comments.isNotEmpty()) {
                 IconButton(onClick = { vm.navigate(Location.Comments) }) {
-                    BadgedBox(badge = { Badge { Text(comments.size.toString()) } }) {
+                    // الشارة تعدّ ما لم يُرسل بعد
+                    val unsent = comments.count { !it.isSent }
+                    BadgedBox(badge = { if (unsent > 0) Badge { Text(unsent.toString()) } }) {
                         Icon(Icons.AutoMirrored.Outlined.Comment, stringResource(R.string.comments))
                     }
                 }
@@ -164,7 +166,7 @@ fun HomeScreen(env: ScreenEnv) {
             onDismissRequest = { deleteFor = null },
             title = { Text(repo.name) },
             text = {
-                val n = comments.count { it.repoId == repo.id }
+                val n = comments.count { it.repoId == repo.id && !it.isSent }
                 val question = stringResource(R.string.delete_repo_confirm, repo.name)
                 val alsoComments = stringResource(R.string.delete_repo_comments, n)
                 Text(if (n > 0) "$question $alsoComments" else question)

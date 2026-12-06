@@ -15,8 +15,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | --- | --- | --- | --- |
 | <a id="p31"></a>**P3.1** | GitHub account: paste a token, check it, store it encrypted; clone and update private repositories; clear messages when access is refused | a private repository clones on a device with a token and fails with a "sign in" message without one; the token survives a restart and is gone after sign-out | ✅ (against the fake GitHub; the real one waits for the owner, [MT-23](../testing/manual.md)) |
 | <a id="p32"></a>**P3.2** | Write a comment: pick a block or a line in the viewer, choose the type, write; the comment is kept on the device and marked on its block; a list of comments not sent yet | a comment written offline is still there after a restart, on the right lines | ✅ |
-| <a id="p33"></a>**P3.3** | Send: review comment on the branch's pull request (with a suggestion block), commit comment, or issue with a permalink; a queue that retries when the network is back | each of the three forms appears on GitHub on the right lines | 🔄 |
-| <a id="p34"></a>**P3.4** | Existing comments: review comments and commit comments of the open file shown on their blocks; reply | a comment made on github.com appears in the app on its block after an update | ⬜ |
+| <a id="p33"></a>**P3.3** | Send: review comment on the branch's pull request (with a suggestion block), commit comment, or issue with a permalink; a queue that retries when the network is back | each of the three forms appears on GitHub on the right lines | ✅ (against the fake GitHub; the real one waits for the owner, [MT-52](../testing/manual.md)) |
+| <a id="p34"></a>**P3.4** | Existing comments: review comments and commit comments of the open file shown on their blocks; reply | a comment made on github.com appears in the app on its block after an update | 🔄 |
 
 ## Exit criteria
 
@@ -28,6 +28,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-06 | P3.3: the form is chosen from where the comment was written (branch or fixed commit), sending needs a tap, the queue runs while the app is open ([ADR-0005](../adr/0005-comment-targets.md)) | the user should not have to know GitHub's three forms; a comment is public once sent; background work is phase 4 |
 | 2026-12-06 | P3.2 also follows a comment's lines after an update, and marks it *outdated* when the lines changed ([ADR-0005](../adr/0005-comment-targets.md)) | "on the right lines" has to stay true when the branch moves between writing and sending |
 
 <a id="log"></a>
@@ -35,5 +36,6 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-06 | P3.2 | Comment model, store and line tracking in `core`; picking blocks and lines and comment marks in the viewer; the composer and the comment list under the document; the Comments screen ([report](../testing/reports/2026-12-06-p3.2.md)) |
+| this commit | 2026-12-06 | P3.3 | Calls for the pull request, review comment, commit patch, commit comment and issue in the GitHub client; `CommentSender` and the text of each form in `core`; the send queue with retry when the network is back; the Comments screen as outbox; the fake GitHub answers those calls ([report](../testing/reports/2026-12-06-p3.3.md)) |
+| `afeb35e` | 2026-12-06 | P3.2 | Comment model, store and line tracking in `core`; picking blocks and lines and comment marks in the viewer; the composer and the comment list under the document; the Comments screen ([report](../testing/reports/2026-12-06-p3.2.md)) |
 | `a175161` | 2026-12-06 | P3.1 | GitHub client and host-bound git credentials in `core`, with a fake GitHub server for tests; encrypted token store; the account section in Settings; private clone and update; messages for each kind of refusal ([report](../testing/reports/2026-12-06-p3.1.md)) |

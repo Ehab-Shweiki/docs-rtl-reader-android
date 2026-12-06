@@ -10,7 +10,7 @@
 | Part | Language | Owns | Depends on | Tests |
 | --- | --- | --- | --- | --- |
 | [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones. Bundled into one script the app ships as an asset | markdown-it, diff, highlight.js | `npm test` (Node) |
-| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; comments (model, store, following lines between versions) | JGit, kotlinx.serialization | `./gradlew :core:test` |
+| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; comments (model, store, following lines between versions, choosing the form and the text sent to GitHub) | JGit, kotlinx.serialization | `./gradlew :core:test` |
 | [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store | `core`, the built `web` bundle | on a device |
 | [`buildSrc/`](../buildSrc) | Kotlin (Gradle) | A bytecode rewrite applied to JGit at build time ([ADR-0002](adr/0002-jgit-bare-clones.md)) | AGP instrumentation API | the API scan in the [test strategy](testing/README.md#api-level-scan) |
 
@@ -28,6 +28,7 @@ flowchart LR
     MD[Model + StateStore]
     GH[GitHubApi]
     CS[CommentStore<br/>CommentPlacement]
+    SND[CommentSender]
   end
   subgraph web [web - viewer bundle]
     V[viewer.js<br/>render, diff, highlight, links]
@@ -35,6 +36,8 @@ flowchart LR
   RM --> GR
   VM --> MD
   VM --> GH
+  VM --> SND
+  SND --> GH
   WV -- "open(request) / messages" --> V
   V -- "GET /repo/id/rev/path" --> WV
   WV --> GR
@@ -50,8 +53,8 @@ flowchart LR
 | viewer -> app | Messages over the bridge: `ready`, `rendered`, `error`, `link`, `scroll`, `brokenAnchor`; for comments `select` (the picked lines) and `comments` (the ids behind a tapped badge) | [ViewerWebView.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerWebView.kt) |
 | viewer -> repository files | `GET https://appassets.androidplatform.net/repo/<repoId>/<rev>/<path>`, answered from git objects; a revision that is a commit id is cached for ever | same |
 | app -> git | `GitRepo`: clone, fetch, list, read, log, file history, changed files. Read only: the app never commits or pushes | [GitRepo.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitRepo.kt) |
-| app -> GitHub | `GitHubApi` over HTTPS with the user's token. The token goes to `api.github.com`, and to `github.com` when git asks for it (`GitCredentials` answers for that host only) | [GitHubApi.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitHubApi.kt), [GitAuth.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitAuth.kt), [ADR-0004](adr/0004-github-token-auth.md) |
-| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones), `account.bin` (the encrypted token), `comments.json` (the user's comments) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt), [Comments.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/Comments.kt) |
+| app -> GitHub | `GitHubApi` over HTTPS with the user's token: the account (`/user`), and for comments the branch's open pull request, a review comment, a commit's patch, a commit comment, an issue. The token goes to `api.github.com`, and to `github.com` when git asks for it (`GitCredentials` answers for that host only) | [GitHubApi.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitHubApi.kt), [CommentSend.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/CommentSend.kt), [GitAuth.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitAuth.kt), [ADR-0004](adr/0004-github-token-auth.md) |
+| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones), `account.bin` (the encrypted token), `comments.json` (the user's comments with their send state: queued, refused and why, sent and where) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt), [Comments.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/Comments.kt) |
 
 ## Main flows
 
@@ -86,6 +89,15 @@ repository, path, **commit id**, lines, type, text and the quoted source
 the file's comments sit on the commit shown (`CommentPlacement`: same commit, or
 followed through a diff) and sends the marks to the viewer; those whose lines changed
 are counted as outdated instead.
+
+**Send a comment.** *Send* marks the comment `queued` and starts the queue: one
+comment at a time, `CommentSender` picks the form
+([ADR-0005](adr/0005-comment-targets.md)) and calls `GitHubApi`. On success the comment
+keeps where it went (form, link, number). A refusal that needs the user (a missing
+permission, issues turned off) is stored with the comment and shown under it. No
+connection, a server error or a rate limit leave it queued; the queue runs again when
+`ConnectivityManager` reports a network, after a sign-in, and on the next *Send*. A
+rejected token signs the account out.
 
 **Update.** `fetch` moves the branch refs of the bare clone; nothing can conflict
 because there is no working tree. The list of changed files between the old and the new

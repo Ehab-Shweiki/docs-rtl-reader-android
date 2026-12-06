@@ -48,8 +48,8 @@ made as in [github-token.md](../github-token.md).
 
 ## Comments (P3.2)
 
-Comments are kept on the device in this step; nothing is sent yet. Any repository
-will do, signed in or not.
+Writing comments and keeping them on the device. Any repository will do, signed in or
+not. Sending them is the [next section](#sending-comments-p33).
 
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
@@ -57,13 +57,37 @@ will do, signed in or not.
 | MT-26 | Tap **+**, then **-** | **+** adds the next block to the frame and to the line numbers; **-** takes it back | **+** ✅ on the emulator; **-** ✅ |
 | MT-27 | Pick *Question*, write, tap *Save* | "Comment saved on this device"; the block is tinted and carries a badge in the type's colour; the keyboard never hides the *Save* button | ✅ |
 | MT-28 | Close the app from the recent apps, open it again | The comment is still on its block | ✅ (debug and R8 builds) |
-| MT-29 | Tap the badge | A panel lists the comments of that block: type, lines, "not sent yet", time. *Edit* opens the same form filled in; *Delete* removes it and offers *Undo* | ✅ |
+| MT-29 | Tap the badge | A panel lists the comments of that block: type, lines, "not sent yet", time. *Edit* opens the same form filled in; *Delete* removes it and offers *Undo*; *Send* is there for a GitHub repository | ✅ |
 | MT-30 | Comment on a code block with the type *Suggestion* | A second field appears, filled with the source of the lines, ready to be changed | ✅ |
 | MT-31 | Open a code file, tap the button, tap a line; tap an empty line | "Line N" with the line's text; an empty line is not picked; the page does not move sideways | ✅ |
 | MT-32 | Open a comparison, tap the button, tap a changed paragraph | The lines are those of the **new** version and the quoted text is the new text | ✅ |
 | MT-33 | In comment mode press the system *Back* | The mode ends; the file stays open | ✅ |
 | MT-34 | Upstream, add lines **above** a commented paragraph; update the repository; open the file | The badge is on the same paragraph, now further down | ✅ |
 | MT-35 | Upstream, **change** a commented paragraph; update; open the file | No badge on it; a bar says "Comments on an earlier version of this file: 1" with *Show* | ✅ |
-| MT-36 | Home: tap the comments icon (it shows the count) | The comments of all repositories, newest first, each with type, text, file and lines. Tapping one opens the file at its lines: on the branch when the lines are unchanged, otherwise on the version it was written on | ✅ |
+| MT-36 | Home: tap the comments icon (its badge counts the comments not sent yet) | The comments of all repositories, newest first, each with type, text, file and lines. Tapping one opens the file at its lines: on the branch when the lines are unchanged, otherwise on the version it was written on | ✅ |
 | MT-37 | Home: delete a repository that has comments | The question says its unsent comments will be deleted too; after confirming they are gone from the list | ✅ |
 | MT-38 | Write a comment **in Arabic**, and one in the dark theme | Text reads right to left in the field, the panels and the list; colours stay readable | not run: `adb` cannot type Arabic and the emulator was kept in the light theme; **owner, on a phone** |
+
+<a id="sending-comments-p33"></a>
+## Sending comments (P3.3)
+
+Signed in, with a repository **on GitHub**. On an emulator: the debug build pointed at
+the [fake GitHub](README.md#fake-github) started with `--pull owner/name=<branch>:<base>`,
+where the branch has commits the base does not. What the fake received is in its log.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-39 | Open a file on a branch that has an open pull request; comment on a paragraph the pull request changed; *Save*; tap *Send* on the message | "Sent: review comment on pull request #N" with *Open*. On GitHub the comment is on that line under *Files changed*, starting with the type (`**question:**`) | emulator against the fake ✅ (it received the commit, the path and the line) |
+| MT-40 | The same on several lines with the type *Suggestion* and a changed text | On GitHub the comment covers those lines and has a suggestion block with *Commit suggestion* | emulator against the fake ✅ (it received `start_line` 15, `line` 17 and the suggestion block); how github.com shows it: **owner** |
+| MT-41 | Comment on lines the pull request did **not** change (or on a branch without a pull request); *Send* | "Sent: issue #N". The issue's title is the first line of the comment; its text has the type, a link to the exact lines and the lines themselves (for a suggestion: a before/after diff) | ✅ |
+| MT-42 | File history or repository log -> a commit -> *Compare with previous*; comment on a changed line; *Send* | "Sent: comment on the commit". On GitHub the comment sits under that line in the commit's diff | ✅ (the position in the diff was checked by hand) |
+| MT-43 | Comments screen: ⋮ on a comment that would be a review comment -> *Send as an issue* | An issue is created; the pull request is not asked for | ✅ |
+| MT-44 | Cut the connection (airplane mode; on the emulator stop the fake); write a comment, *Save*, *Send* | "No connection. Comments waiting: 1. They are sent when the connection is back."; the comment says "waiting to be sent" | ✅ |
+| MT-45 | Bring the connection back, touch nothing | The waiting comment goes out by itself and a message says where it went | ✅ (the queue went out when the network came back; in that run GitHub then refused it, see MT-46) |
+| MT-46 | Sign in with a token that lacks the *Issues* permission (fake: `--without <token>=issues`); send a comment that becomes an issue | "GitHub refused 1…"; under the comment, in red: "The token is not allowed to do this. GitHub asks for the permission: issues=write…". The comment is back to "not sent yet"; with a good token *Send all* sends it | ✅ |
+| MT-47 | Comments screen: tap the *Send all* arrow in the top bar | Every unsent comment of a GitHub repository goes out; the count under the title drops; each sent comment says where it went. ⋮ -> *Open on GitHub* opens the browser at the comment | ✅ |
+| MT-48 | Sign out; open the Comments screen; tap *Send all* | A bar and a message say "Sign in to GitHub to send comments" with *Sign in*; nothing is queued | ✅ |
+| MT-49 | Look at the comments of a repository that is **not** on GitHub | "stays on this device", a line explaining why, and no *Send* in its menu | ✅ |
+| MT-50 | Close the app and open it again | Sent comments still say where they went and still open on GitHub | ✅ (debug; and the R8 build installed over it) |
+| MT-51 | Revoke the token on GitHub while a comment waits; tap *Send* | The app signs out and says the token is no longer accepted; the comment keeps waiting and goes out after the next sign-in | emulator against the fake ✅ (restarted with another token) |
+| MT-52 | **Real GitHub, real token, on a phone**: send one review comment, one suggestion on two lines, one commit comment and one issue to a repository of yours, and look at each on github.com. Also: comment on the pull request's file, push another commit to the branch **without** updating in the app, then send | Each is on the right lines. The last one is accepted and GitHub shows it on the lines of the older commit (or as *outdated* if they changed) | not run: no real token may be given to a session; **owner** |

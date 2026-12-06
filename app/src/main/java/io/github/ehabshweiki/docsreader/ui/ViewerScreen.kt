@@ -137,6 +137,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     // ───── التعليقات: علاماتها على المعروض، والسطور المختارة، ولوحة الكتابة ─────
     val allComments by vm.comments.collectAsStateWithLifecycle()
+    val sending by vm.sending.collectAsStateWithLifecycle()
     val fileComments = remember(allComments, repo.id, path) { allComments.filter { it.repoId == repo.id && it.path == path } }
     val commentable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true && !(loc is Location.Diff && loc.deleted)
     var marks by remember(loc) { mutableStateOf<List<CommentMark>>(emptyList()) }
@@ -319,8 +320,12 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         comments = tapped,
                         rangeOf = ::shownRange,
                         maxHeight = panelMax,
+                        sending = sending,
+                        sendable = vm.canSend(repo.id),
                         onEdit = { ui.tappedComments = emptyList(); webView.setCommentMode(false); editing = it },
                         onDelete = { vm.deleteComment(it.id) },
+                        onSend = { vm.sendComments(listOf(it.id)) },
+                        onOpen = { c -> c.sent?.let { vm.openUrl(it.url) } },
                         onClose = { ui.tappedComments = emptyList() },
                     )
                     ui.commentMode && selection != null && spec != null -> CommentComposer(
@@ -341,6 +346,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                     line = range.line, lineEnd = range.lineEnd, type = draft.type, body = draft.body.trim(), quote = quote,
                                     suggestion = draft.suggestion?.takeIf { draft.type == CommentType.SUGGESTION && it != quote },
                                     createdAt = now,
+                                    // على آخر نسخة من الفرع: قد يُرسَل تعليق مراجعة على الـ Pull Request الخاص به
+                                    branch = if (rev == null) repo.branch else null,
                                 ),
                             )
                             webView.setCommentMode(false)
