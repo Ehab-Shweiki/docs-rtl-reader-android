@@ -1,0 +1,366 @@
+package io.github.ehabshweiki.docsreader.core
+
+import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.diff.DiffEntry
+import org.eclipse.jgit.diff.DiffFormatter
+import org.eclipse.jgit.diff.RawText
+import org.eclipse.jgit.diff.RenameDetector
+import org.eclipse.jgit.lib.Constants
+import org.eclipse.jgit.lib.FileMode
+import org.eclipse.jgit.lib.ObjectId
+import org.eclipse.jgit.lib.ProgressMonitor
+import org.eclipse.jgit.lib.Repository
+import org.eclipse.jgit.revwalk.RevCommit
+import org.eclipse.jgit.revwalk.RevTree
+import org.eclipse.jgit.revwalk.RevWalk
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder
+import org.eclipse.jgit.transport.CredentialsProvider
+import org.eclipse.jgit.transport.RefSpec
+import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
+import org.eclipse.jgit.treewalk.TreeWalk
+import org.eclipse.jgit.treewalk.filter.AndTreeFilter
+import org.eclipse.jgit.treewalk.filter.PathFilter
+import org.eclipse.jgit.treewalk.filter.TreeFilter
+import org.eclipse.jgit.util.io.DisabledOutputStream
+import java.io.Closeable
+import java.io.File
+
+data class CommitInfo(
+    val id: String,
+    val shortMessage: String,
+    val fullMessage: String,
+    val authorName: String,
+    val authorEmail: String,
+    /** بالثواني منذ 1970 */
+    val time: Long,
+    val parents: List<String>,
+) {
+    val shortId: String get() = id.take(7)
+}
+
+/** commit من سجلّ ملف، مع مسار الملف في ذلك الـ commit (يختلف إن أُعيدت تسميته). */
+data class FileCommit(val commit: CommitInfo, val path: String)
+
+enum class EntryKind { FILE, DIR, SUBMODULE, SYMLINK }
+
+data class TreeEntry(val name: String, val path: String, val kind: EntryKind)
+
+enum class ChangeKind { ADDED, MODIFIED, DELETED, RENAMED, COPIED }
+
+data class FileChange(val kind: ChangeKind, val oldPath: String?, val newPath: String?) {
+    /** المسار المعروض: الجديد إن وُجد، وإلا القديم (للملفات المحذوفة). */
+    val path: String get() = newPath ?: oldPath!!
+}
+
+enum class PathType { FILE, DIR, NONE }
+
+data class RefUpdate(val name: String, val oldId: String?, val newId: String?)
+
+/** رمز دخول اختياري لمستودع خاص (GitHub/GitLab/Gitea): يُرسل كاسم مستخدم/كلمة مرور عبر HTTPS. */
+data class GitCredentials(val token: String, val username: String = "x-access-token") {
+    fun provider(): CredentialsProvider = UsernamePasswordCredentialsProvider(username, token)
+}
+
+/**
+ * مستودع محلي للقراءة فقط. يُحفظ «عارياً» (bare): لا نسخة عمل على القرص، وكل الملفات تُقرأ
+ * من كائنات Git مباشرة، فيمكن عرض أي commit فوراً دون checkout، ولا تحدث تعارضات عند التحديث.
+ */
+class GitRepo private constructor(val dir: File, val repository: Repository) : Closeable {
+
+    companion object {
+        init {
+            AndroidSafeSystemReader.install()
+        }
+
+        fun open(dir: File): GitRepo {
+            val repo = FileRepositoryBuilder().setGitDir(dir).setMustExist(true).setBare().build()
+            return GitRepo(dir, repo)
+        }
+
+        /**
+         * استنساخ مستودع.
+         * @param branch فرع محدد، أو null لكل الفروع مع فرع المستودع الافتراضي.
+         * @param depth عدد الـ commits للاستنساخ السطحي، أو null للسجلّ كاملاً.
+         */
+        fun clone(
+            url: String,
+            dir: File,
+            branch: String? = null,
+            depth: Int? = null,
+            credentials: GitCredentials? = null,
+            monitor: ProgressMonitor? = null,
+        ): GitRepo {
+            val cmd = Git.cloneRepository()
+                .setURI(url)
+                .setDirectory(dir)
+                .setBare(true)
+                .setCloneAllBranches(branch == null)
+            if (branch != null) {
+                cmd.setBranch(branch).setBranchesToClone(listOf(Constants.R_HEADS + branch))
+            }
+            if (depth != null && depth > 0) cmd.setDepth(depth)
+            credentials?.let { cmd.setCredentialsProvider(it.provider()) }
+            monitor?.let { cmd.setProgressMonitor(it) }
+            try {
+                cmd.call().close()
+            } catch (e: Exception) {
+                dir.deleteRecursively()
+                throw e
+            }
+            val repo = open(dir)
+            repo.configureForReadOnly()
+            return repo
+        }
+    }
+
+    /** يمنع الصيانة التلقائية (GC) لأنها تستدعي واجهات Java غير موجودة في أندرويد. */
+    private fun configureForReadOnly() {
+        val cfg = repository.config
+        cfg.setInt("gc", null, "auto", 0)
+        cfg.setInt("gc", null, "autoPackLimit", 0)
+        cfg.setBoolean("core", null, "logAllRefUpdates", false)
+        cfg.save()
+    }
+
+    /**
+     * يجلب آخر التغييرات ويحدّث الفروع المحلية لتطابق البعيدة تماماً (للقراءة فقط، فلا تعارضات).
+     * يعيد الفروع التي تغيّرت.
+     */
+    fun fetch(credentials: GitCredentials? = null, monitor: ProgressMonitor? = null): List<RefUpdate> {
+        val before = branchHeads()
+        Git.wrap(repository).use { git ->
+            val cmd = git.fetch()
+                .setRemote("origin")
+                .setRemoveDeletedRefs(true)
+                .setRefSpecs(fetchSpecs())
+            credentials?.let { cmd.setCredentialsProvider(it.provider()) }
+            monitor?.let { cmd.setProgressMonitor(it) }
+            cmd.call()
+        }
+        val after = branchHeads()
+        return (before.keys + after.keys).mapNotNull { name ->
+            val o = before[name]
+            val n = after[name]
+            if (o == n) null else RefUpdate(name, o, n)
+        }.sortedBy { it.name }
+    }
+
+    private fun fetchSpecs(): List<RefSpec> {
+        val configured = repository.config.getStringList("remote", "origin", "fetch")
+        val specs = configured.map { RefSpec(it) }.filter { it.destination?.startsWith(Constants.R_HEADS) == true }
+        return specs.ifEmpty { listOf(RefSpec("+refs/heads/*:refs/heads/*")) }
+    }
+
+    private fun branchHeads(): Map<String, String> =
+        repository.refDatabase.getRefsByPrefix(Constants.R_HEADS).associate {
+            it.name.removePrefix(Constants.R_HEADS) to it.objectId.name
+        }
+
+    /** الفرع الافتراضي (الذي يشير إليه HEAD). */
+    fun defaultBranch(): String? = repository.exactRef(Constants.HEAD)?.target?.name?.removePrefix(Constants.R_HEADS)
+        ?: branches().firstOrNull()
+
+    fun branches(): List<String> = branchHeads().keys.sorted()
+
+    fun tags(): List<String> = repository.refDatabase.getRefsByPrefix(Constants.R_TAGS).map { it.name.removePrefix(Constants.R_TAGS) }.sorted()
+
+    val isShallow: Boolean get() = File(dir, "shallow").exists()
+
+    /** يحوّل اسم فرع أو وسم أو SHA (كامل أو مختصر) إلى commit، أو null. */
+    fun resolveCommit(rev: String): ObjectId? = try {
+        repository.resolve("$rev^{commit}")
+    } catch (_: Exception) {
+        null
+    }
+
+    fun commit(rev: String): CommitInfo? {
+        val id = resolveCommit(rev) ?: return null
+        RevWalk(repository).use { rw -> return rw.parseCommit(id).toInfo() }
+    }
+
+    private fun tree(rw: RevWalk, rev: String): RevTree? {
+        val id = resolveCommit(rev) ?: return null
+        return rw.parseCommit(id).tree
+    }
+
+    fun pathType(rev: String, path: String): PathType {
+        if (path.isEmpty()) return if (resolveCommit(rev) != null) PathType.DIR else PathType.NONE
+        RevWalk(repository).use { rw ->
+            val tree = tree(rw, rev) ?: return PathType.NONE
+            TreeWalk.forPath(repository, path, tree)?.use { tw ->
+                return if (tw.getFileMode(0) == FileMode.TREE) PathType.DIR else PathType.FILE
+            }
+        }
+        return PathType.NONE
+    }
+
+    /** محتوى مجلد: المجلدات أولاً ثم الملفات، كلٌّ بالترتيب الأبجدي. */
+    fun listDir(rev: String, path: String): List<TreeEntry>? {
+        RevWalk(repository).use { rw ->
+            val tree = tree(rw, rev) ?: return null
+            val tw = TreeWalk(repository)
+            tw.use {
+                if (path.isEmpty()) {
+                    tw.addTree(tree)
+                } else {
+                    val sub = TreeWalk.forPath(repository, path, tree) ?: return null
+                    sub.use {
+                        if (sub.getFileMode(0) != FileMode.TREE) return null
+                        tw.addTree(sub.getObjectId(0))
+                    }
+                }
+                tw.isRecursive = false
+                val out = ArrayList<TreeEntry>()
+                val prefix = if (path.isEmpty()) "" else "$path/"
+                while (tw.next()) {
+                    val mode = tw.getFileMode(0)
+                    val kind = when {
+                        mode == FileMode.TREE -> EntryKind.DIR
+                        mode == FileMode.GITLINK -> EntryKind.SUBMODULE
+                        mode == FileMode.SYMLINK -> EntryKind.SYMLINK
+                        else -> EntryKind.FILE
+                    }
+                    out += TreeEntry(tw.nameString, prefix + tw.nameString, kind)
+                }
+                return out.sortedWith(compareBy<TreeEntry>({ it.kind != EntryKind.DIR }, { it.name.lowercase() }))
+            }
+        }
+    }
+
+    /** معرّف كائن الملف (يتغير إذا تغيّر محتواه). */
+    fun blobId(rev: String, path: String): String? {
+        RevWalk(repository).use { rw ->
+            val tree = tree(rw, rev) ?: return null
+            TreeWalk.forPath(repository, path, tree)?.use { tw ->
+                if (tw.getFileMode(0) == FileMode.TREE) return null
+                return tw.getObjectId(0).name
+            }
+        }
+        return null
+    }
+
+    /** محتوى ملف في نسخة معيّنة، أو null إن لم يوجد. */
+    fun readFile(rev: String, path: String, maxBytes: Int = 50 * 1024 * 1024): ByteArray? {
+        val id = blobId(rev, path) ?: return null
+        return repository.open(ObjectId.fromString(id), Constants.OBJ_BLOB).getCachedBytes(maxBytes)
+    }
+
+    /** يقرأ أول جزء من الملف ليقرر إن كان ثنائياً. */
+    fun isBinary(rev: String, path: String): Boolean {
+        val id = blobId(rev, path) ?: return false
+        val loader = repository.open(ObjectId.fromString(id), Constants.OBJ_BLOB)
+        loader.openStream().use { s ->
+            val buf = ByteArray(8000)
+            // حلقة يدوية: InputStream.readNBytes غير متاحة قبل Android 13
+            var n = 0
+            while (n < buf.size) {
+                val r = s.read(buf, n, buf.size - n)
+                if (r < 0) break
+                n += r
+            }
+            return RawText.isBinary(buf, n, n < buf.size)
+        }
+    }
+
+    /** سجلّ المستودع (أو فرع) من الأحدث إلى الأقدم. */
+    fun log(rev: String, limit: Int = 200, skip: Int = 0): List<CommitInfo> {
+        val start = resolveCommit(rev) ?: return emptyList()
+        RevWalk(repository).use { rw ->
+            rw.markStart(rw.parseCommit(start))
+            return rw.asSequence().drop(skip).take(limit).map { it.toInfo() }.toList()
+        }
+    }
+
+    /**
+     * سجلّ ملف مع تتبّع إعادة التسمية: عندما يظهر الملف لأول مرة في commit، يُبحث عن مصدره
+     * بكشف إعادة التسمية، ويُكمل السجلّ بالمسار القديم.
+     */
+    fun fileHistory(rev: String, path: String, limit: Int = 300): List<FileCommit> {
+        val result = ArrayList<FileCommit>()
+        var start: ObjectId? = resolveCommit(rev)
+        var current = path
+        val seen = HashSet<ObjectId>()
+        while (start != null && result.size < limit) {
+            val from = start
+            start = null
+            RevWalk(repository).use { rw ->
+                rw.setRewriteParents(false)
+                rw.treeFilter = AndTreeFilter.create(PathFilter.create(current), TreeFilter.ANY_DIFF)
+                rw.markStart(rw.parseCommit(from))
+                for (c in rw) {
+                    if (!seen.add(c.copy())) continue
+                    result += FileCommit(c.toInfo(), current)
+                    if (result.size >= limit) break
+                    if (c.parentCount == 0) break
+                    val existsInParent = c.parents.any { p ->
+                        rw.parseHeaders(p)
+                        TreeWalk.forPath(repository, current, p.tree)?.close()?.let { true } ?: false
+                    }
+                    if (!existsInParent) {
+                        val parent = c.getParent(0)
+                        val old = renameSource(parent, c, current)
+                        if (old != null) {
+                            current = old
+                            start = parent.copy()
+                        }
+                        break
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun renameSource(parent: RevCommit, child: RevCommit, newPath: String): String? {
+        TreeWalk(repository).use { tw ->
+            tw.addTree(parent.tree)
+            tw.addTree(child.tree)
+            tw.isRecursive = true
+            val rd = RenameDetector(repository)
+            rd.addAll(DiffEntry.scan(tw))
+            return rd.compute().firstOrNull {
+                it.newPath == newPath && (it.changeType == DiffEntry.ChangeType.RENAME || it.changeType == DiffEntry.ChangeType.COPY)
+            }?.oldPath
+        }
+    }
+
+    /** الملفات التي تغيّرت بين نسختين، مع كشف إعادة التسمية. oldRev = null يعني مقارنة بلا أصل (commit جذري). */
+    fun changedFiles(oldRev: String?, newRev: String): List<FileChange> {
+        RevWalk(repository).use { rw ->
+            val newTree = tree(rw, newRev) ?: return emptyList()
+            val oldTree = oldRev?.let { tree(rw, it) }
+            DiffFormatter(DisabledOutputStream.INSTANCE).use { df ->
+                df.setRepository(repository)
+                df.isDetectRenames = true
+                val entries = df.scan(oldTree, newTree)
+                return entries.map { e ->
+                    when (e.changeType!!) {
+                        DiffEntry.ChangeType.ADD -> FileChange(ChangeKind.ADDED, null, e.newPath)
+                        DiffEntry.ChangeType.DELETE -> FileChange(ChangeKind.DELETED, e.oldPath, null)
+                        DiffEntry.ChangeType.MODIFY -> FileChange(ChangeKind.MODIFIED, e.oldPath, e.newPath)
+                        DiffEntry.ChangeType.RENAME -> FileChange(ChangeKind.RENAMED, e.oldPath, e.newPath)
+                        DiffEntry.ChangeType.COPY -> FileChange(ChangeKind.COPIED, e.oldPath, e.newPath)
+                    }
+                }.sortedBy { it.path.lowercase() }
+            }
+        }
+    }
+
+    /** الـ commit الأب الأول، أو null للـ commit الجذري. */
+    fun parentOf(rev: String): String? = commit(rev)?.parents?.firstOrNull()
+
+    override fun close() = repository.close()
+}
+
+internal fun RevCommit.toInfo(): CommitInfo {
+    val author = authorIdent
+    return CommitInfo(
+        id = name,
+        shortMessage = shortMessage,
+        fullMessage = fullMessage,
+        authorName = author?.name.orEmpty(),
+        authorEmail = author?.emailAddress.orEmpty(),
+        time = commitTime.toLong(),
+        parents = parents.map { it.name },
+    )
+}

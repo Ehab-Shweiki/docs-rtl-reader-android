@@ -1,0 +1,220 @@
+package io.github.ehabshweiki.docsreader.web
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewClientCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import io.github.ehabshweiki.docsreader.core.FileKinds
+import io.github.ehabshweiki.docsreader.core.GitRepo
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+
+data class DiffStats(val added: Int, val removed: Int, val modified: Int) {
+    val total get() = added + removed + modified
+}
+
+/** ما يعرضه العارض حالياً، تقرؤه واجهة Compose (شريط الأدوات). */
+class ViewerUi {
+    var loading by mutableStateOf(true)
+    var error by mutableStateOf<String?>(null)
+    var stats by mutableStateOf<DiffStats?>(null)
+    /** الاتجاه الفعلي للمستند (rtl/ltr) ومصدره (auto/manual/frontmatter). */
+    var dir by mutableStateOf<String?>(null)
+    var dirSource by mutableStateOf<String?>(null)
+    var changeIndex by mutableIntStateOf(-1)
+    var changeTotal by mutableIntStateOf(0)
+
+    fun reset() {
+        loading = true
+        error = null
+        stats = null
+        dir = null
+        dirSource = null
+        changeIndex = -1
+        changeTotal = 0
+    }
+}
+
+/**
+ * WebView يعرض الملفات بالشيفرة المشتركة (TypeScript). ملفات المستودع تُقدَّم من عناوين
+ * https://appassets.androidplatform.net/repo/<id>/<rev>/<path> يعترضها التطبيق ويقرؤها من Git مباشرة.
+ */
+@SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
+class ViewerWebView(context: Context, val tabId: String, private val host: Host) : WebView(context) {
+
+    interface Host {
+        fun repoForId(id: String): GitRepo?
+        fun onLink(tabId: String, target: JSONObject, newTab: Boolean)
+        fun onScroll(tabId: String, y: Int)
+        fun onBrokenAnchor(tabId: String, anchor: String)
+    }
+
+    companion object {
+        const val HOST = "appassets.androidplatform.net"
+        const val ORIGIN = "https://$HOST"
+        fun rawBase(repoId: String) = "$ORIGIN/repo/$repoId"
+        private val SHA = Regex("^[0-9a-f]{40}$")
+    }
+
+    val ui = ViewerUi()
+    private var ready = false
+    private var pending: String? = null
+    private var token = 0
+    var shownKey: String? = null
+        private set
+    private val main = Handler(Looper.getMainLooper())
+
+    init {
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        with(settings) {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            domStorageEnabled = false
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            // الصفحة تتبع سمة التطبيق بنفسها عبر prefers-color-scheme
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, false)
+        }
+        val assets = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+            .build()
+        webViewClient = object : WebViewClientCompat() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url
+                if (url.host != HOST) return null
+                if (url.path?.startsWith("/repo/") == true) return serveRepo(url.pathSegments)
+                return assets.shouldInterceptRequest(url)
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.host == HOST) return false
+                if (u.scheme == "http" || u.scheme == "https" || u.scheme == "mailto") {
+                    host.onLink(tabId, JSONObject().put("kind", "external").put("url", u.toString()), false)
+                }
+                return true
+            }
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(this, "Bridge", setOf(ORIGIN)) { _, message, _, isMainFrame, _ ->
+                if (isMainFrame) message.data?.let(::handle)
+            }
+        } else {
+            addJavascriptInterface(JsBridge(), "Bridge")
+        }
+        loadUrl("$ORIGIN/assets/web/viewer.html")
+    }
+
+    private inner class JsBridge {
+        @JavascriptInterface
+        fun post(json: String) {
+            main.post { handle(json) }
+        }
+    }
+
+    private fun serveRepo(segments: List<String>): WebResourceResponse {
+        // ["repo", id, rev, ...path]
+        if (segments.size < 4) return notFound()
+        val repo = host.repoForId(segments[1]) ?: return notFound()
+        val rev = segments[2]
+        val path = segments.drop(3).joinToString("/")
+        val bytes = try {
+            repo.readFile(rev, path)
+        } catch (_: Exception) {
+            null
+        } ?: return notFound()
+        val headers = mutableMapOf("Access-Control-Allow-Origin" to ORIGIN)
+        if (SHA.matches(rev)) headers["Cache-Control"] = "max-age=31536000, immutable"
+        val mime = FileKinds.mimeType(path)
+        return WebResourceResponse(mime, if (mime.startsWith("text/")) "utf-8" else null, 200, "OK", headers, ByteArrayInputStream(bytes))
+    }
+
+    private fun notFound() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    private fun handle(json: String) {
+        val msg = runCatching { JSONObject(json) }.getOrNull() ?: return
+        when (msg.optString("type")) {
+            "ready" -> {
+                ready = true
+                pending?.let { evaluateJavascript(it, null) }
+                pending = null
+            }
+            "rendered" -> if (msg.optInt("token") == token) {
+                ui.loading = false
+                ui.error = null
+                ui.dir = msg.optString("dir").ifEmpty { null }
+                ui.dirSource = msg.optString("dirSource").ifEmpty { null }
+                ui.stats = msg.optJSONObject("stats")?.let { DiffStats(it.optInt("added"), it.optInt("removed"), it.optInt("modified")) }
+            }
+            "error" -> if (msg.optInt("token") == token) {
+                ui.loading = false
+                ui.error = msg.optString("message")
+            }
+            "link" -> msg.optJSONObject("target")?.let { host.onLink(tabId, it, msg.optBoolean("newTab")) }
+            "scroll" -> host.onScroll(tabId, msg.optInt("y"))
+            "brokenAnchor" -> host.onBrokenAnchor(tabId, msg.optString("anchor"))
+        }
+    }
+
+    /** يعرض طلباً جديداً إن اختلف مفتاحه عمّا هو معروض (فلا يُعاد العرض مع كل إعادة تركيب للواجهة). */
+    fun show(key: String, request: JSONObject, force: Boolean = false) {
+        if (!force && key == shownKey) return
+        shownKey = key
+        token++
+        request.put("token", token)
+        ui.reset()
+        val js = "window.viewer && window.viewer.open($request)"
+        if (ready) evaluateJavascript(js, null) else pending = js
+    }
+
+    fun gotoChange(delta: Int) {
+        evaluateJavascript("JSON.stringify(window.viewer.gotoChange($delta))") { result ->
+            // النتيجة نص JSON داخل نص JSON
+            val inner = runCatching { org.json.JSONTokener(result).nextValue() as? String }.getOrNull() ?: return@evaluateJavascript
+            val o = runCatching { JSONObject(inner) }.getOrNull() ?: return@evaluateJavascript
+            ui.changeIndex = o.optInt("index", -1)
+            ui.changeTotal = o.optInt("total", 0)
+        }
+    }
+
+    /** يُفصل عن أي حاوية سابقة قبل إعادة استخدامه في شجرة Compose. */
+    fun detach() {
+        (parent as? ViewGroup)?.removeView(this)
+    }
+}
+
+/** WebView واحد لكل تبويب، يبقى حياً عند التنقل بين الملفات فيه وعند تبديل التبويبات. */
+class WebViewPool(private val context: Context, private val host: ViewerWebView.Host) {
+    private val views = HashMap<String, ViewerWebView>()
+
+    fun get(tabId: String): ViewerWebView = views.getOrPut(tabId) { ViewerWebView(context, tabId, host) }
+
+    fun peek(tabId: String): ViewerWebView? = views[tabId]
+
+    fun retainOnly(ids: Set<String>) {
+        (views.keys - ids).forEach { id -> views.remove(id)?.let { it.detach(); it.destroy() } }
+    }
+
+    fun destroyAll() {
+        views.values.forEach { it.detach(); it.destroy() }
+        views.clear()
+    }
+}

@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+keystore.properties
+*.jks
+web/node_modules/
+web/dist-test/
+app/src/main/assets/web/
+.kotlin/

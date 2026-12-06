@@ -1,0 +1,93 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package io.github.ehabshweiki.docsreader.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.ehabshweiki.docsreader.BuildConfig
+import io.github.ehabshweiki.docsreader.R
+import io.github.ehabshweiki.docsreader.core.TextDirection
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@Composable
+fun SettingsScreen(env: ScreenEnv) {
+    val vm = env.vm
+    val s = env.state.settings
+    ScreenScaffold(
+        title = stringResource(R.string.settings),
+        canGoBack = env.tab.canGoBack,
+        onBack = { vm.back() },
+        tabCount = env.tabCount,
+        onShowTabs = env.showTabs,
+    ) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.font_size, s.fontSize))
+            Slider(
+                value = s.fontSize.toFloat(),
+                onValueChange = { v -> vm.updateSettings { it.copy(fontSize = v.roundToInt()) } },
+                valueRange = 12f..26f,
+                steps = 13,
+            )
+            Text(stringResource(R.string.line_height, String.format(Locale.ROOT, "%.1f", s.lineHeight)))
+            Slider(
+                value = s.lineHeight,
+                onValueChange = { v -> vm.updateSettings { it.copy(lineHeight = (v * 10).roundToInt() / 10f) } },
+                valueRange = 1.2f..2.4f,
+                steps = 11,
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.wrap_code), Modifier.weight(1f))
+                Switch(checked = s.wrapCode, onCheckedChange = { c -> vm.updateSettings { it.copy(wrapCode = c) } })
+            }
+            HorizontalDivider()
+            Text(stringResource(R.string.diff_detail), style = MaterialTheme.typography.titleSmall)
+            val gran = listOf("word" to R.string.highlight_words, "block" to R.string.margin_bars_only)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                gran.forEachIndexed { i, (value, label) ->
+                    SegmentedButton(
+                        selected = s.granularity == value,
+                        onClick = { vm.updateSettings { it.copy(granularity = value) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, gran.size),
+                    ) { Text(stringResource(label)) }
+                }
+            }
+            Text(stringResource(R.string.default_direction), style = MaterialTheme.typography.titleSmall)
+            val dirs = listOf(TextDirection.AUTO to R.string.dir_auto, TextDirection.RTL to R.string.dir_rtl, TextDirection.LTR to R.string.dir_ltr)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                dirs.forEachIndexed { i, (value, label) ->
+                    SegmentedButton(
+                        selected = s.defaultDirection == value,
+                        onClick = { vm.updateSettings { it.copy(defaultDirection = value) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, dirs.size),
+                    ) { Text(stringResource(label), maxLines = 1) }
+                }
+            }
+            HorizontalDivider()
+            Text(stringResource(R.string.about), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}

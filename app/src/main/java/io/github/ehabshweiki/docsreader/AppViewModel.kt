@@ -1,0 +1,374 @@
+package io.github.ehabshweiki.docsreader
+
+import android.app.Application
+import androidx.annotation.StringRes
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.ehabshweiki.docsreader.core.AppState
+import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.PathType
+import io.github.ehabshweiki.docsreader.core.ReadMark
+import io.github.ehabshweiki.docsreader.core.RemoteIdentity
+import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.Tab
+import io.github.ehabshweiki.docsreader.core.TextDirection
+import io.github.ehabshweiki.docsreader.core.UpdateRecord
+import io.github.ehabshweiki.docsreader.core.ViewSettings
+import io.github.ehabshweiki.docsreader.core.Workspace
+import io.github.ehabshweiki.docsreader.data.Progress
+import io.github.ehabshweiki.docsreader.data.ProgressReporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.eclipse.jgit.api.errors.TransportException
+import org.json.JSONObject
+import java.net.UnknownHostException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+enum class OpKind { CLONE, FETCH }
+
+data class Operation(val kind: OpKind, val progress: Progress = Progress(), val reporter: ProgressReporter? = null)
+
+/** رسالة قصيرة أسفل الشاشة، مع إجراء اختياري. */
+data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val docs = app as DocsApp
+    val repos get() = docs.repos
+
+    private val _state = MutableStateFlow(sanitize(docs.store.load()))
+    val state: StateFlow<AppState> = _state
+
+    private val _operations = MutableStateFlow<Map<String, Operation>>(emptyMap())
+    val operations: StateFlow<Map<String, Operation>> = _operations
+
+    private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
+    val messages: SharedFlow<UiMessage> = _messages
+
+    /** روابط خارجية يفتحها النشاط في المتصفح. */
+    private val _external = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val external: SharedFlow<String> = _external
+
+    /** رابط مستودع وصل بالمشاركة، لتعبئة نافذة الإضافة. */
+    val addRepoPrefill = MutableStateFlow<String?>(null)
+
+    /** موضع التمرير لكل تبويب: يُحدَّث كثيراً، فيُحفظ خارج الحالة ويُدمج عند التنقل أو الحفظ. */
+    private val scrolls = ConcurrentHashMap<String, Int>()
+
+    init {
+        // استنساخ لم يكتمل (أُغلق التطبيق أثناءه) لا يُستأنف: نحذفه ليُضاف من جديد
+        val unfinished = _state.value.repos.filter { it.lastFetchedAt == null }
+        if (unfinished.isNotEmpty()) _state.update { s -> s.copy(repos = s.repos - unfinished.toSet()) }
+        repos.register(_state.value.repos)
+        val startedAt = System.currentTimeMillis()
+        viewModelScope.launch(Dispatchers.IO) { repos.removeOrphans(startedAt) }
+        @OptIn(FlowPreview::class)
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.drop(1).debounce(400).collect { docs.store.save(withScrolls(it)) }
+        }
+    }
+
+    private fun str(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
+
+    private fun message(text: String, actionLabel: String? = null, action: (() -> Unit)? = null) {
+        _messages.tryEmit(UiMessage(text, actionLabel, action))
+    }
+
+    private fun sanitize(s: AppState): AppState {
+        val ids = s.repos.map { it.id }.toSet()
+        // تبويبات تشير إلى مستودع محذوف تعود إلى الصفحة الرئيسية
+        val tabs = s.workspace.tabs.map { t ->
+            if (t.entries.any { it.location.repoId != null && it.location.repoId !in ids }) Tab.new(t.id, Location.Home) else t
+        }
+        val ws = if (tabs.isEmpty()) Workspace().open(Tab.new(newId(), Location.Home)) else s.workspace.copy(tabs = tabs, active = s.workspace.active.coerceIn(0, tabs.lastIndex))
+        return s.copy(workspace = ws)
+    }
+
+    private fun withScrolls(s: AppState): AppState {
+        if (scrolls.isEmpty()) return s
+        return s.copy(workspace = s.workspace.copy(tabs = s.workspace.tabs.map { t -> scrolls[t.id]?.let { t.withScroll(it) } ?: t }))
+    }
+
+    /** يدمج موضع التمرير المؤقت لتبويب في سجلّه قبل التنقل منه. */
+    private fun flushScroll(tabId: String) {
+        val y = scrolls.remove(tabId) ?: return
+        _state.update { it.copy(workspace = it.workspace.update(tabId) { t -> t.withScroll(y) }) }
+    }
+
+    fun saveNow() {
+        val s = withScrolls(_state.value)
+        viewModelScope.launch(Dispatchers.IO) { docs.store.save(s) }
+    }
+
+    private fun newId() = UUID.randomUUID().toString().take(12)
+
+    fun repoEntry(id: String?): RepoEntry? = _state.value.repo(id)
+
+    // ───────── التبويبات والتنقل ─────────
+
+    val activeTab: Tab? get() = _state.value.workspace.activeTab
+
+    fun navigate(location: Location, newTab: Boolean = false, background: Boolean = false) {
+        if (newTab) {
+            val tab = Tab.new(newId(), location)
+            _state.update { it.copy(workspace = it.workspace.open(tab, activate = !background)) }
+            if (background) {
+                message(str(R.string.opened_in_new_tab), str(R.string.open)) { selectTab(tab.id) }
+            }
+            return
+        }
+        val tab = activeTab ?: return navigate(location, newTab = true)
+        flushScroll(tab.id)
+        _state.update { it.copy(workspace = it.workspace.update(tab.id) { t -> t.push(location) }) }
+    }
+
+    /** يستبدل الموضع الحالي (لتغيير خيار عرض دون إضافة خطوة في السجلّ). */
+    fun replace(location: Location) {
+        val tab = activeTab ?: return
+        _state.update { it.copy(workspace = it.workspace.update(tab.id) { t -> t.replace(location) }) }
+    }
+
+    fun back(): Boolean {
+        val tab = activeTab ?: return false
+        if (!tab.canGoBack) return false
+        flushScroll(tab.id)
+        _state.update { it.copy(workspace = it.workspace.update(tab.id) { t -> t.back() }) }
+        return true
+    }
+
+    fun forward() {
+        val tab = activeTab ?: return
+        flushScroll(tab.id)
+        _state.update { it.copy(workspace = it.workspace.update(tab.id) { t -> t.forward() }) }
+    }
+
+    fun selectTab(id: String) {
+        activeTab?.let { flushScroll(it.id) }
+        _state.update { it.copy(workspace = it.workspace.select(id)) }
+    }
+
+    fun newTab(location: Location = Location.Home) = navigate(location, newTab = true)
+
+    fun closeTab(id: String) {
+        scrolls.remove(id)
+        _state.update {
+            var ws = it.workspace.close(id)
+            if (ws.tabs.isEmpty()) ws = ws.open(Tab.new(newId(), Location.Home))
+            it.copy(workspace = ws)
+        }
+    }
+
+    fun setScroll(tabId: String, y: Int) {
+        scrolls[tabId] = y
+    }
+
+    // ───────── الروابط من العارض ─────────
+
+    /** يفتح هدف رابط ضغطه المستخدم في العارض: ملف أو مجلد في المستودع، أو رابط خارجي. */
+    fun openLink(tabId: String, target: JSONObject, newTab: Boolean) {
+        when (target.optString("kind")) {
+            "external" -> _external.tryEmit(target.getString("url"))
+            "repo" -> viewModelScope.launch {
+                val tab = _state.value.workspace.tabs.firstOrNull { it.id == tabId } ?: return@launch
+                val current = tab.location
+                val repoId = current.repoId ?: return@launch
+                val entry = repoEntry(repoId) ?: return@launch
+                val currentRev = when (current) {
+                    is Location.File -> current.rev
+                    is Location.Diff -> current.rev
+                    is Location.Dir -> current.rev
+                    else -> null
+                }
+                val path = target.getString("path")
+                val ref = target.optString("ref").takeIf { it.isNotEmpty() }
+                val target2 = withContext(Dispatchers.IO) {
+                    val repo = repos.get(repoId) ?: return@withContext null
+                    // رابط github.com/.../blob/<ref>/...: نستخدم ذلك المرجع إن وُجد محلياً
+                    val rev = when {
+                        ref == null -> currentRev
+                        ref == entry.branch -> null
+                        repo.resolveCommit(ref) != null -> ref
+                        else -> currentRev
+                    }
+                    when (repo.pathType(rev ?: entry.branch, path)) {
+                        PathType.DIR -> Location.Dir(repoId, path, rev)
+                        PathType.FILE -> Location.File(
+                            repoId, path, rev,
+                            anchor = target.optString("anchor").takeIf { it.isNotEmpty() },
+                            line = target.optInt("line", -1).takeIf { it > 0 },
+                            lineEnd = target.optInt("lineEnd", -1).takeIf { it > 0 },
+                        )
+                        PathType.NONE -> null
+                    }
+                }
+                if (target2 == null) {
+                    message(str(R.string.link_not_found, path))
+                    return@launch
+                }
+                if (newTab) navigate(target2, newTab = true, background = true)
+                else if (_state.value.workspace.activeTab?.id == tabId) navigate(target2)
+            }
+        }
+    }
+
+    fun brokenAnchor(anchor: String) = message(str(R.string.anchor_not_found, anchor))
+
+    // ───────── المستودعات ─────────
+
+    /** يطبّع الرابط: يضيف https:// ويحذف ما بعد owner/name في روابط GitHub (مثل /tree/main/docs). */
+    fun normalizeUrl(raw: String): String {
+        var url = raw.trim().removeSuffix("/")
+        if (!url.contains("://") && !url.startsWith("git@")) url = "https://$url"
+        val gh = Regex("""^(https?://github\.com/[^/]+/[^/#?]+).*$""", RegexOption.IGNORE_CASE).find(url)
+        if (gh != null) url = gh.groupValues[1].removeSuffix(".git")
+        return url
+    }
+
+    fun addRepo(rawUrl: String, branch: String?, shallow: Boolean) {
+        val url = normalizeUrl(rawUrl)
+        if (_state.value.repos.any { normalizeUrl(it.url).equals(url, ignoreCase = true) }) {
+            message(str(R.string.repo_exists))
+            return
+        }
+        val id = newId()
+        val remote = RemoteIdentity.parse(url)
+        val entry = RepoEntry(
+            id = id,
+            name = remote?.name ?: url.substringAfterLast('/').removeSuffix(".git"),
+            url = url,
+            branch = branch?.takeIf { it.isNotBlank() }?.trim().orEmpty(),
+            dirName = id,
+            shallow = shallow,
+            addedAt = System.currentTimeMillis(),
+            remote = remote,
+        )
+        _state.update { it.copy(repos = it.repos + entry) }
+        repos.register(_state.value.repos)
+        val reporter = ProgressReporter { p -> updateOp(id) { it.copy(progress = p) } }
+        _operations.update { it + (id to Operation(OpKind.CLONE, reporter = reporter)) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val repo = repos.clone(entry, entry.branch.ifEmpty { null }, reporter)
+                    repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty()
+                }
+            }
+            _operations.update { it - id }
+            result.onSuccess { def ->
+                updateRepo(id) { it.copy(branch = it.branch.ifEmpty { def }, lastFetchedAt = System.currentTimeMillis()) }
+                val tab = activeTab
+                if (tab?.location == Location.Home) navigate(Location.Dir(id))
+            }.onFailure { e ->
+                _state.update { s -> s.copy(repos = s.repos.filterNot { it.id == id }) }
+                repos.register(_state.value.repos)
+                if (!reporter.cancelled) message(errorText(e)) else message(str(R.string.cancelled))
+            }
+        }
+    }
+
+    fun cancelOperation(id: String) {
+        _operations.value[id]?.reporter?.cancelled = true
+    }
+
+    private fun updateOp(id: String, f: (Operation) -> Operation) {
+        _operations.update { ops -> ops[id]?.let { ops + (id to f(it)) } ?: ops }
+    }
+
+    private fun updateRepo(id: String, f: (RepoEntry) -> RepoEntry) {
+        _state.update { s -> s.copy(repos = s.repos.map { if (it.id == id) f(it) else it }) }
+    }
+
+    fun fetch(id: String, quiet: Boolean = false) {
+        val entry = repoEntry(id) ?: return
+        if (_operations.value.containsKey(id)) return
+        val reporter = ProgressReporter { p -> updateOp(id) { it.copy(progress = p) } }
+        _operations.update { it + (id to Operation(OpKind.FETCH, reporter = reporter)) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val repo = repos.get(id) ?: error("repository not found")
+                    val updates = repo.fetch(monitor = reporter)
+                    val u = updates.firstOrNull { it.name == entry.branch }
+                    if (u?.newId == null) null
+                    else UpdateRecord(entry.branch, u.oldId, u.newId!!, System.currentTimeMillis(), repo.changedFiles(u.oldId, u.newId!!).size)
+                }
+            }
+            _operations.update { it - id }
+            result.onSuccess { record ->
+                updateRepo(id) { it.copy(lastFetchedAt = System.currentTimeMillis(), lastUpdate = record ?: it.lastUpdate) }
+                if (record == null) {
+                    if (!quiet) message("${entry.name}: ${str(R.string.up_to_date)}")
+                } else {
+                    message(str(R.string.updated_files, entry.name, record.changedFiles), str(R.string.view_changes)) {
+                        navigate(Location.Changes(id, record.fromRev, record.toRev, entry.name))
+                    }
+                }
+            }.onFailure { e -> if (!reporter.cancelled) message(errorText(e)) }
+        }
+    }
+
+    fun fetchAll() = _state.value.repos.forEach { fetch(it.id, quiet = true) }
+
+    fun deleteRepo(id: String) {
+        val entry = repoEntry(id) ?: return
+        _state.update { s ->
+            val ws = s.workspace.tabs.filter { t -> t.entries.any { it.location.repoId == id } }
+                .fold(s.workspace) { w, t -> w.close(t.id) }
+            s.copy(
+                repos = s.repos.filterNot { it.id == id },
+                workspace = if (ws.tabs.isEmpty()) ws.open(Tab.new(newId(), Location.Home)) else ws,
+                readMarks = s.readMarks.filterKeys { !it.startsWith("$id\u0000") },
+                directions = s.directions.filterKeys { !it.startsWith("$id\u0000") },
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repos.delete(entry)
+            repos.register(_state.value.repos)
+        }
+    }
+
+    fun switchBranch(id: String, branch: String) = updateRepo(id) { it.copy(branch = branch, lastUpdate = null) }
+
+    private fun errorText(e: Throwable): String {
+        var c: Throwable? = e
+        while (c != null) {
+            if (c is UnknownHostException) return str(R.string.error_network)
+            val m = c.message.orEmpty()
+            if (c is TransportException && (m.contains("not authorized", true) || m.contains("Authentication", true) || m.contains("401") || m.contains("403") || m.contains("not found", true))) {
+                return str(R.string.error_auth)
+            }
+            c = c.cause
+        }
+        return str(R.string.error_generic, e.message ?: e.javaClass.simpleName)
+    }
+
+    // ───────── القراءة والإعدادات ─────────
+
+    fun markRead(repoId: String, path: String, commit: String, blob: String) {
+        val key = AppState.fileKey(repoId, path)
+        if (_state.value.readMarks[key]?.blob == blob) return
+        _state.update { it.copy(readMarks = it.readMarks + (key to ReadMark(commit, blob, System.currentTimeMillis()))) }
+    }
+
+    fun setDirection(repoId: String, path: String, dir: TextDirection) {
+        val key = AppState.fileKey(repoId, path)
+        _state.update {
+            it.copy(directions = if (dir == it.settings.defaultDirection) it.directions - key else it.directions + (key to dir))
+        }
+    }
+
+    fun updateSettings(f: (ViewSettings) -> ViewSettings) = _state.update { it.copy(settings = f(it.settings)) }
+
+    /** للعارض: المستودع المفتوح بالمعرّف (يُستدعى من خيط الشبكة في WebView). */
+    fun repoForViewer(id: String): GitRepo? = repos.get(id)
+}

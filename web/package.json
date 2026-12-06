@@ -1,0 +1,24 @@
+{
+  "name": "docs-rtl-reader-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Rendering core (Markdown RTL, rendered diff, code view) for the Android viewer WebView",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs --test && node --test dist-test/*.test.js"
+  },
+  "dependencies": {
+    "diff": "^8.0.2",
+    "highlight.js": "^11.11.1",
+    "markdown-it": "^14.1.0"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^20.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}

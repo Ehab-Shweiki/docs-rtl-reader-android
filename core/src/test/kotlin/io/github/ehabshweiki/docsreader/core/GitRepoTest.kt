@@ -1,0 +1,154 @@
+package io.github.ehabshweiki.docsreader.core
+
+import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.lib.PersonIdent
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+/** يبني مستودعاً «بعيداً» حقيقياً على القرص، ثم يستنسخه ويختبر القراءة والسجلّ والتحديث. */
+class GitRepoTest {
+    private lateinit var tmp: File
+    private lateinit var upstreamDir: File
+    private lateinit var upstream: Git
+    private var time = 1_700_000_000L
+
+    @Before
+    fun setUp() {
+        // يمنع قراءة ~/.gitconfig الخاص بالجهاز (كما في التطبيق)
+        AndroidSafeSystemReader.install()
+        tmp = Files.createTempDirectory("gitrepo-test").toFile()
+        upstreamDir = File(tmp, "upstream")
+        upstream = Git.init().setDirectory(upstreamDir).setInitialBranch("main").call()
+    }
+
+    @After
+    fun tearDown() {
+        upstream.close()
+        tmp.deleteRecursively()
+    }
+
+    private fun write(path: String, text: String) {
+        val f = File(upstreamDir, path)
+        f.parentFile.mkdirs()
+        f.writeText(text)
+    }
+
+    private fun commit(message: String): String {
+        upstream.add().addFilepattern(".").call()
+        upstream.add().addFilepattern(".").setUpdate(true).call()
+        val who = PersonIdent("Tester", "t@example.com", java.time.Instant.ofEpochSecond(time++), java.time.ZoneOffset.UTC)
+        return upstream.commit().setMessage(message).setAuthor(who).setCommitter(who).call().name
+    }
+
+    private fun cloneIt(depth: Int? = null): GitRepo =
+        GitRepo.clone(upstreamDir.toURI().toString(), File(tmp, "clone-${System.nanoTime()}"), depth = depth)
+
+    @Test
+    fun cloneListReadAndUpdate() {
+        write("README.md", "# مرحبا\n")
+        write("docs/guide.md", "دليل\n")
+        write("docs/img/a.png", "\u0000\u0001binary")
+        write("src/App.kt", "fun main() {}\n")
+        val c1 = commit("initial")
+
+        cloneIt().use { repo ->
+            assertEquals("main", repo.defaultBranch())
+            assertEquals(listOf("main"), repo.branches())
+            val root = repo.listDir("main", "")!!
+            assertEquals(listOf("docs", "src", "README.md"), root.map { it.name })
+            assertEquals(EntryKind.DIR, root[0].kind)
+            assertEquals(listOf("docs/img", "docs/guide.md"), repo.listDir("main", "docs")!!.map { it.path })
+            assertEquals("دليل\n", String(repo.readFile("main", "docs/guide.md")!!))
+            assertNull(repo.readFile("main", "nope.md"))
+            assertEquals(PathType.DIR, repo.pathType("main", "docs"))
+            assertEquals(PathType.FILE, repo.pathType("main", "README.md"))
+            assertEquals(PathType.NONE, repo.pathType("main", "x"))
+            assertTrue(repo.isBinary("main", "docs/img/a.png"))
+            assertFalse(repo.isBinary("main", "README.md"))
+            assertEquals(c1, repo.resolveCommit(c1.take(8))!!.name)
+            assertEquals(0, repo.repository.config.getInt("gc", "auto", -1))
+
+            // تحديث في المستودع البعيد ثم fetch
+            write("docs/guide.md", "دليل محدّث\n")
+            write("docs/new.md", "جديد\n")
+            val c2 = commit("update docs")
+            val updates = repo.fetch()
+            assertEquals(listOf(RefUpdate("main", c1, c2)), updates)
+            assertEquals("دليل محدّث\n", String(repo.readFile("main", "docs/guide.md")!!))
+            assertEquals("دليل\n", String(repo.readFile(c1, "docs/guide.md")!!))
+            val changes = repo.changedFiles(c1, c2)
+            assertEquals(
+                listOf(FileChange(ChangeKind.MODIFIED, "docs/guide.md", "docs/guide.md"), FileChange(ChangeKind.ADDED, null, "docs/new.md")),
+                changes,
+            )
+            assertEquals(emptyList<RefUpdate>(), repo.fetch())
+            assertEquals(listOf("update docs", "initial"), repo.log("main").map { it.shortMessage })
+        }
+    }
+
+    @Test
+    fun fileHistoryFollowsRenames() {
+        write("old/name.md", "line one\nline two\nline three\nline four\n")
+        write("other.txt", "x\n")
+        val c1 = commit("add")
+        write("old/name.md", "line one\nline two changed\nline three\nline four\n")
+        val c2 = commit("edit")
+        write("other.txt", "y\n")
+        commit("unrelated")
+        File(upstreamDir, "old/name.md").renameTo(File(upstreamDir, "new-name.md").also { it.parentFile.mkdirs() })
+        val c4 = commit("rename")
+        write("new-name.md", "line one\nline two changed\nline three\nline four\nline five\n")
+        val c5 = commit("edit after rename")
+
+        cloneIt().use { repo ->
+            val h = repo.fileHistory("main", "new-name.md")
+            assertEquals(listOf(c5, c4, c2, c1), h.map { it.commit.id })
+            assertEquals(listOf("new-name.md", "new-name.md", "old/name.md", "old/name.md"), h.map { it.path })
+            val renamed = repo.changedFiles(c2, c4).single { it.kind == ChangeKind.RENAMED }
+            assertEquals("old/name.md", renamed.oldPath)
+            assertEquals("new-name.md", renamed.newPath)
+            assertEquals(c4, repo.parentOf(c5))
+            assertNotNull(repo.blobId(c1, "old/name.md"))
+        }
+    }
+
+    @Test
+    fun shallowCloneAndBranches() {
+        write("a.md", "1\n")
+        commit("one")
+        write("a.md", "2\n")
+        commit("two")
+        upstream.branchCreate().setName("dev").call()
+        write("a.md", "3\n")
+        commit("three")
+
+        cloneIt(depth = 1).use { repo ->
+            assertTrue(repo.isShallow)
+            assertEquals(listOf("dev", "main"), repo.branches())
+            assertEquals(1, repo.log("main").size)
+            assertEquals("3\n", String(repo.readFile("main", "a.md")!!))
+            assertEquals("2\n", String(repo.readFile("dev", "a.md")!!))
+            assertEquals(1, repo.fileHistory("main", "a.md").size)
+        }
+    }
+
+    @Test
+    fun singleBranchClone() {
+        write("a.md", "1\n")
+        commit("one")
+        upstream.branchCreate().setName("dev").call()
+        val dir = File(tmp, "single")
+        GitRepo.clone(upstreamDir.toURI().toString(), dir, branch = "dev").use { repo ->
+            assertEquals(listOf("dev"), repo.branches())
+            assertEquals("dev", repo.defaultBranch())
+        }
+    }
+}

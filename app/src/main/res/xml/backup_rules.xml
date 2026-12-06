@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- تُنسخ الإعدادات والتبويبات فقط، لا المستودعات (يمكن استنساخها من جديد) -->
+<full-backup-content>
+    <exclude domain="file" path="repos/" />
+</full-backup-content>

@@ -1,0 +1,78 @@
+package io.github.ehabshweiki.docsreader
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.ui.DocsTheme
+import io.github.ehabshweiki.docsreader.ui.MainScreen
+import io.github.ehabshweiki.docsreader.web.ViewerWebView
+import io.github.ehabshweiki.docsreader.web.WebViewPool
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+    private lateinit var pool: WebViewPool
+
+    private val host = object : ViewerWebView.Host {
+        override fun repoForId(id: String): GitRepo? = vm.repoForViewer(id)
+        override fun onLink(tabId: String, target: JSONObject, newTab: Boolean) = vm.openLink(tabId, target, newTab)
+        override fun onScroll(tabId: String, y: Int) = vm.setScroll(tabId, y)
+        override fun onBrokenAnchor(tabId: String, anchor: String) = vm.brokenAnchor(anchor)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        pool = WebViewPool(this, host)
+        if (savedInstanceState == null) handleIntent(intent)
+        setContent { DocsTheme { MainScreen(vm, pool) } }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.external.collect { openExternal(it) }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** رابط مستودع وصل بالمشاركة من تطبيق آخر: تُفتح نافذة الإضافة معبّأة به. */
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        val url = Regex("""((?:https?|git)://\S+|git@\S+)""").find(text)?.value ?: return
+        vm.addRepoPrefill.value = url
+        if (vm.activeTab?.location != Location.Home) vm.navigate(Location.Home, newTab = true)
+    }
+
+    private fun openExternal(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            // لا يوجد تطبيق يفتح الرابط
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        vm.saveNow()
+    }
+
+    override fun onDestroy() {
+        pool.destroyAll()
+        super.onDestroy()
+    }
+}

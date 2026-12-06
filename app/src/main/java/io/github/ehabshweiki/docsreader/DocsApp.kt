@@ -1,0 +1,19 @@
+package io.github.ehabshweiki.docsreader
+
+import android.app.Application
+import io.github.ehabshweiki.docsreader.core.StateStore
+import io.github.ehabshweiki.docsreader.data.RepoManager
+import java.io.File
+
+class DocsApp : Application() {
+    lateinit var repos: RepoManager
+        private set
+    lateinit var store: StateStore
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        repos = RepoManager(File(filesDir, "repos"))
+        store = StateStore(File(filesDir, "state.json"))
+    }
+}

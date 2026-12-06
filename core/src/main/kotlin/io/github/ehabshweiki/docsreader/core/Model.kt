@@ -1,0 +1,213 @@
+package io.github.ehabshweiki.docsreader.core
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * موضع داخل التطبيق (كصفحة في متصفح). لكل تبويب سجلّ من المواضع يُرجع إليها بزر الرجوع.
+ * rev = null يعني «آخر نسخة من الفرع الحالي»، فيبقى الموضع صالحاً بعد التحديث.
+ */
+@Serializable
+sealed interface Location {
+    val repoId: String? get() = null
+
+    @Serializable
+    @SerialName("home")
+    data object Home : Location
+
+    @Serializable
+    @SerialName("settings")
+    data object Settings : Location
+
+    @Serializable
+    @SerialName("dir")
+    data class Dir(override val repoId: String, val path: String = "", val rev: String? = null) : Location
+
+    @Serializable
+    @SerialName("file")
+    data class File(
+        override val repoId: String,
+        val path: String,
+        val rev: String? = null,
+        val anchor: String? = null,
+        val line: Int? = null,
+        val lineEnd: Int? = null,
+        /** عرض مصدر ملف Markdown كنص ملوّن بدل عرضه منسّقاً. */
+        val asSource: Boolean = false,
+    ) : Location
+
+    /** مقارنة ملف بنسخة أخرى. baseRev = null يعني أن الملف مضاف (لا أصل له). */
+    @Serializable
+    @SerialName("diff")
+    data class Diff(
+        override val repoId: String,
+        val path: String,
+        val rev: String? = null,
+        val baseRev: String?,
+        val basePath: String? = null,
+        val baseLabel: String? = null,
+        /** مقارنة نصية سطراً بسطر بدل المقارنة المنسّقة (لملفات Markdown). */
+        val asText: Boolean = false,
+        /** المسار غير موجود في النسخة الجديدة (ملف محذوف). */
+        val deleted: Boolean = false,
+    ) : Location
+
+    /** سجلّ ملف أو مجلد. */
+    @Serializable
+    @SerialName("history")
+    data class History(override val repoId: String, val path: String, val rev: String? = null) : Location
+
+    /** سجلّ commits المستودع. */
+    @Serializable
+    @SerialName("log")
+    data class Log(override val repoId: String, val rev: String? = null) : Location
+
+    /** الملفات التي تغيّرت بين نسختين (تحديث، أو commit واحد). */
+    @Serializable
+    @SerialName("changes")
+    data class Changes(
+        override val repoId: String,
+        val fromRev: String?,
+        val toRev: String,
+        val title: String? = null,
+    ) : Location
+}
+
+@Serializable
+data class HistoryEntry(val location: Location, val scrollY: Int = 0)
+
+@Serializable
+data class Tab(val id: String, val entries: List<HistoryEntry>, val index: Int = entries.lastIndex) {
+    val current: HistoryEntry get() = entries[index]
+    val location: Location get() = current.location
+    val canGoBack: Boolean get() = index > 0
+    val canGoForward: Boolean get() = index < entries.lastIndex
+
+    /** فتح موضع جديد: يُحذف ما بعد الموضع الحالي (كالمتصفح). */
+    fun push(location: Location): Tab {
+        if (location == this.location) return this
+        val kept = entries.take(index + 1) + HistoryEntry(location)
+        val trimmed = if (kept.size > MAX_ENTRIES) kept.takeLast(MAX_ENTRIES) else kept
+        return copy(entries = trimmed, index = trimmed.lastIndex)
+    }
+
+    fun replace(location: Location): Tab =
+        copy(entries = entries.toMutableList().also { it[index] = HistoryEntry(location, 0) })
+
+    fun back(): Tab? = if (canGoBack) copy(index = index - 1) else null
+    fun forward(): Tab? = if (canGoForward) copy(index = index + 1) else null
+
+    fun withScroll(y: Int): Tab =
+        if (current.scrollY == y) this else copy(entries = entries.toMutableList().also { it[index] = current.copy(scrollY = y) })
+
+    companion object {
+        const val MAX_ENTRIES = 100
+        fun new(id: String, location: Location) = Tab(id, listOf(HistoryEntry(location)), 0)
+    }
+}
+
+@Serializable
+data class Workspace(val tabs: List<Tab> = emptyList(), val active: Int = 0) {
+    val activeTab: Tab? get() = tabs.getOrNull(active)
+
+    fun open(tab: Tab, activate: Boolean = true): Workspace {
+        val list = tabs.toMutableList()
+        val at = if (tabs.isEmpty()) 0 else (active + 1).coerceAtMost(tabs.size)
+        list.add(at, tab)
+        return Workspace(list, if (activate) at else if (at <= active) active + 1 else active)
+    }
+
+    fun close(id: String): Workspace {
+        val i = tabs.indexOfFirst { it.id == id }
+        if (i < 0) return this
+        val list = tabs.toMutableList().also { it.removeAt(i) }
+        val newActive = when {
+            list.isEmpty() -> 0
+            i < active -> active - 1
+            i == active -> active.coerceAtMost(list.lastIndex)
+            else -> active
+        }
+        return Workspace(list, newActive)
+    }
+
+    fun select(id: String): Workspace {
+        val i = tabs.indexOfFirst { it.id == id }
+        return if (i < 0) this else copy(active = i)
+    }
+
+    fun update(id: String, f: (Tab) -> Tab?): Workspace =
+        copy(tabs = tabs.map { if (it.id == id) f(it) ?: it else it })
+}
+
+/** هوية المستودع على المنصة (لفهم روابط github.com/owner/name/blob/... داخل الملفات، وللتعليقات). */
+@Serializable
+data class RemoteIdentity(val host: String, val owner: String, val name: String) {
+    val isGitHub: Boolean get() = host.equals("github.com", ignoreCase = true)
+
+    companion object {
+        private val HTTPS = Regex("""^https?://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+?)/([^/]+?)(?:\.git)?/?$""", RegexOption.IGNORE_CASE)
+        private val SSH = Regex("""^(?:ssh://)?(?:[^@]+@)?([^/:]+)[:/](.+?)/([^/]+?)(?:\.git)?/?$""")
+
+        /** يفهم https://host/owner/name(.git) و git@host:owner/name.git، مع المجموعات المتداخلة (GitLab). */
+        fun parse(url: String): RemoteIdentity? {
+            val m = HTTPS.find(url.trim()) ?: SSH.find(url.trim()) ?: return null
+            return RemoteIdentity(m.groupValues[1].lowercase(), m.groupValues[2], m.groupValues[3])
+        }
+    }
+}
+
+@Serializable
+data class UpdateRecord(
+    val branch: String,
+    val fromRev: String?,
+    val toRev: String,
+    val at: Long,
+    val changedFiles: Int,
+)
+
+@Serializable
+data class RepoEntry(
+    val id: String,
+    val name: String,
+    val url: String,
+    val branch: String,
+    val dirName: String,
+    val shallow: Boolean = false,
+    val addedAt: Long,
+    val lastFetchedAt: Long? = null,
+    val lastUpdate: UpdateRecord? = null,
+    val remote: RemoteIdentity? = null,
+)
+
+/** آخر نسخة قرأ المستخدم فيها ملفاً: لعرض «ما تغيّر منذ آخر قراءة». */
+@Serializable
+data class ReadMark(val commit: String, val blob: String, val at: Long)
+
+@Serializable
+enum class TextDirection { AUTO, RTL, LTR }
+
+@Serializable
+data class ViewSettings(
+    val fontSize: Int = 16,
+    val lineHeight: Float = 1.7f,
+    val wrapCode: Boolean = false,
+    /** word: إبراز الكلمات، block: أشرطة الهامش فقط */
+    val granularity: String = "word",
+    val defaultDirection: TextDirection = TextDirection.AUTO,
+)
+
+@Serializable
+data class AppState(
+    val repos: List<RepoEntry> = emptyList(),
+    val workspace: Workspace = Workspace(),
+    val readMarks: Map<String, ReadMark> = emptyMap(),
+    /** اتجاه يدوي لكل ملف: المفتاح repoId + "\u0000" + path */
+    val directions: Map<String, TextDirection> = emptyMap(),
+    val settings: ViewSettings = ViewSettings(),
+) {
+    fun repo(id: String?): RepoEntry? = repos.firstOrNull { it.id == id }
+
+    companion object {
+        fun fileKey(repoId: String, path: String) = "$repoId\u0000$path"
+    }
+}
