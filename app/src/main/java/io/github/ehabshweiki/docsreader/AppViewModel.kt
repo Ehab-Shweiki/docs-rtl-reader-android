@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.Comment
+import io.github.ehabshweiki.docsreader.core.CommentFetcher
 import io.github.ehabshweiki.docsreader.core.CommentLines
 import io.github.ehabshweiki.docsreader.core.CommentMark
 import io.github.ehabshweiki.docsreader.core.CommentPlacement
@@ -26,7 +27,11 @@ import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
+import io.github.ehabshweiki.docsreader.core.RemoteComment
 import io.github.ehabshweiki.docsreader.core.RemoteIdentity
+import io.github.ehabshweiki.docsreader.core.RemoteMark
+import io.github.ehabshweiki.docsreader.core.RemotePlacement
+import io.github.ehabshweiki.docsreader.core.RemoteThread
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TextDirection
@@ -93,6 +98,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _comments = MutableStateFlow(docs.comments.load())
     val comments: StateFlow<List<Comment>> = _comments
 
+    /** تعليقات قُرئت من GitHub، لكل مستودع (remote-comments.json): تبقى للقراءة بلا اتصال. */
+    private val _remote = MutableStateFlow(docs.remoteComments.load())
+    val remoteComments: StateFlow<Map<String, List<RemoteComment>>> = _remote
+
+    /** ما قُرئت تعليقاته من الـ commits في هذا التشغيل ("repoId sha"): يُقرأ كل منها مرة، ومن جديد بعد كل تحديث. */
+    private val commitsRead: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** معرّفات التعليقات التي تُرسَل في هذه اللحظة. */
     private val _sending = MutableStateFlow<Set<String>>(emptySet())
     val sending: StateFlow<Set<String>> = _sending
@@ -141,6 +153,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // التعليقات تُكتب فور تغيّرها وبالترتيب: نص كتبه المستخدم لا ينتظر
         viewModelScope.launch(Dispatchers.IO) {
             _comments.drop(1).collect { docs.comments.save(it) }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _remote.drop(1).collect { docs.remoteComments.save(it) }
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
     }
@@ -328,6 +343,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _operations.update { it - id }
             result.onSuccess { def ->
                 updateRepo(id) { it.copy(branch = it.branch.ifEmpty { def }, lastFetchedAt = System.currentTimeMillis()) }
+                readComments(id)
                 val tab = activeTab
                 if (tab?.location == Location.Home) navigate(Location.Dir(id))
             }.onFailure { e ->
@@ -368,6 +384,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _operations.update { it - id }
             result.onSuccess { record ->
                 updateRepo(id) { it.copy(lastFetchedAt = System.currentTimeMillis(), lastUpdate = record ?: it.lastUpdate) }
+                // التحديث يجلب أيضاً ما كُتب على GitHub من تعليقات
+                readComments(id)
                 if (record == null) {
                     if (!quiet) message("${entry.name}: ${str(R.string.up_to_date)}")
                 } else {
@@ -394,13 +412,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         _comments.update { list -> list.filterNot { it.repoId == id } }
+        _remote.update { it - id }
         viewModelScope.launch(Dispatchers.IO) {
             repos.delete(entry)
             repos.register(_state.value.repos)
         }
     }
 
-    fun switchBranch(id: String, branch: String) = updateRepo(id) { it.copy(branch = branch, lastUpdate = null) }
+    fun switchBranch(id: String, branch: String) {
+        updateRepo(id) { it.copy(branch = branch, lastUpdate = null) }
+        // تعليقات المراجعة تخص الـ Pull Request الخاص بالفرع السابق
+        _remote.update { all -> all[id]?.let { list -> all + (id to list.filter { it.target != CommentTarget.REVIEW }) } ?: all }
+        readComments(id)
+    }
 
     /** يشرح فشل استنساخ أو تحديث بما يستطيع المستخدم فعله: الاتصال، أو تسجيل الدخول، أو صلاحيات الرمز. */
     private suspend fun reportGitFailure(e: Throwable, url: String) {
@@ -465,6 +489,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 message(str(R.string.signed_in_as, account.login))
                 // ما طُلب إرساله قبل الدخول (أو قبل انتهاء الرمز السابق) يُرسَل الآن
                 flushQueue()
+                _state.value.repos.forEach { readComments(it.id) }
             }.onFailure { e ->
                 val kind = (e as? GitHubException)?.kind
                 _signIn.value = SignInState.Failed(
@@ -620,6 +645,102 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ───────── التعليقات الموجودة على GitHub ─────────
+
+    private fun replaceRemote(repoId: String, drop: (RemoteComment) -> Boolean, add: List<RemoteComment>) {
+        _remote.update { all -> all + (repoId to (all[repoId].orEmpty().filterNot(drop) + add)) }
+    }
+
+    /**
+     * يقرأ من GitHub تعليقات المراجعة على الـ Pull Request المفتوح لفرع المستودع، وتعليقات الـ commits
+     * التي علّق عليها المستخدم (ليرى الردود). يُستدعى بعد كل تحديث للمستودع وبعد تسجيل الدخول.
+     */
+    private fun readComments(repoId: String) {
+        val entry = repoEntry(repoId) ?: return
+        val remote = entry.remote?.takeIf { canSend(repoId) } ?: return
+        val login = _state.value.account?.login ?: return
+        commitsRead.removeAll { it.startsWith("$repoId ") }
+        _comments.value.asSequence()
+            .filter { it.repoId == repoId && it.sent?.target == CommentTarget.COMMIT }
+            .map { it.commit }.distinct().toList().takeLast(MAX_COMMITS_READ)
+            .forEach { readCommitComments(repoId, it) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val token = token() ?: return@withContext null
+                runCatching { CommentFetcher(GitHubApi(token, endpoints), remote).review(entry.branch) }
+            } ?: return@launch
+            result.onSuccess { list ->
+                // بُدّل الفرع أثناء القراءة: ما وصل يخص الفرع السابق
+                if (repoEntry(repoId)?.branch != entry.branch) return@onSuccess
+                val known = _remote.value[repoId].orEmpty().filter { it.target == CommentTarget.REVIEW }.map { it.id }.toSet()
+                replaceRemote(repoId, { it.target == CommentTarget.REVIEW }, list)
+                val fresh = list.count { it.id !in known && it.author != login }
+                if (fresh > 0) {
+                    message(str(R.string.comments_new_on_github, entry.name, fresh), str(R.string.show)) {
+                        if (activeTab?.location != Location.Comments) navigate(Location.Comments)
+                    }
+                }
+            }.onFailure { e ->
+                val github = e as? GitHubException
+                when {
+                    github?.kind == GitHubErrorKind.UNAUTHORIZED -> {
+                        signOut()
+                        message(str(R.string.token_rejected), str(R.string.sign_in)) { navigate(Location.Settings) }
+                    }
+                    // صلاحية ناقصة: يُقال مرة مع التحديث. انقطاع الاتصال لا يُذكر: المحفوظ يبقى معروضاً
+                    github?.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission != null ->
+                        message(str(R.string.comments_read_permission, github.requiredPermission.orEmpty()), str(R.string.github_account)) { navigate(Location.Settings) }
+                }
+            }
+        }
+    }
+
+    /** تعليقات commit معروض. بصمت: القراءة بلا اتصال لا تُقاطَع برسائل. */
+    fun readCommitComments(repoId: String, sha: String) {
+        val entry = repoEntry(repoId) ?: return
+        val remote = entry.remote?.takeIf { canSend(repoId) } ?: return
+        if (_state.value.account == null) return
+        val key = "$repoId $sha"
+        if (!commitsRead.add(key)) return
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val token = token() ?: return@withContext null
+                runCatching { CommentFetcher(GitHubApi(token, endpoints), remote).commit(sha) }
+            }
+            val list = result?.getOrNull()
+            if (list == null) commitsRead.remove(key)
+            else replaceRemote(repoId, { it.target == CommentTarget.COMMIT && it.anchor.commit == sha }, list)
+        }
+    }
+
+    /** أين تُرسم نقاشات GitHub لملف على النسخة المعروضة منه. */
+    suspend fun placeRemote(repoId: String, path: String, commit: String): List<RemoteMark> {
+        val threads = RemoteThread.of(_remote.value[repoId].orEmpty().filter { it.path == path })
+        if (threads.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val git = repos.get(repoId) ?: return@withContext emptyList()
+            RemotePlacement.place(threads, commit) { c -> git.readFile(c, path)?.toString(Charsets.UTF_8) }
+        }
+    }
+
+    /** يفتح الملف عند سطور نقاش: على الفرع الحالي إن بقيت كما هي، وإلا على نسخته، وإلا على GitHub. */
+    fun openThread(repoId: String, thread: RemoteThread) {
+        val entry = repoEntry(repoId) ?: return
+        val root = thread.root
+        viewModelScope.launch {
+            val target = withContext(Dispatchers.IO) {
+                val git = repos.get(entry.id) ?: return@withContext null
+                val read = { c: String -> git.readFile(c, root.path)?.toString(Charsets.UTF_8) }
+                val tip = runCatching { git.resolveCommit(entry.branch)?.name }.getOrNull()
+                val onBranch = tip?.let { RemotePlacement.place(listOf(thread), it, read).firstOrNull()?.range }
+                if (onBranch != null) return@withContext Location.File(entry.id, root.path, null, line = onBranch.line, lineEnd = onBranch.lineEnd)
+                root.anchors.firstOrNull { a -> runCatching { read(a.commit) }.getOrNull() != null }
+                    ?.let { Location.File(entry.id, root.path, it.commit, line = it.line, lineEnd = it.lineEnd) }
+            }
+            if (target != null) navigate(target) else openUrl(root.url)
+        }
+    }
+
     /** «تعليق مراجعة على Pull Request #7» وما شابه. */
     fun sentLabel(sent: Sent): String = when (sent.target) {
         CommentTarget.REVIEW -> str(R.string.comment_sent_review, sent.number ?: 0)
@@ -627,13 +748,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         CommentTarget.ISSUE -> str(R.string.comment_sent_issue, sent.number ?: 0)
     }
 
-    /** أين تُرسم تعليقات ملف على النسخة المعروضة منه؛ ما تغيّرت سطوره لا يعود هنا. */
-    suspend fun placeComments(repoId: String, path: String, commit: String): List<CommentMark> {
-        val mine = _comments.value.filter { it.repoId == repoId && it.path == path }
-        if (mine.isEmpty()) return emptyList()
+    /** أين تُرسم تعليقات (كلها على الملف نفسه) على النسخة المعروضة منه؛ ما تغيّرت سطوره لا يعود هنا. */
+    suspend fun placeComments(repoId: String, path: String, commit: String, comments: List<Comment>): List<CommentMark> {
+        if (comments.isEmpty()) return emptyList()
         return withContext(Dispatchers.IO) {
             val git = repos.get(repoId) ?: return@withContext emptyList()
-            CommentPlacement.place(mine, commit) { c -> git.readFile(c, path)?.toString(Charsets.UTF_8) }
+            CommentPlacement.place(comments, commit) { c -> git.readFile(c, path)?.toString(Charsets.UTF_8) }
         }
     }
 
@@ -684,4 +804,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** للعارض: المستودع المفتوح بالمعرّف (يُستدعى من خيط الشبكة في WebView). */
     fun repoForViewer(id: String): GitRepo? = repos.get(id)
+
+    private companion object {
+        const val MAX_COMMITS_READ = 20
+    }
 }

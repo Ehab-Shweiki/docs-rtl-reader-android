@@ -84,3 +84,38 @@ Comments are saved on the device first and sent from a queue, so writing works o
 - If the answer to a request is lost after GitHub accepted it, sending again makes a
   duplicate. Accepted: GitHub's create calls have no idempotency key.
 
+## Added with P3.4 (2026-12-06): reading the comments on GitHub, and replying
+
+- **What is read**: the review comments of the open pull request of the repository's
+  branch, and the comments on a commit. Issues are not drawn in place: an issue is a
+  discussion of its own, and its link to lines is text inside it.
+- **When**: with the repository's **update** (and after a clone, a sign-in, a change of
+  branch). One button brings the files and what was said about them. The comments on a
+  commit are read when that commit is opened, once per run and again after an update;
+  the commits the user commented on are read with the update, so answers are seen.
+  Reading needs the account: GitHub also serves public repositories without one, but
+  at 60 requests an hour for the whole network address.
+- **Kept on the device** (`remote-comments.json`), so they are read without a
+  connection. The file is a copy: each read replaces what it covers.
+- **Where a comment is drawn**: a review comment carries the commit and lines it was
+  written on (`original_commit_id`, `original_line`) and, while GitHub still shows it,
+  where it is now (`commit_id`, `line`). The app follows the **original** lines with its
+  own comparison, the same way as the user's comments; when that commit is not on the
+  device (a shallow clone, a rewritten branch) it starts from GitHub's current place.
+  Lines that changed since make the discussion *outdated*: counted above the file and
+  listed in the Comments screen, not drawn.
+- A commit comment carries a **position in the commit's diff**; the app turns it into a
+  line with the commit's patch from GitHub, the inverse of what sending does.
+- **Not drawn**: comments on removed lines (the old side of a diff), on a whole file,
+  and on a whole commit. They have no line in the version shown.
+- **A reply** is text only, without a type prefix. In a review discussion it goes to
+  the discussion (GitHub's *replies* call, always on the first comment: GitHub does not
+  nest replies). Commit comments have no discussions on GitHub: a reply there is a new
+  comment on the same line. A reply never turns into an issue; when its discussion is
+  gone, GitHub's refusal is shown under it.
+- A reply is written, saved and sent **like any comment**: same queue, same *Send* tap,
+  same waiting for the connection.
+- A comment the user sent is shown **once**: after it is read back from GitHub it is
+  part of its discussion in the file, and stays in the Comments screen as "sent".
+- The type shown for a comment read from GitHub is read from its prefix
+  (`**question:**`), so the types survive the round trip between two users of the app.

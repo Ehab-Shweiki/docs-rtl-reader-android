@@ -180,6 +180,22 @@ await check('setting the comments again replaces the badges', async () => {
   assert.equal(await page.locator('.cm-badge, .cm-badge-row, .cm-has').count(), 0);
 });
 
+await check('a thread read from GitHub gives the badge its own colour, also next to the user\'s comments', async () => {
+  await page.evaluate(() => window.viewer.setComments([
+    { id: 'c1', line: 6, lineEnd: 7, type: 'question' },
+    { id: 'r1001', line: 6, lineEnd: 7, type: 'remote' },
+    { id: 'r1002', line: 11, lineEnd: 11, type: 'remote' },
+    { id: 'c3', line: 19, lineEnd: 19, type: 'error' },
+  ]));
+  const badges = await page.evaluate(() => Array.from(document.querySelectorAll('.cm-badge')).map((b) => `${b.className}:${b.dataset.ids}:${b.textContent}`));
+  assert.deepEqual(badges, ['cm-badge cm-remote:c1,r1001:💬 2', 'cm-badge cm-remote:r1002:💬', 'cm-badge cm-error:c3:💬']);
+  await shot('3b-remote-badges');
+  await clear();
+  await page.locator('.cm-badge', { hasText: '2' }).tap();
+  assert.deepEqual(await last('comments'), { type: 'comments', ids: ['c1', 'r1001'] });
+  await page.evaluate(() => window.viewer.setComments([]));
+});
+
 // ───────── شيفرة ─────────
 await open({ kind: 'code', path: 'src/App.kt' });
 await check('in a code file one line is picked, and extended line by line', async () => {

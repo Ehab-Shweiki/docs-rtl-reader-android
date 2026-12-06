@@ -70,6 +70,13 @@ class FakeGitHub(
 
     val created = CopyOnWriteArrayList<Created>()
 
+    /**
+     * التعليقات الموجودة «على GitHub» كما تُعاد في القوائم: ما أنشأه أي مستخدم عبر الواجهة، وما يضيفه
+     * الاختبار مباشرة. في كل عنصر الحقل _repo، ومع تعليق المراجعة _pull.
+     */
+    val reviewComments = CopyOnWriteArrayList<JsonObject>()
+    val commitComments = CopyOnWriteArrayList<JsonObject>()
+
     private val ids = AtomicLong(1000)
 
     /** كل طلب وصل، ليتحقق الاختبار مما أُرسل فعلاً. */
@@ -122,7 +129,7 @@ class FakeGitHub(
         val token = headers["authorization"]?.removePrefix("Bearer ")?.trim()
         val user = token?.let { users[it] }
             ?: return ex.reply(401, """{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}""")
-        REPO_API.matchEntire(path.removePrefix("/api"))?.let { return repoApi(ex, token, it.groupValues[1], it.groupValues[2]) }
+        REPO_API.matchEntire(path.removePrefix("/api"))?.let { return repoApi(ex, token, user, it.groupValues[1], it.groupValues[2]) }
         when ("${ex.requestMethod} ${path.removePrefix("/api")}") {
             "GET /user" -> {
                 user.scopes?.let { ex.responseHeaders.add("X-OAuth-Scopes", it) }
@@ -136,7 +143,7 @@ class FakeGitHub(
 
     // ───────── واجهة المستودع: ما يحتاجه إرسال التعليقات ─────────
 
-    private fun repoApi(ex: HttpExchange, token: String, repo: String, rest: String) {
+    private fun repoApi(ex: HttpExchange, token: String, user: User, repo: String, rest: String) {
         val dir = reposRoot?.let { File(it, "$repo.git") }
         // مستودع غير موجود أو لم يُمنح للرمز: الجواب واحد، كما في GitHub
         if (dir == null || !dir.isDirectory || repo in denied[token].orEmpty()) return ex.reply(404, NOT_FOUND)
@@ -158,14 +165,58 @@ class FakeGitHub(
             }.toString(),
         )
 
-        fun created(kind: String, sent: JsonObject, url: String, number: Int? = null) {
+        /** يسجّل ما أُنشئ ويجيب به. [stored] ما يُحفظ ليُعاد في القوائم (للتعليقات). */
+        fun created(kind: String, sent: JsonObject, url: String, number: Int? = null, store: MutableList<JsonObject>? = null, stored: JsonObject? = null) {
             val id = ids.incrementAndGet()
             created += Created(kind, repo, sent, url)
-            if (verbose) println("created $kind in $repo: $sent")
-            ex.reply(201, buildJsonObject { put("id", id); put("html_url", url); number?.let { put("number", it) } }.toString())
+            if (verbose) println("created $kind in $repo by ${user.login}: $sent")
+            val answer = buildJsonObject {
+                stored?.forEach { (k, v) -> if (!k.startsWith("_")) put(k, v) }
+                put("id", id)
+                put("html_url", url)
+                number?.let { put("number", it) }
+                put("body", sent["body"] ?: JsonPrimitive(""))
+                putJsonObject("user") { put("login", user.login) }
+                put("created_at", java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString())
+            }
+            if (store != null && stored != null) store += JsonObject(answer + stored.filterKeys { it.startsWith("_") })
+            ex.reply(201, answer.toString())
+        }
+
+        /** قائمة بصفحات، بلا الحقول الداخلية. */
+        fun list(items: List<JsonObject>) {
+            val q = query(ex)
+            val per = q["per_page"]?.toIntOrNull() ?: 30
+            val page = q["page"]?.toIntOrNull() ?: 1
+            val slice = items.drop((page - 1) * per).take(per)
+            ex.reply(200, JsonArray(slice.map { o -> JsonObject(o.filterKeys { !it.startsWith("_") }) }).toString())
         }
 
         val method = ex.requestMethod
+        PULL_COMMENTS.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            if (!allowed("pull_requests", "read")) return
+            val number = m.groupValues[1].toInt()
+            if (pulls.none { it.repo == repo && it.number == number }) return ex.reply(404, NOT_FOUND)
+            return list(reviewComments.filter { it.text("_repo") == repo && it.text("_pull") == "$number" })
+        }
+        PULL_REPLIES.matchEntire(rest)?.takeIf { method == "POST" }?.let { m ->
+            if (!allowed("pull_requests", "write")) return
+            val number = m.groupValues[1].toInt()
+            val root = reviewComments.firstOrNull { it.text("_repo") == repo && it.text("_pull") == "$number" && it.text("id") == m.groupValues[2] }
+                ?: return ex.reply(404, NOT_FOUND)
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            if (sent.text("body").isNullOrBlank()) return invalid("PullRequestReviewComment", "body", "body is required")
+            // GitHub لا يقبل الردّ على ردّ
+            if (root["in_reply_to_id"] != null) return invalid("PullRequestReviewComment", "in_reply_to_id", "in_reply_to_id is not a top-level comment")
+            val id = ids.get() + 1
+            val stored = JsonObject(root.filterKeys { it !in setOf("id", "body", "user", "created_at", "html_url") } + ("in_reply_to_id" to root["id"]!!))
+            return created("reply", sent, "$web/pull/$number#discussion_r$id", store = reviewComments, stored = stored)
+        }
+        COMMIT_COMMENTS.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            if (!allowed("contents", "read")) return
+            val sha = m.groupValues[1]
+            return list(commitComments.filter { it.text("_repo") == repo && it.text("commit_id") == sha })
+        }
         PULL_COMMENTS.matchEntire(rest)?.takeIf { method == "POST" }?.let { m ->
             if (!allowed("pull_requests", "write")) return
             val pull = pulls.firstOrNull { it.repo == repo && it.number == m.groupValues[1].toInt() } ?: return ex.reply(404, NOT_FOUND)
@@ -186,7 +237,18 @@ class FakeGitHub(
                 return invalid("PullRequestReviewComment", "pull_request_review_thread.line", "pull_request_review_thread.line must be part of the diff")
             }
             val id = ids.get() + 1
-            return created("review", sent, "$web/pull/${pull.number}#discussion_r$id")
+            val stored = buildJsonObject {
+                put("_repo", repo)
+                put("_pull", "${pull.number}")
+                put("path", file)
+                put("side", "RIGHT")
+                put("commit_id", commit)
+                put("original_commit_id", commit)
+                put("line", line)
+                put("original_line", line)
+                int("start_line")?.let { put("start_line", it); put("original_start_line", it); put("start_side", "RIGHT") }
+            }
+            return created("review", sent, "$web/pull/${pull.number}#discussion_r$id", store = reviewComments, stored = stored)
         }
         COMMIT_COMMENTS.matchEntire(rest)?.takeIf { method == "POST" }?.let { m ->
             if (!allowed("contents", "read")) return
@@ -196,13 +258,21 @@ class FakeGitHub(
             val position = (sent["position"] as? JsonPrimitive)?.intOrNull
             if ((sent["body"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) return invalid("CommitComment", "body", "body is required")
             if (git(dir, "cat-file", "-e", "$sha^{commit}").first != 0) return invalid("CommitComment", "commit_id", "No commit found for SHA: $sha")
+            val patch = file?.let { commitPatch(dir, sha, it) }
             if (file != null && position != null) {
-                val lines = commitPatch(dir, sha, file)?.split('\n')?.size ?: 0
+                val lines = patch?.split('\n')?.size ?: 0
                 // الموضع 1 هو السطر الذي يلي أول @@
                 if (position < 1 || position > lines - 1) return invalid("CommitComment", "position", "position is not part of the diff")
             }
             val id = ids.get() + 1
-            return created("commit", sent, "$web/commit/$sha#commitcomment-$id")
+            val stored = buildJsonObject {
+                put("_repo", repo)
+                put("commit_id", sha)
+                file?.let { put("path", it) }
+                position?.let { put("position", it) }
+                if (patch != null && position != null) Patch.lineAt(patch, position)?.let { put("line", it) }
+            }
+            return created("commit", sent, "$web/commit/$sha#commitcomment-$id", store = commitComments, stored = stored)
         }
         COMMIT.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
             if (!allowed("contents", "read")) return
@@ -344,6 +414,7 @@ class FakeGitHub(
         private val GIT_PATH = Regex("""^/([^/]+/[^/]+?)(?:\.git)?/(info/refs|git-upload-pack)$""")
         private val REPO_API = Regex("""^/repos/([^/]+/[^/]+)/(.+)$""")
         private val PULL_COMMENTS = Regex("""^pulls/(\d+)/comments$""")
+        private val PULL_REPLIES = Regex("""^pulls/(\d+)/comments/(\d+)/replies$""")
         private val COMMIT_COMMENTS = Regex("""^commits/([0-9a-f]+)/comments$""")
         private val COMMIT = Regex("""^commits/([0-9a-f]+)$""")
         private const val NOT_FOUND = """{"message":"Not Found","documentation_url":"https://docs.github.com/rest"}"""
@@ -382,6 +453,8 @@ class FakeGitHub(
         }
     }
 }
+
+private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
 fun HttpExchange.reply(status: Int, body: String, contentType: String = "application/json; charset=utf-8") {
     val bytes = body.toByteArray()

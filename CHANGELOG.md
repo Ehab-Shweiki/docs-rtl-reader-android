@@ -6,6 +6,24 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased] - 0.2.0, phase 3: review
 
+### P3.4 Comments from GitHub, and replies
+
+- **Update** now also brings what was said on GitHub: the review comments of the
+  branch's open pull request, and the comments on commits. A message tells how many are
+  new.
+- They are drawn **on their paragraph or line**, with a purple badge. Tapping it shows
+  the discussion: who wrote, when, the type when the text starts with one, the replies.
+- A comment is followed to the version shown, like your own comments: it stays on its
+  lines when text was added above it, and counts as "on an earlier version" when its
+  lines changed.
+- **Reply** under a discussion: text only, saved then sent like a comment, and it waits
+  for the connection the same way. In a pull request it joins the discussion; on a
+  commit it is a new comment on the same line (GitHub has no discussions there).
+- The **Comments** screen lists the discussions of each repository under "On GitHub";
+  a tap opens the file at their lines.
+- The comments read from GitHub are kept on the device and shown without a connection.
+- A comment you sent appears once: in its discussion in the file after the next update.
+
 ### P3.3 Send comments to GitHub
 
 - **Send** a comment from the message that follows *Save*, from the comment's panel,

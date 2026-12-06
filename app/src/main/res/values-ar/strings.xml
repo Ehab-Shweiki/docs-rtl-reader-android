@@ -160,6 +160,14 @@
     <string name="send_fail_forbidden">رفض GitHub: %1$s</string>
     <string name="send_fail_not_found">لم يجد GitHub هذا المستودع لرمزك. تحقّق أن الرمز يشمله.</string>
     <string name="send_fail_issues_off">الـ Issues مطفأة في هذا المستودع، فلا مكان يُرسل إليه التعليق.</string>
+    <string name="reply">رد</string>
+    <string name="reply_to">رد على %1$s</string>
+    <string name="reply_body">ردّك</string>
+    <string name="replies_count">الردود: %1$d</string>
+    <string name="comments_on_github">على GitHub: %1$d</string>
+    <string name="comments_new_on_github">تعليقات جديدة على GitHub في %1$s: %2$d</string>
+    <string name="comments_read_permission">تعذّرت قراءة التعليقات من GitHub: الرمز لا يملك الصلاحية التي يطلبها GitHub وهي %1$s</string>
+    <string name="send_fail_thread_gone">لم يجد GitHub هذا النقاش: حُذف، أو الرمز لا يشمل المستودع.</string>
     <string name="comments_unsent">لم تُرسل بعد: %1$d</string>
     <string name="comments_outdated">تعليقات على نسخة سابقة من هذا الملف: %1$d</string>
     <string name="comments_empty">لا تعليقات بعد. افتح ملفاً واضغط زر التعليق لتكتب واحداً.</string>

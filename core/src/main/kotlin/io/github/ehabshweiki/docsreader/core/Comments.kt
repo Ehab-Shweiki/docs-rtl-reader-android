@@ -49,6 +49,16 @@ data class SendFailure(
     val permission: String? = null,
 )
 
+/** ردّ على تعليق قُرئ من GitHub. */
+@Serializable
+data class ReplyTo(
+    /** معرّف أول تعليق في النقاش عند GitHub. */
+    val id: Long,
+    /** رقم الـ Pull Request لنقاش مراجعة؛ null لتعليق على commit. */
+    val pull: Int? = null,
+    val author: String = "",
+)
+
 /**
  * تعليق كتبه المستخدم على سطور من ملف. موضعه commit محدَّد وسطور فيه، فيبقى دقيقاً مهما
  * تحرّك الفرع بعده. يُحفظ على الجهاز أولاً، ثم يُرسَل إلى GitHub حين يطلب المستخدم.
@@ -78,6 +88,8 @@ data class Comment(
     val asIssue: Boolean = false,
     val failure: SendFailure? = null,
     val sent: Sent? = null,
+    /** غير null لردّ على تعليق من GitHub: يُرسَل إلى النقاش نفسه بلا بادئة نوع. */
+    val replyTo: ReplyTo? = null,
 ) {
     val range: LineRange get() = LineRange(line, lineEnd)
     val isSent: Boolean get() = sent != null
@@ -170,18 +182,23 @@ object CommentPlacement {
      * موجودة محلياً) لا يظهر هنا: هو «قديم» ويُفتح على نسخته من قائمة التعليقات.
      * [read] يعيد نص الملف في commit، أو null إن لم يوجد.
      */
-    fun place(comments: List<Comment>, commit: String, read: (commit: String) -> String?): List<CommentMark> {
+    fun place(comments: List<Comment>, commit: String, read: (commit: String) -> String?): List<CommentMark> =
+        locate(comments, commit, { Anchor(it.commit, it.line, it.lineEnd) }, read).map { (c, range) -> CommentMark(c, range) }
+
+    /** الأساس المشترك لتعليقات المستخدم ولتعليقات GitHub: كل عنصر له موضع (commit وسطور). */
+    fun <T> locate(items: List<T>, commit: String, anchor: (T) -> Anchor, read: (commit: String) -> String?): List<Pair<T, LineRange>> {
         val texts = HashMap<String, String?>()
         fun text(c: String): String? = if (c in texts) texts[c] else runCatching { read(c) }.getOrNull().also { texts[c] = it }
-        return comments.mapNotNull { c ->
-            val range = if (c.commit == commit) {
-                c.range
+        return items.mapNotNull { item ->
+            val a = anchor(item)
+            val range = if (a.commit == commit) {
+                a.range
             } else {
-                val old = text(c.commit) ?: return@mapNotNull null
+                val old = text(a.commit) ?: return@mapNotNull null
                 val new = text(commit) ?: return@mapNotNull null
-                CommentLines.map(old, new, c.range) ?: return@mapNotNull null
+                CommentLines.map(old, new, a.range) ?: return@mapNotNull null
             }
-            CommentMark(c, range)
+            item to range
         }
     }
 }

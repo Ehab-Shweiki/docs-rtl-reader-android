@@ -71,6 +71,8 @@ import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.Comment
 import io.github.ehabshweiki.docsreader.core.CommentMark
+import io.github.ehabshweiki.docsreader.core.CommentTarget
+import io.github.ehabshweiki.docsreader.core.CommentText
 import io.github.ehabshweiki.docsreader.core.CommentType
 import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.FileCommit
@@ -78,6 +80,8 @@ import io.github.ehabshweiki.docsreader.core.FileKind
 import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.ReadMark
+import io.github.ehabshweiki.docsreader.core.RemoteMark
+import io.github.ehabshweiki.docsreader.core.ReplyTo
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.web.ViewerRequests
@@ -137,29 +141,55 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     // ───── التعليقات: علاماتها على المعروض، والسطور المختارة، ولوحة الكتابة ─────
     val allComments by vm.comments.collectAsStateWithLifecycle()
+    val allRemote by vm.remoteComments.collectAsStateWithLifecycle()
     val sending by vm.sending.collectAsStateWithLifecycle()
-    val fileComments = remember(allComments, repo.id, path) { allComments.filter { it.repoId == repo.id && it.path == path } }
+    val fileRemote = remember(allRemote, repo.id, path) { allRemote[repo.id].orEmpty().filter { it.path == path } }
+    // تعليق أرسله المستخدم ثم قُرئ من GitHub: يُعرض مرة واحدة، في نقاشه
+    val fileComments = remember(allComments, fileRemote, repo.id, path) {
+        val onGitHub: Set<Pair<CommentTarget, Long?>> = fileRemote.map { it.target to it.id }.toSet()
+        allComments.filter { c -> c.repoId == repo.id && c.path == path && c.sent?.let { (it.target to it.remoteId) in onGitHub } != true }
+    }
     val commentable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true && !(loc is Location.Diff && loc.deleted)
     var marks by remember(loc) { mutableStateOf<List<CommentMark>>(emptyList()) }
+    var remoteMarks by remember(loc) { mutableStateOf<List<RemoteMark>>(emptyList()) }
     var editing by remember(loc) { mutableStateOf<Comment?>(null) }
-    val draft = remember(loc, editing?.id, ui.commentMode) { CommentDraft(editing) }
+    var replying by remember(loc) { mutableStateOf<RemoteMark?>(null) }
+    val draft = remember(loc, editing?.id, replying?.thread?.id, ui.commentMode) { CommentDraft(editing) }
     val selection = ui.selection
-    val tapped = fileComments.filter { it.id in ui.tappedComments }
+    // ردود المستخدم تُعرض داخل نقاشها ما دام النقاش مرسوماً، لا تعليقاً مستقلاً بجانبه
+    val threadIds = remoteMarks.map { it.thread.id }.toSet()
+    fun inThread(c: Comment): Boolean = c.replyTo?.id in threadIds
+    val tapped = fileComments.filter { it.id in ui.tappedComments && !inThread(it) }
+    val tappedThreads = remoteMarks.filter { "r${it.thread.id}" in ui.tappedComments }
+    val panelOpen = tapped.isNotEmpty() || tappedThreads.isNotEmpty()
     // تعليقات على هذا الملف تغيّرت سطورها في النسخة المعروضة (يُحسب مع المواضع، فلا يومض أثناء الحساب)
     var outdated by remember(loc) { mutableIntStateOf(0) }
     // سطور التعليق كما هي في النسخة المعروضة (قد تكون تحرّكت عمّا كُتب عليه)
     fun shownRange(c: Comment): LineRange = marks.firstOrNull { it.comment.id == c.id }?.range ?: c.range
 
+    // تعليقات الـ commit المعروض تُقرأ من GitHub مرة (بصمت إن لم يكن اتصال)
+    LaunchedEffect(shown?.commit, env.state.account?.login) {
+        shown?.let { vm.readCommitComments(repo.id, it.commit) }
+    }
+
     // بعد كل عرض وكلما تغيّرت التعليقات: تُحسب مواضعها على النسخة المعروضة وتُرسم
-    LaunchedEffect(shown?.key, ui.renderCount, fileComments) {
+    LaunchedEffect(shown?.key, ui.renderCount, fileComments, fileRemote) {
         val spec = shown ?: return@LaunchedEffect
         if (ui.loading || !commentable) return@LaunchedEffect
         val mine = fileComments
-        marks = vm.placeComments(repo.id, path, spec.commit)
-        outdated = mine.size - marks.size
-        webView.setComments(
-            JSONArray(marks.map { JSONObject().put("id", it.comment.id).put("line", it.range.line).put("lineEnd", it.range.lineEnd).put("type", it.comment.type.name.lowercase()) }),
-        )
+        val placedRemote = vm.placeRemote(repo.id, path, spec.commit)
+        val placed = vm.placeComments(repo.id, path, spec.commit, mine)
+        val threads = placedRemote.map { it.thread.id }.toSet()
+        remoteMarks = placedRemote
+        marks = placed
+        outdated = (mine.size - placed.size) + (fileRemote.map { it.thread }.toSet().size - placedRemote.size)
+        val all = JSONArray()
+        for (m in placedRemote) all.put(JSONObject().put("id", "r${m.thread.id}").put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", "remote"))
+        for (m in placed) {
+            if (m.comment.replyTo?.id in threads) continue
+            all.put(JSONObject().put("id", m.comment.id).put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", m.comment.type.name.lowercase()))
+        }
+        webView.setComments(all)
     }
     // نص السطور المختارة كما سيُحفظ (بلا أسطر فارغة في الطرفين)
     // null ما دام يُقرأ؛ ومدى null إن لم يكن في السطور نص
@@ -186,7 +216,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         onShowTabs = env.showTabs,
         busy = ui.loading,
         floatingActionButton = {
-            if (commentable && !ui.loading && !ui.commentMode && editing == null && tapped.isEmpty()) {
+            if (commentable && !ui.loading && !ui.commentMode && editing == null && replying == null && !panelOpen) {
                 SmallFloatingActionButton(onClick = { webView.setCommentMode(true) }) {
                     Icon(Icons.Outlined.AddComment, stringResource(R.string.comment_add))
                 }
@@ -295,37 +325,69 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                 }
                 // لوحات التعليق تحت العارض: يبقى النص المعلَّق عليه ظاهراً فوقها
                 val edited = editing
+                val answered = replying
                 val spec = shown
                 when {
                     edited != null -> CommentComposer(
                         draft = draft,
                         range = shownRange(edited),
-                        quote = edited.quote,
+                        // لردّ: يُعرض التعليق المردود عليه إن بقي نقاشه
+                        quote = if (edited.replyTo == null) edited.quote
+                        else remoteMarks.firstOrNull { it.thread.id == edited.replyTo?.id }?.thread?.comments?.last()?.let { CommentText.parse(it.body).second }.orEmpty(),
                         onExtend = null,
                         maxHeight = panelMax,
+                        replyTo = edited.replyTo?.author,
                         onCancel = { editing = null },
                         onSave = {
                             vm.saveComment(
                                 edited.copy(
                                     type = draft.type,
                                     body = draft.body.trim(),
-                                    suggestion = draft.suggestion?.takeIf { draft.type == CommentType.SUGGESTION && it != edited.quote },
+                                    suggestion = draft.suggestion?.takeIf { edited.replyTo == null && draft.type == CommentType.SUGGESTION && it != edited.quote },
                                     updatedAt = System.currentTimeMillis(),
                                 ),
                             )
                             editing = null
                         },
                     )
-                    tapped.isNotEmpty() -> CommentList(
+                    answered != null -> CommentComposer(
+                        draft = draft,
+                        range = answered.range,
+                        quote = CommentText.parse(answered.thread.comments.last().body).second,
+                        onExtend = null,
+                        maxHeight = panelMax,
+                        replyTo = answered.thread.comments.last().author,
+                        onCancel = { replying = null },
+                        onSave = {
+                            val root = answered.thread.root
+                            // الردّ يُربط بالموضع الذي عُثر على النقاش منه: به يُرسَل الردّ على تعليق commit
+                            vm.saveComment(
+                                Comment(
+                                    id = vm.newCommentId(), repoId = repo.id, path = path, commit = answered.anchor.commit,
+                                    line = answered.anchor.line, lineEnd = answered.anchor.lineEnd, type = CommentType.NOTE,
+                                    body = draft.body.trim(), quote = "", createdAt = System.currentTimeMillis(),
+                                    replyTo = ReplyTo(answered.thread.id, root.pull, answered.thread.comments.last().author),
+                                ),
+                            )
+                            replying = null
+                        },
+                    )
+                    panelOpen -> CommentList(
+                        threads = tappedThreads,
+                        repliesOf = { mark -> fileComments.filter { it.replyTo?.id == mark.thread.id } },
                         comments = tapped,
                         rangeOf = ::shownRange,
                         maxHeight = panelMax,
                         sending = sending,
                         sendable = vm.canSend(repo.id),
-                        onEdit = { ui.tappedComments = emptyList(); webView.setCommentMode(false); editing = it },
-                        onDelete = { vm.deleteComment(it.id) },
-                        onSend = { vm.sendComments(listOf(it.id)) },
-                        onOpen = { c -> c.sent?.let { vm.openUrl(it.url) } },
+                        actions = CommentActions(
+                            onEdit = { ui.tappedComments = emptyList(); webView.setCommentMode(false); editing = it },
+                            onDelete = { vm.deleteComment(it.id) },
+                            onSend = { vm.sendComments(listOf(it.id)) },
+                            onOpen = { c -> c.sent?.let { vm.openUrl(it.url) } },
+                        ),
+                        onReply = { webView.setCommentMode(false); replying = it },
+                        onOpenUrl = { vm.openUrl(it) },
                         onClose = { ui.tappedComments = emptyList() },
                     )
                     ui.commentMode && selection != null && spec != null -> CommentComposer(
@@ -360,10 +422,11 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
     }
 
-    BackHandler(enabled = ui.commentMode || editing != null || tapped.isNotEmpty()) {
+    BackHandler(enabled = ui.commentMode || editing != null || replying != null || panelOpen) {
         when {
             editing != null -> editing = null
-            tapped.isNotEmpty() -> ui.tappedComments = emptyList()
+            replying != null -> replying = null
+            panelOpen -> ui.tappedComments = emptyList()
             else -> webView.setCommentMode(false)
         }
     }

@@ -17,8 +17,8 @@ Fine-grained tokens -> Generate new token
 
 | Permission | Level | Needed for |
 | --- | --- | --- |
-| Contents | Read-only | cloning and updating private repositories; reading what a commit changed and commenting on it |
-| Pull requests | Read and write | finding the branch's pull request and writing review comments on it |
+| Contents | Read-only | cloning and updating private repositories; reading what a commit changed, commenting on it and reading the comments on it |
+| Pull requests | Read and write | finding the branch's pull request, reading its review comments, writing them and replying |
 | Issues | Read and write | creating an issue from selected lines |
 | Metadata | Read-only | added by GitHub automatically |
 

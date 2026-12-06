@@ -167,4 +167,6 @@ tr.cm-sel, tr.cm-has { outline: none; background: none; }
 .cm-badge.cm-error { background: var(--diff-removed-line); }
 .cm-badge.cm-suggestion { background: var(--diff-added-line); }
 .cm-badge.cm-question { background: var(--diff-modified-line); }
+/* نقاش قُرئ من GitHub */
+.cm-badge.cm-remote { background: #8250df; }
 .cm-badge-row { margin: -8px 0 12px; }

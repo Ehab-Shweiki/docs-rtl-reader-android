@@ -85,4 +85,15 @@
   patch counted from the line under the first `@@`; a review comment on lines outside
   the pull request's diff is refused with 422; a refusal of a fine-grained token names
   the needed permission in `X-Accepted-GitHub-Permissions`.
-
+- **GitHub facts used for reading** (from its documentation and from memory of its
+  answers; the real service has not been called): a review comment carries
+  `original_commit_id` + `original_line` (where it was written) and `commit_id` +
+  `line` (where it is now; `line` is null once outdated), `side` (`LEFT` is the old
+  file), `in_reply_to_id` on replies; a reply is posted to
+  `pulls/{n}/comments/{id}/replies` and must name the first comment of the discussion;
+  a commit comment carries `path` and `position`, and commit comments have no
+  discussions.
+- **The emulator's system can die** under load ("Can't find service: window" from
+  `dumpsys`, `screencap` hangs): restart it; the app's data survives. An intent sent
+  before the app has drawn is lost: wait for `Displayed …MainActivity` in logcat.
+- **Running the device tests uninstalls the app**: do the manual cases first.

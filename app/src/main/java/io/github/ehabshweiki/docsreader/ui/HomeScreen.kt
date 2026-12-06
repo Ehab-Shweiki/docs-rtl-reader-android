@@ -80,6 +80,7 @@ fun HomeScreen(env: ScreenEnv) {
     val ops by vm.operations.collectAsStateWithLifecycle()
     val prefill by vm.addRepoPrefill.collectAsStateWithLifecycle()
     val comments by vm.comments.collectAsStateWithLifecycle()
+    val remote by vm.remoteComments.collectAsStateWithLifecycle()
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var branchFor by remember { mutableStateOf<RepoEntry?>(null) }
     var deleteFor by remember { mutableStateOf<RepoEntry?>(null) }
@@ -96,7 +97,8 @@ fun HomeScreen(env: ScreenEnv) {
             if (env.state.repos.isNotEmpty()) {
                 IconButton(onClick = { vm.fetchAll() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_all)) }
             }
-            if (comments.isNotEmpty()) {
+            // يظهر الزر ما دام هناك ما يُعرض: تعليقات المستخدم، أو نقاشات قُرئت من GitHub
+            if (comments.isNotEmpty() || remote.values.any { it.isNotEmpty() }) {
                 IconButton(onClick = { vm.navigate(Location.Comments) }) {
                     // الشارة تعدّ ما لم يُرسل بعد
                     val unsent = comments.count { !it.isSent }

@@ -34,11 +34,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.R
+import io.github.ehabshweiki.docsreader.core.Comment
+import io.github.ehabshweiki.docsreader.core.CommentText
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.RemoteThread
+import io.github.ehabshweiki.docsreader.core.RepoEntry
+
+/** تعليقات مستودع: ما كتبه المستخدم، ثم النقاشات التي قُرئت من GitHub. */
+private class RepoComments(val repo: RepoEntry, val mine: List<Comment>, val threads: List<RemoteThread>)
 
 /**
  * كل تعليقات المستخدم، مجموعةً حسب المستودع: ما لم يُرسل أولاً ثم ما أُرسل، والأحدث أولاً.
  * من هنا تُرسَل إلى GitHub، ويظهر ما صار إليه كل تعليق وسبب رفضه إن رُفض.
+ * وتحتها نقاشات GitHub لكل مستودع، الأحدث نشاطاً أولاً: لمسة تفتح الملف عند سطورها.
  */
 @Composable
 fun CommentsScreen(env: ScreenEnv) {
@@ -46,10 +54,16 @@ fun CommentsScreen(env: ScreenEnv) {
     val all by vm.comments.collectAsStateWithLifecycle()
     val sending by vm.sending.collectAsStateWithLifecycle()
     // مستودعات بترتيبها في الصفحة الرئيسية؛ تعليقات مستودع محذوف تُحذف معه
+    val remote by vm.remoteComments.collectAsStateWithLifecycle()
     val groups = env.state.repos.mapNotNull { repo ->
-        all.filter { it.repoId == repo.id }
-            .sortedWith(compareBy<io.github.ehabshweiki.docsreader.core.Comment> { it.isSent }.thenByDescending { it.sent?.at ?: it.updatedAt })
-            .takeIf { it.isNotEmpty() }?.let { repo to it }
+        val mine = all.filter { it.repoId == repo.id }
+            .sortedWith(compareBy<Comment> { it.isSent }.thenByDescending { it.sent?.at ?: it.updatedAt })
+        // تعليق أرسله المستخدم ولم يردّ عليه أحد معروض أعلاه: لا يُكرَّر نقاشاً
+        val sentIds = mine.mapNotNull { c -> c.sent?.let { it.target to it.remoteId } }.toSet()
+        val threads = RemoteThread.of(remote[repo.id].orEmpty())
+            .filterNot { t -> t.comments.size == 1 && (t.root.target to t.root.id as Long?) in sentIds }
+            .sortedByDescending { t -> t.comments.maxOf { it.createdAt } }
+        if (mine.isEmpty() && threads.isEmpty()) null else RepoComments(repo, mine, threads)
     }
     val unsent = all.count { !it.isSent }
     // ما يخرج بزر «إرسال الكل»: كل ما لم يُرسل من مستودعات GitHub، ومنه ما رُفض من قبل
@@ -87,11 +101,13 @@ fun CommentsScreen(env: ScreenEnv) {
             }
         }
         LazyColumn {
-            for ((repo, comments) in groups) {
+            for (group in groups) {
+                val repo = group.repo
+                val comments = group.mine
                 val sendable = vm.canSend(repo.id)
                 item(key = "repo:${repo.id}") {
                     SectionHeader(repo.name)
-                    if (!sendable) {
+                    if (!sendable && comments.isNotEmpty()) {
                         Text(
                             stringResource(R.string.send_github_only),
                             style = MaterialTheme.typography.bodySmall,
@@ -110,7 +126,7 @@ fun CommentsScreen(env: ScreenEnv) {
                         supportingContent = {
                             Column {
                                 Text(joinParts(c.path, linesLabel(c.range)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                c.failure?.let { Text(failureText(it), color = MaterialTheme.colorScheme.error) }
+                                c.failure?.let { Text(failureText(it, c.replyTo != null), color = MaterialTheme.colorScheme.error) }
                             }
                         },
                         trailingContent = {
@@ -122,7 +138,10 @@ fun CommentsScreen(env: ScreenEnv) {
                                         DropdownMenuItem(text = { Text(stringResource(R.string.open_on_github)) }, onClick = { menuFor = null; vm.openUrl(sent.url) })
                                     } else if (sendable) {
                                         DropdownMenuItem(text = { Text(stringResource(R.string.send)) }, onClick = { menuFor = null; vm.sendComments(listOf(c.id)) })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.send_as_issue)) }, onClick = { menuFor = null; vm.sendComments(listOf(c.id), asIssue = true) })
+                                        // الردّ يذهب إلى نقاشه وحده
+                                        if (c.replyTo == null) {
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.send_as_issue)) }, onClick = { menuFor = null; vm.sendComments(listOf(c.id), asIssue = true) })
+                                        }
                                     }
                                     DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menuFor = null; vm.deleteComment(c.id) })
                                 }
@@ -130,6 +149,29 @@ fun CommentsScreen(env: ScreenEnv) {
                         },
                         modifier = Modifier.clickable { vm.openComment(c) },
                     )
+                }
+                if (group.threads.isNotEmpty()) {
+                    item(key = "github:${repo.id}") {
+                        Text(
+                            stringResource(R.string.comments_on_github, group.threads.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                        )
+                    }
+                    items(group.threads, key = { "t:${repo.id}:${it.root.target}:${it.id}" }) { t ->
+                        val last = t.comments.last()
+                        val (type, text) = CommentText.parse(last.body)
+                        val replies = t.comments.size - 1
+                        val repliesLabel = stringResource(R.string.replies_count, replies)
+                        val range = linesLabel(t.root.anchor.range)
+                        ListItem(
+                            overlineContent = { RemoteMeta(last, type, if (replies > 0) repliesLabel else null) },
+                            headlineContent = { Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text(joinParts(t.root.path, range), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.clickable { vm.openThread(repo.id, t) },
+                        )
+                    }
                 }
             }
         }

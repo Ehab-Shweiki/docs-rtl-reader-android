@@ -39,6 +39,29 @@ object Patch {
         return null
     }
 
+    /** السطر من النسخة الجديدة عند موضع في الـ diff، أو null إن كان الموضع سطراً محذوفاً أو خارج الـ diff. */
+    fun lineAt(patch: String, position: Int): Int? {
+        var at = 0
+        var newLine = 0
+        var started = false
+        for (text in patch.split('\n')) {
+            val header = HUNK.find(text)
+            if (header != null) {
+                if (started) at++
+                started = true
+                newLine = header.groupValues[1].toInt()
+                if (at == position) return null
+                continue
+            }
+            if (!started) continue
+            at++
+            val counts = text.firstOrNull() == '+' || text.firstOrNull() == ' '
+            if (at == position) return if (counts) newLine else null
+            if (counts) newLine++
+        }
+        return null
+    }
+
     /** هل السطور كلها ظاهرة في الـ diff وفي مقطع واحد منه (شرط GitHub لتعليق على عدة سطور). */
     fun contains(patch: String, range: LineRange): Boolean {
         val first = place(patch, range.line) ?: return false
@@ -53,6 +76,13 @@ object CommentText {
 
     fun prefix(type: CommentType): String = "**${type.name.lowercase()}:**"
 
+    /** نوع تعليق قُرئ من GitHub إن بدأ ببادئة من بادئاتنا، ونصه بعدها. */
+    fun parse(body: String): Pair<CommentType?, String> {
+        val text = body.trimStart()
+        val type = CommentType.entries.firstOrNull { text.startsWith(prefix(it), ignoreCase = true) } ?: return null to body
+        return type to text.substring(prefix(type).length).trimStart()
+    }
+
     /** سياج شيفرة أطول من أي سياج داخل النص، فلا يقطعه النص. */
     private fun fence(text: String): String {
         val longest = Regex("`+").findAll(text).maxOfOrNull { it.value.length } ?: 0
@@ -64,7 +94,14 @@ object CommentText {
         return "$f$info\n${text.trimEnd('\n')}\n$f"
     }
 
-    private fun lead(c: Comment): String = if (c.body.isBlank()) prefix(c.type) else "${prefix(c.type)} ${c.body.trim()}"
+    private fun lead(c: Comment): String = when {
+        // الردّ جزء من نقاش قائم: نصه كما هو
+        c.replyTo != null -> c.body.trim()
+        c.body.isBlank() -> prefix(c.type)
+        else -> "${prefix(c.type)} ${c.body.trim()}"
+    }
+
+    fun reply(c: Comment): String = c.body.trim()
 
     /** الاقتراح مقارنةً نصية (قبل وبعد)، حيث لا يدعم GitHub زر «تطبيق الاقتراح». */
     private fun suggestionDiff(c: Comment): String? = c.suggestion?.let { new ->
@@ -106,15 +143,29 @@ object CommentText {
  * - كُتب على آخر نسخة من فرع له Pull Request مفتوح، وسطوره ضمن ما غيّره: تعليق مراجعة.
  * - كُتب على commit بعينه، وسطوره ضمن ما غيّره ذلك الـ commit: تعليق على الـ commit.
  * - غير ذلك، أو بطلب المستخدم: Issue برابط ثابت للسطور.
+ * والردّ على تعليق من GitHub يذهب إلى نقاشه: ردّ في المراجعة، أو تعليق جديد على السطر نفسه من الـ commit.
  * يرمي [GitHubException] إن رفض GitHub أو انقطع الاتصال.
  */
 class CommentSender(private val api: GitHubApi, private val remote: RemoteIdentity) {
     fun send(c: Comment, now: Long = System.currentTimeMillis()): Sent {
+        c.replyTo?.let { return reply(c, it, now) }
         val (target, posted) = when {
             c.asIssue -> null
             c.branch != null -> review(c)?.let { CommentTarget.REVIEW to it }
             else -> commitComment(c)?.let { CommentTarget.COMMIT to it }
         } ?: (CommentTarget.ISSUE to api.createIssue(remote, CommentText.issueTitle(c), CommentText.issueBody(c, CommentText.permalink(remote, c))))
+        return Sent(target, posted.url, now, posted.number, posted.id)
+    }
+
+    /** الردّ لا يتحوّل إلى Issue: إن لم يعد نقاشه موجوداً فذلك رفض يُعرض للمستخدم. */
+    private fun reply(c: Comment, to: ReplyTo, now: Long): Sent {
+        val pull = to.pull
+        val (target, posted) = if (pull != null) {
+            CommentTarget.REVIEW to api.replyToReviewComment(remote, pull, to.id, CommentText.reply(c))
+        } else {
+            // تعليقات الـ commit بلا نقاشات: الردّ تعليق جديد على السطر نفسه
+            CommentTarget.COMMIT to (commitComment(c) ?: throw GitHubException(GitHubErrorKind.NOT_FOUND, "The commented line is no longer on GitHub", 404))
+        }
         return Sent(target, posted.url, now, posted.number, posted.id)
     }
 

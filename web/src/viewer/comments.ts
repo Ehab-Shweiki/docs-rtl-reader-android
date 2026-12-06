@@ -9,6 +9,7 @@ export interface CommentMark {
   /** سطور المصدر، تبدأ من 1 والنهاية داخلة. */
   line: number;
   lineEnd: number;
+  /** نوع تعليق المستخدم (note, question, suggestion, error)، أو remote لنقاش قُرئ من GitHub. */
   type: string;
 }
 
@@ -148,7 +149,9 @@ export function createComments(content: HTMLElement, post: Post) {
     }
     byElement.forEach((list, el) => {
       const badge = document.createElement('span');
-      badge.className = `cm-badge cm-${list[0].type}`;
+      // نقاش من GitHub ينتظر القراءة أو الردّ: لونه يغلب على لون تعليقات المستخدم في الكتلة نفسها
+      const type = list.some((m) => m.type === 'remote') ? 'remote' : list[0].type;
+      badge.className = `cm-badge cm-${type}`;
       badge.setAttribute('role', 'button');
       badge.dataset.ids = list.map((m) => m.id).join(',');
       badge.textContent = list.length > 1 ? `💬 ${list.length}` : '💬';

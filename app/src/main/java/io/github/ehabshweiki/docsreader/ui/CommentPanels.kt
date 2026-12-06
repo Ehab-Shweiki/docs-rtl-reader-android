@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.Comment
 import io.github.ehabshweiki.docsreader.core.CommentTarget
+import io.github.ehabshweiki.docsreader.core.CommentText
+import io.github.ehabshweiki.docsreader.core.RemoteComment
+import io.github.ehabshweiki.docsreader.core.RemoteMark
 import io.github.ehabshweiki.docsreader.core.CommentType
 import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
 import io.github.ehabshweiki.docsreader.core.SendFailure
@@ -56,6 +59,12 @@ import io.github.ehabshweiki.docsreader.core.LineRange
  */
 
 val NoteColor = Color(0xFF9A6700)
+
+/** لون ما قُرئ من GitHub، كما في شارته في العارض. */
+val RemoteColor = Color(0xFF8250DF)
+
+/** اسم المستخدم على GitHub كما يُكتب. علامتا الاتجاه تُبقيان @ قبل الاسم وسط نص عربي (Android 9 لا يعرف محارف العزل). */
+fun mention(login: String): String = "\u200E@$login\u200E"
 
 fun commentTypeLabel(type: CommentType): Int = when (type) {
     CommentType.NOTE -> R.string.comment_type_note
@@ -101,10 +110,11 @@ fun commentStatus(c: Comment, sending: Boolean, sendable: Boolean): String {
 
 /** سبب رفض GitHub لتعليق، وما يستطيع المستخدم فعله. */
 @Composable
-fun failureText(f: SendFailure): String {
+fun failureText(f: SendFailure, reply: Boolean = false): String {
     val permission = f.permission
     val (id, arg) = when {
         f.status == 410 -> R.string.send_fail_issues_off to ""
+        reply && f.kind == GitHubErrorKind.NOT_FOUND -> R.string.send_fail_thread_gone to ""
         f.kind == GitHubErrorKind.FORBIDDEN && permission != null ->
             (if (permission.startsWith("pull_requests=read")) R.string.send_fail_pull_permission else R.string.send_fail_permission) to permission
         f.kind == GitHubErrorKind.NOT_FOUND -> R.string.send_fail_not_found to ""
@@ -158,14 +168,22 @@ fun CommentComposer(
     onExtend: ((Int) -> Unit)?,
     maxHeight: Dp,
     noText: Boolean = false,
+    /** لردّ على تعليق من GitHub: اسم صاحبه. الردّ نص فقط، و[quote] حينها نص التعليق المردود عليه. */
+    replyTo: String? = null,
     onCancel: () -> Unit,
     onSave: () -> Unit,
 ) {
-    val suggesting = draft.type == CommentType.SUGGESTION
+    val reply = replyTo != null
+    val suggesting = !reply && draft.type == CommentType.SUGGESTION
     val changedText = suggesting && draft.suggestion != null && draft.suggestion != quote
     val canSave = quote != null && range != null && (draft.body.isNotBlank() || changedText)
     // النصوص تُحسب هنا لا داخل معاملات العناصر: استدعاء مشروط هناك أفسد شجرة الواجهة عند تغيّر السطور
-    val lines = if (range != null) linesLabel(range) else ""
+    val lines = when {
+        reply -> stringResource(R.string.reply_to, mention(replyTo.orEmpty()))
+        range != null -> linesLabel(range)
+        else -> ""
+    }
+    val bodyLabel = stringResource(if (reply) R.string.reply_body else R.string.comment_body)
     val noTextLabel = stringResource(R.string.comment_no_text)
     // المعاينة سطران فقط: الأسطر الفارغة بين الكتل لا تأخذ مكان النص
     val preview = quote?.lineSequence()?.filter { it.isNotBlank() }?.joinToString("\n") ?: if (noText) noTextLabel else "…"
@@ -190,19 +208,23 @@ fun CommentComposer(
             }
           Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Quote(preview, maxLines = 2)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (type in CommentType.entries) {
-                    FilterChip(
-                        selected = draft.type == type,
-                        onClick = { draft.type = type },
-                        label = { Text(stringResource(commentTypeLabel(type))) },
-                    )
+            if (!reply) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (type in CommentType.entries) {
+                        FilterChip(
+                            selected = draft.type == type,
+                            onClick = { draft.type = type },
+                            label = { Text(stringResource(commentTypeLabel(type))) },
+                        )
+                    }
                 }
+            } else {
+                Spacer(Modifier.height(8.dp))
             }
             OutlinedTextField(
                 value = draft.body,
                 onValueChange = { draft.body = it },
-                label = { Text(stringResource(R.string.comment_body)) },
+                label = { Text(bodyLabel) },
                 minLines = 2,
                 maxLines = 5,
                 modifier = Modifier.fillMaxWidth(),
@@ -242,12 +264,15 @@ private fun Quote(text: String, maxLines: Int, mono: Boolean = false) {
 /** نوع التعليق بلونه، ثم سطوره وحالة إرساله ووقته. */
 @Composable
 fun CommentMeta(comment: Comment, status: String, extra: String? = null) {
+    val to = comment.replyTo
+    // الردّ بلا نوع: مكانه اسم من يُردّ عليه
+    val chip = if (to != null) stringResource(R.string.reply_to, mention(to.author)) else stringResource(commentTypeLabel(comment.type))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            stringResource(commentTypeLabel(comment.type)),
+            chip,
             style = MaterialTheme.typography.labelMedium,
             color = Color.White,
-            modifier = Modifier.background(commentTypeColor(comment.type), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.background(if (to != null) RemoteColor else commentTypeColor(comment.type), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
         )
         Text(
             joinParts(extra, status, relativeTime(comment.sent?.at ?: comment.updatedAt)),
@@ -260,18 +285,87 @@ fun CommentMeta(comment: Comment, status: String, extra: String? = null) {
     }
 }
 
-/** التعليقات التي على الكتلة التي لمس المستخدم شارتها. [sendable]: المستودع على GitHub. */
+/** صاحب تعليق من GitHub ووقته، ونوعه إن بدأ نصه ببادئة من بادئاتنا. */
+@Composable
+fun RemoteMeta(c: RemoteComment, type: CommentType?, extra: String? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            mention(c.author),
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White,
+            modifier = Modifier.background(RemoteColor, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        if (type != null) {
+            Text(
+                stringResource(commentTypeLabel(type)),
+                style = MaterialTheme.typography.labelMedium,
+                color = commentTypeColor(type),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        Text(
+            joinParts(extra, relativeTime(c.createdAt)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+/** «تعليق مراجعة على Pull Request رقم 7» أو «تعليق على الـ commit». */
+@Composable
+fun remoteWhere(c: RemoteComment): String =
+    stringResource(if (c.target == CommentTarget.REVIEW) R.string.comment_sent_review else R.string.comment_sent_commit, c.pull ?: 0)
+
+/** ما يُفعل بتعليقات المستخدم من لوحة الكتلة. */
+class CommentActions(
+    val onEdit: (Comment) -> Unit,
+    val onDelete: (Comment) -> Unit,
+    val onSend: (Comment) -> Unit,
+    val onOpen: (Comment) -> Unit,
+)
+
+@Composable
+private fun LocalComment(c: Comment, extra: String?, sending: Set<String>, sendable: Boolean, actions: CommentActions) {
+    val busy = c.id in sending
+    CommentMeta(c, commentStatus(c, busy, sendable), extra)
+    if (c.body.isNotEmpty()) Text(c.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
+    c.suggestion?.let {
+        Text(stringResource(R.string.comment_suggestion), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+        Column(Modifier.padding(end = 8.dp)) { Quote(it, maxLines = 6, mono = true) }
+    }
+    c.failure?.let {
+        Text(failureText(it, c.replyTo != null), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = { actions.onDelete(c) }, enabled = !busy) { Text(stringResource(R.string.delete)) }
+        if (c.isSent) {
+            TextButton(onClick = { actions.onOpen(c) }) { Text(stringResource(R.string.open_on_github)) }
+        } else {
+            TextButton(onClick = { actions.onEdit(c) }, enabled = !busy) { Text(stringResource(R.string.edit)) }
+            if (sendable) TextButton(onClick = { actions.onSend(c) }, enabled = !busy) { Text(stringResource(R.string.send)) }
+        }
+    }
+}
+
+/**
+ * ما على الكتلة التي لمس المستخدم شارتها: نقاشات GitHub أولاً (كل نقاش بردوده، ومعها ردود المستخدم
+ * التي لم تُقرأ من GitHub بعد)، ثم تعليقات المستخدم. [sendable]: المستودع على GitHub.
+ */
 @Composable
 fun CommentList(
+    threads: List<RemoteMark>,
+    repliesOf: (RemoteMark) -> List<Comment>,
     comments: List<Comment>,
     rangeOf: (Comment) -> LineRange,
     maxHeight: Dp,
     sending: Set<String>,
     sendable: Boolean,
-    onEdit: (Comment) -> Unit,
-    onDelete: (Comment) -> Unit,
-    onSend: (Comment) -> Unit,
-    onOpen: (Comment) -> Unit,
+    actions: CommentActions,
+    onReply: (RemoteMark) -> Unit,
+    onOpenUrl: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     Panel {
@@ -281,29 +375,38 @@ fun CommentList(
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, stringResource(R.string.close)) }
             }
           Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            comments.forEachIndexed { i, c ->
+            threads.forEachIndexed { i, mark ->
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 Column(Modifier.padding(start = 16.dp, end = 8.dp)) {
-                    val busy = c.id in sending
-                    CommentMeta(c, commentStatus(c, busy, sendable), linesLabel(rangeOf(c)))
-                    if (c.body.isNotEmpty()) Text(c.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
-                    c.suggestion?.let {
-                        Text(stringResource(R.string.comment_suggestion), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
-                        Column(Modifier.padding(end = 8.dp)) { Quote(it, maxLines = 6, mono = true) }
-                    }
-                    c.failure?.let {
-                        Text(failureText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { onDelete(c) }, enabled = !busy) { Text(stringResource(R.string.delete)) }
-                        if (c.isSent) {
-                            TextButton(onClick = { onOpen(c) }) { Text(stringResource(R.string.open_on_github)) }
-                        } else {
-                            TextButton(onClick = { onEdit(c) }, enabled = !busy) { Text(stringResource(R.string.edit)) }
-                            if (sendable) TextButton(onClick = { onSend(c) }, enabled = !busy) { Text(stringResource(R.string.send)) }
+                    // أين النقاش: سطوره في النسخة المعروضة، وعلى أي Pull Request أو commit
+                    Text(
+                        joinParts(linesLabel(mark.range), remoteWhere(mark.thread.root)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    mark.thread.comments.forEachIndexed { n, c ->
+                        // الردود مزاحة قليلاً عن أول تعليق
+                        Column(Modifier.padding(start = if (n == 0) 0.dp else 12.dp, top = if (n == 0) 0.dp else 10.dp)) {
+                            val (type, text) = CommentText.parse(c.body)
+                            RemoteMeta(c, type)
+                            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
                         }
                     }
+                    for (mine in repliesOf(mark)) {
+                        Column(Modifier.padding(start = 12.dp, top = 10.dp)) { LocalComment(mine, null, sending, sendable, actions) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { onOpenUrl(mark.thread.comments.last().url) }) { Text(stringResource(R.string.open_on_github)) }
+                        if (sendable) TextButton(onClick = { onReply(mark) }) { Text(stringResource(R.string.reply)) }
+                    }
                 }
+            }
+            comments.forEachIndexed { i, c ->
+                if (i > 0 || threads.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                Column(Modifier.padding(start = 16.dp, end = 8.dp)) { LocalComment(c, linesLabel(rangeOf(c)), sending, sendable, actions) }
             }
           }
         }

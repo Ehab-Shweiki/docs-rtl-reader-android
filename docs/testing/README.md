@@ -83,6 +83,19 @@ diff, which it computes with `git diff`), a commit and its patches, a commit com
 (the position is checked against the patch), an issue. Every created object is printed
 in its log, and kept in `created` for the JVM tests.
 
+It also keeps the comments and gives them back: the review comments of a pull request
+(in pages), the comments of a commit, and a reply to a review comment. A comment "made
+on github.com by someone else" is made by a **second user** with the same calls the app
+uses (`--user` twice):
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $OTHER" http://127.0.0.1:8099/api/repos/team/handbook/pulls/1/comments \
+  -d '{"body":"**question:** why?","commit_id":"<sha>","path":"docs/guide.md","line":3,"side":"RIGHT"}'
+```
+
+The JVM tests add entries to `reviewComments` and `commitComments` directly for what
+the calls cannot produce: an outdated comment, one on a removed line.
+
 A **debug** build is pointed at it with an intent extra (and back with `off`):
 
 ```sh

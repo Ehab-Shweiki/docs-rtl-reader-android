@@ -84,6 +84,18 @@ data class PullRef(val number: Int, val url: String)
 /** ما أنشأه GitHub: رابطه، ورقمه (Pull Request أو Issue)، ومعرّفه. */
 data class Posted(val url: String, val number: Int? = null, val id: Long? = null)
 
+/** تعليق على commit كما يعيده GitHub: موضعه رقم في diff الـ commit ([position]). */
+data class RawCommitComment(
+    val id: Long,
+    val path: String?,
+    val position: Int?,
+    val line: Int?,
+    val author: String,
+    val body: String,
+    val createdAt: Long,
+    val url: String,
+)
+
 class HttpRequest(val method: String, val url: String, val headers: Map<String, String>, val body: String? = null)
 
 /** @param headers بأسماء صغيرة الأحرف. */
@@ -178,6 +190,76 @@ class GitHubApi(
             }
         }
         return posted(call("POST", "${repo.apiPath}/pulls/$pull/comments", payload), pull)
+    }
+
+    /**
+     * تعليقات المراجعة على Pull Request، على الجهة الجديدة من المقارنة. ما كان على سطر محذوف
+     * (الجهة القديمة) أو على الملف كله لا يُعاد: لا سطر له في النسخة المعروضة.
+     */
+    fun reviewComments(repo: RemoteIdentity, pull: Int): List<RemoteComment> {
+        val all = pages("${repo.apiPath}/pulls/$pull/comments")
+        // الردّ يحمل موضع أول تعليق في نقاشه
+        val roots = all.filter { it.long("in_reply_to_id") == null }.mapNotNull { o -> reviewComment(o, pull, null)?.let { it.id to it } }.toMap()
+        return all.mapNotNull { o ->
+            val replyTo = o.long("in_reply_to_id") ?: return@mapNotNull roots[o.long("id")]
+            val root = roots[replyTo] ?: return@mapNotNull null
+            reviewComment(o, pull, root)
+        }
+    }
+
+    private fun reviewComment(o: JsonObject, pull: Int, root: RemoteComment?): RemoteComment? {
+        val id = o.long("id") ?: return null
+        val author = (o["user"] as? JsonObject)?.string("login").orEmpty()
+        val body = o.string("body").orEmpty()
+        val at = o.string("created_at")?.let(::parseTime) ?: 0
+        val url = o.string("html_url").orEmpty()
+        if (root != null) return root.copy(id = id, author = author, body = body, createdAt = at, url = url, replyTo = root.id)
+        if (o.string("side") == "LEFT") return null
+        val path = o.string("path") ?: return null
+        fun anchor(commit: String?, start: Int?, end: Int?): Anchor? {
+            if (commit == null || end == null || end < 1) return null
+            // بداية على الجهة القديمة: يبقى آخر سطر وحده
+            val first = start?.takeIf { it in 1..end && o.string("start_side") != "LEFT" } ?: end
+            return Anchor(commit, first, end)
+        }
+        val current = anchor(o.string("commit_id"), o.int("start_line"), o.int("line"))
+        val original = anchor(o.string("original_commit_id"), o.int("original_start_line"), o.int("original_line"))
+        val first = original ?: current ?: return null
+        return RemoteComment(
+            id = id, target = CommentTarget.REVIEW, path = path, anchor = first, current = current?.takeIf { it != first },
+            author = author, body = body, createdAt = at, url = url, pull = pull,
+        )
+    }
+
+    /** ردّ في نقاش مراجعة. [comment] أول تعليق في النقاش: GitHub لا يقبل الردّ على ردّ. */
+    fun replyToReviewComment(repo: RemoteIdentity, pull: Int, comment: Long, body: String): Posted {
+        val payload = buildJsonObject { put("body", body) }
+        return posted(call("POST", "${repo.apiPath}/pulls/$pull/comments/$comment/replies", payload), pull)
+    }
+
+    /** التعليقات على commit. */
+    fun commitComments(repo: RemoteIdentity, sha: String): List<RawCommitComment> = pages("${repo.apiPath}/commits/$sha/comments").mapNotNull { o ->
+        RawCommitComment(
+            id = o.long("id") ?: return@mapNotNull null,
+            path = o.string("path"),
+            position = o.int("position"),
+            line = o.int("line"),
+            author = (o["user"] as? JsonObject)?.string("login").orEmpty(),
+            body = o.string("body").orEmpty(),
+            createdAt = o.string("created_at")?.let(::parseTime) ?: 0,
+            url = o.string("html_url").orEmpty(),
+        )
+    }
+
+    /** قائمة من عدة صفحات، بحدّ أعلى: نقاشات مستودع وثائق لا تبلغه. */
+    private fun pages(path: String): List<JsonObject> {
+        val all = ArrayList<JsonObject>()
+        for (page in 1..MAX_LIST_PAGES) {
+            val list = (call("GET", "$path?per_page=$LIST_PER_PAGE&page=$page").json() as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            all += list
+            if (list.size < LIST_PER_PAGE) break
+        }
+        return all
     }
 
     /** ما غيّره commit في ملف، بصيغة diff كما يحسبها GitHub؛ null إن لم يغيّر الملف أو كان التغيير أكبر من أن يُعرض. */
@@ -284,6 +366,11 @@ class GitHubApi(
         private const val MAX_REDIRECTS = 3
         private const val FILES_PER_PAGE = 100
         private const val MAX_FILE_PAGES = 10
+        private const val LIST_PER_PAGE = 100
+        private const val MAX_LIST_PAGES = 10
+
+        /** وقت بصيغة ISO 8601 كما يكتبه GitHub (2026-12-06T10:00:00Z). */
+        internal fun parseTime(text: String): Long? = runCatching { java.time.OffsetDateTime.parse(text.trim()).toInstant().toEpochMilli() }.getOrNull()
 
         private fun sameOrigin(a: String, b: String): Boolean {
             val x = URI(a)
