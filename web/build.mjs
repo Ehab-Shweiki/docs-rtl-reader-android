@@ -14,7 +14,7 @@ if (test) {
     bundle: true,
     platform: 'browser',
     format: 'iife',
-    target: ['chrome100'],
+    target: ['chrome66'],
     minify: true,
     outfile: `${out}/viewer.js`,
     legalComments: 'none',

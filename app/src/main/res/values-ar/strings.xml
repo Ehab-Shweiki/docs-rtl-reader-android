@@ -23,7 +23,7 @@
     <string name="never_updated">لم يُحدَّث بعد</string>
     <string name="up_to_date">المستودع محدَّث</string>
     <string name="files_changed">تغيّر %1$d ملفاً في آخر تحديث</string>
-    <string name="updated_files">%1$s: تغيّر %2$d ملفاً</string>
+    <string name="updated_files">تغيّر %2$d ملفاً في %1$s</string>
     <string name="error_auth">المستودع خاص أو غير موجود. ستُدعم المستودعات الخاصة مع تسجيل الدخول إلى GitHub.</string>
     <string name="error_network">لا يوجد اتصال بالخادم.</string>
     <string name="error_generic">فشلت العملية: %1$s</string>
@@ -91,4 +91,5 @@
     <string name="label_folded">%1$s سطراً دون تغيير</string>
     <string name="cancelled">أُلغيت العملية</string>
     <string name="more">المزيد</string>
+    <string name="just_now">الآن</string>
 </resources>

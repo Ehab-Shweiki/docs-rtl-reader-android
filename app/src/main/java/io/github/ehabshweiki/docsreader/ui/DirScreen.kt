@@ -64,7 +64,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
 
     ScreenScaffold(
         title = if (loc.path.isEmpty()) repo.name else baseName(loc.path),
-        subtitle = if (loc.rev != null) "${repo.name} @ ${shortSha(loc.rev)}" else "${repo.name} · ${repo.branch}",
+        subtitle = if (loc.rev != null) joinParts(repo.name, "@" + shortSha(loc.rev)) else joinParts(repo.name, repo.branch),
         canGoBack = env.tab.canGoBack,
         onBack = { vm.back() },
         tabCount = env.tabCount,
@@ -89,7 +89,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                     modifier = Modifier.padding(horizontal = 8.dp),
                 ) {
                     Icon(Icons.Outlined.NewReleases, null, Modifier.size(18.dp))
-                    Text("  " + stringResource(R.string.files_changed, u.changedFiles) + " · " + relativeTime(u.at))
+                    Text("  " + joinParts(stringResource(R.string.files_changed, u.changedFiles), relativeTime(u.at)))
                 }
             }
         }

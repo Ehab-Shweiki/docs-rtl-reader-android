@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,6 +39,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -120,7 +122,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     val subtitle = when (loc) {
         is Location.Diff -> stringResource(R.string.compare_with_label, loc.baseLabel ?: shortSha(loc.baseRev).ifEmpty { "∅" })
-        else -> listOfNotNull(repo.name, rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', "").ifEmpty { null }).joinToString(" · ")
+        else -> joinParts(repo.name, rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', ""))
     }
 
     ScreenScaffold(
@@ -294,19 +296,21 @@ private fun ComparePicker(env: ScreenEnv, repo: RepoEntry, loc: Location, path: 
         if (loc is Location.Diff) vm.replace(target.copy(asText = loc.asText)) else vm.navigate(target)
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // ارتفاع ثابت منذ البداية: الورقة لا تعيد حساب موضعها حين يكبر محتواها بعد التحميل
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+      Column(Modifier.fillMaxHeight(0.85f)) {
         Text(stringResource(R.string.compare_with), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
         val o = options
         if (o == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-            return@ModalBottomSheet
+            return@Column
         }
         LazyColumn(Modifier.padding(bottom = 24.dp)) {
             if (mark != null) {
                 item {
                     ListItem(
                         headlineContent = { Text(stringResource(R.string.last_read)) },
-                        supportingContent = { Text(relativeTime(mark.at) + " · " + shortSha(mark.commit)) },
+                        supportingContent = { Text(joinParts(relativeTime(mark.at), shortSha(mark.commit))) },
                         modifier = Modifier.clickable { choose(mark.commit, path, context.getString(R.string.last_read)) },
                     )
                 }
@@ -322,6 +326,7 @@ private fun ComparePicker(env: ScreenEnv, repo: RepoEntry, loc: Location, path: 
                 CommitRow(fc) { choose(fc.commit.id, fc.path, shortSha(fc.commit.id) + " " + fc.commit.shortMessage.take(40)) }
             }
         }
+      }
     }
 }
 
@@ -343,7 +348,7 @@ fun CommitRow(fc: FileCommit, onClick: () -> Unit) {
         headlineContent = { Text(c.shortMessage, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {
-                Text("${c.authorName} · ${relativeTime(c.time * 1000)} · ${c.shortId}", style = MaterialTheme.typography.bodySmall)
+                Text(joinParts(c.authorName, relativeTime(c.time * 1000), c.shortId), style = MaterialTheme.typography.bodySmall)
             }
         },
         modifier = Modifier.clickable(onClick = onClick),

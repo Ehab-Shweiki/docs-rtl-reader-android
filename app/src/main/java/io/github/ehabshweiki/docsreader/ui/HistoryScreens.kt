@@ -61,7 +61,7 @@ fun HistoryScreen(env: ScreenEnv, loc: Location.History) {
     }
     ScreenScaffold(
         title = stringResource(R.string.history) + ": " + baseName(loc.path),
-        subtitle = "${repo.name} · ${loc.path}",
+        subtitle = joinParts(repo.name, loc.path),
         canGoBack = env.tab.canGoBack,
         onBack = { vm.back() },
         tabCount = env.tabCount,
@@ -143,7 +143,7 @@ fun LogScreen(env: ScreenEnv, loc: Location.Log) {
     }
     ScreenScaffold(
         title = stringResource(R.string.commits),
-        subtitle = "${repo.name} · ${loc.rev?.let { shortSha(it) } ?: repo.branch}",
+        subtitle = joinParts(repo.name, loc.rev?.let { shortSha(it) } ?: repo.branch),
         canGoBack = env.tab.canGoBack,
         onBack = { vm.back() },
         tabCount = env.tabCount,
@@ -174,7 +174,7 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
     val range = if (loc.fromRev == null) shortSha(loc.toRev) else "${shortSha(loc.fromRev)} → ${shortSha(loc.toRev)}"
     ScreenScaffold(
         title = loc.title ?: stringResource(R.string.view_changes),
-        subtitle = "${repo.name} · $range",
+        subtitle = joinParts(repo.name, range),
         canGoBack = env.tab.canGoBack,
         onBack = { vm.back() },
         tabCount = env.tabCount,

@@ -3,6 +3,9 @@ package io.github.ehabshweiki.docsreader.ui
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -27,5 +30,20 @@ fun DocsTheme(content: @Composable () -> Unit) {
         dark -> Dark
         else -> Light
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme, typography = ContentDirectionTypography, content = content)
+}
+
+/**
+ * اتجاه كل نص يُحدَّد من أول حرف قوي فيه لا من اتجاه الواجهة، فيظهر «.vscode» أو «README.md»
+ * صحيحاً في الواجهة العربية، ويظهر اسم ملف عربي صحيحاً في الواجهة الإنجليزية.
+ */
+private val ContentDirectionTypography: Typography = Typography().run {
+    fun TextStyle.c() = copy(textDirection = TextDirection.Content)
+    Typography(
+        displayLarge = displayLarge.c(), displayMedium = displayMedium.c(), displaySmall = displaySmall.c(),
+        headlineLarge = headlineLarge.c(), headlineMedium = headlineMedium.c(), headlineSmall = headlineSmall.c(),
+        titleLarge = titleLarge.c(), titleMedium = titleMedium.c(), titleSmall = titleSmall.c(),
+        bodyLarge = bodyLarge.c(), bodyMedium = bodyMedium.c(), bodySmall = bodySmall.c(),
+        labelLarge = labelLarge.c(), labelMedium = labelMedium.c(), labelSmall = labelSmall.c(),
+    )
 }

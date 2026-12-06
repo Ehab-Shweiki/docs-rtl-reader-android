@@ -109,7 +109,8 @@ function mount(html: string, rev: string, path: string): void {
     const r = resolveResource(src, rev, path);
     if (r) el.setAttribute(attr, r);
   });
-  content.replaceChildren(tpl.content);
+  content.textContent = ''; // replaceChildren غير متاحة في WebView قبل Chrome 86
+  content.appendChild(tpl.content);
 }
 
 async function open(req: OpenRequest): Promise<void> {

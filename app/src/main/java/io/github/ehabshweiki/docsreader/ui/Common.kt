@@ -107,8 +107,35 @@ fun ScreenScaffold(
     }
 }
 
-fun relativeTime(millis: Long): String =
-    DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+@Composable
+fun relativeTime(millis: Long): String {
+    val now = System.currentTimeMillis()
+    if (now - millis in 0 until DateUtils.MINUTE_IN_MILLIS) return stringResource(R.string.just_now)
+    return DateUtils.getRelativeTimeSpanString(millis, now, DateUtils.MINUTE_IN_MILLIS).toString()
+}
+
+/**
+ * يجمع أجزاءً مختلطة الاتجاه (اسم، وقت عربي، معرّف commit) بفاصل «·». يحيط كل جزء بعلامة اتجاه
+ * توافق أول حرف قوي فيه (LRM/RLM)، حتى لا تلتصق أرقام المعرّف بالنص العربي المجاور فتنقسم.
+ * علامات العزل FSI/PDI أنسب نظرياً لكن محرك النصوص في Android 9 وما قبله لا يدعمها.
+ * اتجاه السطر يتبع أول جزء فيه (لا علامة على مستوى السطر: Android 9 يقصّ أول حرف عند اختصار
+ * سطر RTL أغلبه لاتيني).
+ */
+fun joinParts(vararg parts: String?): String =
+    parts.filter { !it.isNullOrEmpty() }.joinToString(" · ") { p -> dirMark(p!!).let { it + p + it } }
+
+private const val LRM = "\u200E"
+private const val RLM = "\u200F"
+
+private fun dirMark(text: String): String {
+    for (ch in text) {
+        when (Character.getDirectionality(ch)) {
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return LRM
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return RLM
+        }
+    }
+    return LRM // أرقام ومعرّفات بلا حروف قوية تبقى من اليسار إلى اليمين
+}
 
 fun shortSha(sha: String?): String = sha?.take(7).orEmpty()
 

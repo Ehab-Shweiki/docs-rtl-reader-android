@@ -123,3 +123,16 @@ test('no changes', () => {
   const { stats } = renderDiff(md(), '# a\n\nb\n', '# a\n\nb\n', {});
   assert.deepEqual(stats, { added: 0, removed: 0, modified: 0 });
 });
+
+test('changed image alt text does not leak diff markup into attributes', () => {
+  const { html } = renderDiff(
+    md(),
+    '![التغييرات عند فتح ملف من Source Control](a.png)\n',
+    '![التغييرات في نافذة واحدة باسم التبويب نفسه](a.png)\n',
+    {},
+  );
+  const img = /<img[^>]*>/.exec(html)?.[0] ?? '';
+  assert.ok(img, 'image rendered');
+  assert.ok(!/diff-(ins|del)/.test(img), `no diff tags inside <img>: ${img}`);
+  assert.ok(!/[-]/.test(html), 'no leftover private-use markers');
+});

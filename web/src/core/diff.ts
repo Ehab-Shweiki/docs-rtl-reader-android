@@ -152,11 +152,17 @@ export function markersToHtml(html: string): string | undefined {
     }
   }
   if (open) return undefined;
-  return html
-    .replace(new RegExp(INS_S, 'g'), '<ins class="diff-ins">')
-    .replace(new RegExp(INS_E, 'g'), '</ins>')
-    .replace(new RegExp(DEL_S, 'g'), '<del class="diff-del">')
-    .replace(new RegExp(DEL_E, 'g'), '</del>');
+  // العلامات داخل الوسوم (مثل نص alt لصورة تغيّر وصفها) تُحذف: تحويلها إلى <ins> يكسر الخاصية
+  const markers = new RegExp(`[${INS_S}${INS_E}${DEL_S}${DEL_E}]`, 'g');
+  const tags: Record<string, string> = {
+    [INS_S]: '<ins class="diff-ins">',
+    [INS_E]: '</ins>',
+    [DEL_S]: '<del class="diff-del">',
+    [DEL_E]: '</del>',
+  };
+  return html.replace(new RegExp(`<[^>]*>|${markers.source}`, 'g'), (tok) =>
+    tok.length > 1 ? tok.replace(markers, '') : tags[tok],
+  );
 }
 
 const BLOCK_LEVEL_ONLY = /^(table|html_block|hr)$/;

@@ -26,6 +26,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -54,9 +55,14 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            testProguardFiles("proguard-test-rules.pro")
+            if (providers.gradleProperty("testBuildType").orNull == "release") proguardFiles("proguard-instrumented.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("sideload")
         }
     }
+
+    // ./gradlew -PtestBuildType=release ... لتشغيل اختبارات الجهاز على نسخة R8
+    testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -131,4 +137,6 @@ dependencies {
     implementation(libs.compose.material.icons)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }

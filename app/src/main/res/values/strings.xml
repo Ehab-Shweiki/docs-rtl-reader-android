@@ -91,4 +91,5 @@
     <string name="label_folded">%1$s unchanged lines</string>
     <string name="cancelled">Cancelled</string>
     <string name="more">More</string>
+    <string name="just_now">just now</string>
 </resources>

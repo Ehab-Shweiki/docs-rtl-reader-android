@@ -80,8 +80,6 @@ body {
 .markdown-body table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
 .markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 6px 12px; text-align: start; }
 .markdown-body th { font-weight: 600; background: var(--code-bg); }
-.markdown-body table:dir(rtl) :is(th, td) { text-align: right; }
-.markdown-body table:dir(ltr) :is(th, td) { text-align: left; }
 
 /* الشيفرة تبقى دائماً من اليسار إلى اليمين */
 .markdown-body code, .markdown-body pre, .code { font-family: ui-monospace, "Cascadia Mono", "Roboto Mono", "Droid Sans Mono", monospace; }
@@ -97,7 +95,7 @@ body {
 .diff-block.diff-added, .diff-modified .diff-added { background: var(--diff-added-bg); }
 .diff-block.diff-added { border-inline-start-color: var(--diff-added-line); }
 .diff-block.diff-removed { border-inline-start-color: var(--diff-removed-line); background: var(--diff-removed-bg); }
-.diff-block.diff-removed, .diff-modified-split .diff-removed { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--diff-removed-line) 70%, transparent); opacity: 0.85; }
+.diff-block.diff-removed, .diff-modified-split .diff-removed { text-decoration: line-through; text-decoration-color: var(--diff-removed-line); text-decoration-color: color-mix(in srgb, var(--diff-removed-line) 70%, transparent); opacity: 0.85; }
 .diff-modified-split .diff-removed { background: var(--diff-removed-bg); }
 .diff-modified-split > div { padding-top: 2px; }
 .diff-block.diff-modified { border-inline-start-color: var(--diff-modified-line); }
@@ -117,7 +115,7 @@ pre ins.diff-ins, pre del.diff-del { display: inline; }
 body.wrap .code td.src { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-view { overflow-x: auto; }
 /* التعليقات والنصوص العربية داخل الشيفرة: عزل الاتجاه حتى لا تنقلب «//» والأرقام حولها */
-:is(.code, pre) :is(.hljs-comment, .hljs-string) { unicode-bidi: isolate; }
+.code .hljs-comment, .code .hljs-string, pre .hljs-comment, pre .hljs-string { unicode-bidi: isolate; }
 .code tr.line-hl td { background: var(--line-hl); }
 .code-diff tr.ln-add td { background: var(--diff-added-bg); }
 .code-diff tr.ln-del td { background: var(--diff-removed-bg); }

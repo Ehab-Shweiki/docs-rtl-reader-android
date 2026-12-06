@@ -60,6 +60,12 @@
 ./gradlew :app:assembleDebug        # يبني العارض (web/) تلقائياً ثم APK
 ./gradlew :core:test                # اختبارات طبقة git
 (cd web && npm ci && npm test)      # اختبارات العارض
+
+# اختبار طبقة git على جهاز أو محاكٍ حقيقي (ART)، بمستودع يقدّمه الجهاز المضيف:
+git daemon --export-all --base-path=/path/to/dir --port=9418 &
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.repoUrl=git://10.0.2.2/sample.git
+# أضف -PtestBuildType=release لتشغيله على نسخة R8 المنشورة
 ```
 
 </div>
