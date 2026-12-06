@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-06 | P3.1 | 30 pass | 25 pass | 6 pass (debug and R8) | MT-14 - MT-22 ✅; MT-23, MT-24 wait for the owner | [P3.1](2026-12-06-p3.1.md) |
+| this commit | 2026-12-06 | P3.2 | 33 pass; 14 browser checks | 32 pass | 6 pass (debug and R8) | MT-25 - MT-37 ✅; MT-38 waits for the owner | [P3.2](2026-12-06-p3.2.md) |
+| `a175161` | 2026-12-06 | P3.1 | 30 pass | 25 pass | 6 pass (debug and R8) | MT-14 - MT-22 ✅; MT-23, MT-24 wait for the owner | [P3.1](2026-12-06-p3.1.md) |
 | `7b0cc4e` | 2026-12-06 | docs | 30 pass | 9 pass | not run (no code changed) | not run | documents only: the links between the documents were checked by a script (none broken) |
 | `a538d90` | 2026-12-06 | fix | 30 pass | 9 pass | 2 pass (debug and R8) | MT-01 - MT-11 ✅ | [phases 0 - 2](2026-12-06-phases-0-2.md) |
 | `e57e0b8` | 2026-12-06 | phases 0 - 2 | 29 pass | 9 pass | not run yet | not run yet | same |

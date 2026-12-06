@@ -144,3 +144,27 @@ pre.plain { margin: 0; padding: 8px 12px; white-space: pre; font-size: 13px; }
 .hljs-meta { color: var(--muted); }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: bold; }
+
+/* ───────── التعليقات ───────── */
+:root { --cm-line: #9a6700; --cm-bg: rgba(212, 167, 44, 0.16); --cm-sel-line: #0969da; --cm-sel-bg: rgba(9, 105, 218, 0.12); }
+@media (prefers-color-scheme: dark) {
+  :root { --cm-line: #d29922; --cm-bg: rgba(187, 128, 9, 0.22); --cm-sel-line: #4493f8; --cm-sel-bg: rgba(68, 147, 248, 0.18); }
+}
+body.commenting #content [data-line] { cursor: pointer; }
+.cm-has { background: var(--cm-bg); border-radius: 3px; }
+/* كتلة الشيفرة لها خلفيتها: لون التعليق يُرسم فوقها */
+pre.cm-has { background-image: linear-gradient(var(--cm-bg), var(--cm-bg)); }
+.cm-sel { background: var(--cm-sel-bg); outline: 2px solid var(--cm-sel-line); outline-offset: 2px; border-radius: 3px; }
+tr.cm-has > td { background: var(--cm-bg); }
+tr.cm-sel > td { background: var(--cm-sel-bg); box-shadow: inset 0 2px 0 var(--cm-sel-line), inset 0 -2px 0 var(--cm-sel-line); }
+tr.cm-sel, tr.cm-has { outline: none; background: none; }
+.cm-badge {
+  display: inline-block; margin: 0 6px; padding: 0 7px; border-radius: 11px;
+  font: 600 12px/22px system-ui, sans-serif; white-space: nowrap; vertical-align: middle;
+  color: #fff; background: var(--cm-line); cursor: pointer;
+  -webkit-user-select: none; user-select: none; unicode-bidi: isolate; direction: ltr;
+}
+.cm-badge.cm-error { background: var(--diff-removed-line); }
+.cm-badge.cm-suggestion { background: var(--diff-added-line); }
+.cm-badge.cm-question { background: var(--diff-modified-line); }
+.cm-badge-row { margin: -8px 0 12px; }

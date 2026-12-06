@@ -6,10 +6,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -61,8 +66,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.AppState
+import io.github.ehabshweiki.docsreader.core.Comment
+import io.github.ehabshweiki.docsreader.core.CommentMark
+import io.github.ehabshweiki.docsreader.core.CommentType
+import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.FileCommit
 import io.github.ehabshweiki.docsreader.core.FileKind
 import io.github.ehabshweiki.docsreader.core.FileKinds
@@ -74,6 +84,8 @@ import io.github.ehabshweiki.docsreader.web.ViewerRequests
 import io.github.ehabshweiki.docsreader.web.ViewerSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 @Composable
 fun ViewerScreen(env: ScreenEnv, loc: Location) {
@@ -99,6 +111,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     var menu by remember { mutableStateOf(false) }
     var dirMenu by remember { mutableStateOf(false) }
     val labels = remember { ViewerRequests.labels(context) }
+    // النسخة المعروضة فعلاً: التعليق يُربط بها (commit محدَّد) لا باسم الفرع
+    var shown by remember(loc) { mutableStateOf<ViewerSpec?>(null) }
 
     // بناء طلب العرض (قراءة من Git خارج الخيط الرئيسي) ثم عرضه
     LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt) {
@@ -112,11 +126,48 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             return@LaunchedEffect
         }
         webView.show(spec.key, spec.json)
+        shown = spec
         // «ما تغيّر منذ آخر قراءة» للملفات المعروضة بآخر نسخة من الفرع
         if (loc is Location.File && loc.rev == null && spec.blob != null && spec.kind != FileKind.BINARY) {
             val prev = env.state.readMarks[AppState.fileKey(repo.id, path)]
             if (prev != null && prev.blob != spec.blob) sinceRead = prev
             vm.markRead(repo.id, path, spec.commit, spec.blob)
+        }
+    }
+
+    // ───── التعليقات: علاماتها على المعروض، والسطور المختارة، ولوحة الكتابة ─────
+    val allComments by vm.comments.collectAsStateWithLifecycle()
+    val fileComments = remember(allComments, repo.id, path) { allComments.filter { it.repoId == repo.id && it.path == path } }
+    val commentable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true && !(loc is Location.Diff && loc.deleted)
+    var marks by remember(loc) { mutableStateOf<List<CommentMark>>(emptyList()) }
+    var editing by remember(loc) { mutableStateOf<Comment?>(null) }
+    val draft = remember(loc, editing?.id, ui.commentMode) { CommentDraft(editing) }
+    val selection = ui.selection
+    val tapped = fileComments.filter { it.id in ui.tappedComments }
+    // تعليقات على هذا الملف تغيّرت سطورها في النسخة المعروضة (يُحسب مع المواضع، فلا يومض أثناء الحساب)
+    var outdated by remember(loc) { mutableIntStateOf(0) }
+    // سطور التعليق كما هي في النسخة المعروضة (قد تكون تحرّكت عمّا كُتب عليه)
+    fun shownRange(c: Comment): LineRange = marks.firstOrNull { it.comment.id == c.id }?.range ?: c.range
+
+    // بعد كل عرض وكلما تغيّرت التعليقات: تُحسب مواضعها على النسخة المعروضة وتُرسم
+    LaunchedEffect(shown?.key, ui.renderCount, fileComments) {
+        val spec = shown ?: return@LaunchedEffect
+        if (ui.loading || !commentable) return@LaunchedEffect
+        val mine = fileComments
+        marks = vm.placeComments(repo.id, path, spec.commit)
+        outdated = mine.size - marks.size
+        webView.setComments(
+            JSONArray(marks.map { JSONObject().put("id", it.comment.id).put("line", it.range.line).put("lineEnd", it.range.lineEnd).put("type", it.comment.type.name.lowercase()) }),
+        )
+    }
+    // نص السطور المختارة كما سيُحفظ (بلا أسطر فارغة في الطرفين)
+    // null ما دام يُقرأ؛ ومدى null إن لم يكن في السطور نص
+    val quoted by produceState<Quoted?>(null, shown?.commit, selection) {
+        val spec = shown
+        value = null
+        if (spec != null && selection != null) {
+            val q = vm.quoteLines(repo.id, path, spec.commit, selection)
+            value = Quoted(q?.first, q?.second)
         }
     }
 
@@ -133,6 +184,14 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         busy = ui.loading,
+        floatingActionButton = {
+            if (commentable && !ui.loading && !ui.commentMode && editing == null && tapped.isEmpty()) {
+                SmallFloatingActionButton(onClick = { webView.setCommentMode(true) }) {
+                    Icon(Icons.Outlined.AddComment, stringResource(R.string.comment_add))
+                }
+            }
+        },
+        avoidKeyboard = true,
         actions = {
             if (loc is Location.Diff) {
                 IconButton(onClick = { webView.gotoChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.prev_change)) }
@@ -214,11 +273,91 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             }
         }
         ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-        key(env.tab.id) {
-            AndroidView(
-                factory = { webView.apply { detach() } },
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (outdated > 0) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.comments_outdated, outdated), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.navigate(Location.Comments) }) { Text(stringResource(R.string.show)) }
+                }
+            }
+        }
+        // العارض ولوحة التعليق يتقاسمان ما بقي من الشاشة. حين تضيق المساحة (لوحة المفاتيح ظاهرة)
+        // تأخذ اللوحة ما تحتاجه كله: المهم حينها حقول الكتابة، ونص السطور معروض في اللوحة نفسها.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val panelMax = if (maxHeight < 420.dp) maxHeight else 360.dp
+            Column(Modifier.fillMaxSize()) {
+                key(env.tab.id) {
+                    AndroidView(
+                        factory = { webView.apply { detach() } },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
+                // لوحات التعليق تحت العارض: يبقى النص المعلَّق عليه ظاهراً فوقها
+                val edited = editing
+                val spec = shown
+                when {
+                    edited != null -> CommentComposer(
+                        draft = draft,
+                        range = shownRange(edited),
+                        quote = edited.quote,
+                        onExtend = null,
+                        maxHeight = panelMax,
+                        onCancel = { editing = null },
+                        onSave = {
+                            vm.saveComment(
+                                edited.copy(
+                                    type = draft.type,
+                                    body = draft.body.trim(),
+                                    suggestion = draft.suggestion?.takeIf { draft.type == CommentType.SUGGESTION && it != edited.quote },
+                                    updatedAt = System.currentTimeMillis(),
+                                ),
+                            )
+                            editing = null
+                        },
+                    )
+                    tapped.isNotEmpty() -> CommentList(
+                        comments = tapped,
+                        rangeOf = ::shownRange,
+                        maxHeight = panelMax,
+                        onEdit = { ui.tappedComments = emptyList(); webView.setCommentMode(false); editing = it },
+                        onDelete = { vm.deleteComment(it.id) },
+                        onClose = { ui.tappedComments = emptyList() },
+                    )
+                    ui.commentMode && selection != null && spec != null -> CommentComposer(
+                        draft = draft,
+                        range = quoted?.range,
+                        quote = quoted?.text,
+                        noText = quoted != null && quoted?.range == null,
+                        onExtend = { webView.extendSelection(it) },
+                        maxHeight = panelMax,
+                        onCancel = { webView.setCommentMode(false) },
+                        onSave = {
+                            val range = quoted?.range ?: return@CommentComposer
+                            val quote = quoted?.text ?: return@CommentComposer
+                            val now = System.currentTimeMillis()
+                            vm.saveComment(
+                                Comment(
+                                    id = vm.newCommentId(), repoId = repo.id, path = path, commit = spec.commit,
+                                    line = range.line, lineEnd = range.lineEnd, type = draft.type, body = draft.body.trim(), quote = quote,
+                                    suggestion = draft.suggestion?.takeIf { draft.type == CommentType.SUGGESTION && it != quote },
+                                    createdAt = now,
+                                ),
+                            )
+                            webView.setCommentMode(false)
+                        },
+                    )
+                    ui.commentMode -> CommentHint(onCancel = { webView.setCommentMode(false) })
+                }
+    
+            }
+        }
+    }
+
+    BackHandler(enabled = ui.commentMode || editing != null || tapped.isNotEmpty()) {
+        when {
+            editing != null -> editing = null
+            tapped.isNotEmpty() -> ui.tappedComments = emptyList()
+            else -> webView.setCommentMode(false)
         }
     }
 

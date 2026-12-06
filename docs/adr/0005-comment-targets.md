@@ -33,3 +33,16 @@ Comments are saved on the device first and sent from a queue, so writing works o
   come later).
 - A comment's anchor is a commit id and a line range, so it stays exact after the
   branch moves.
+
+## Added with P3.2 (2026-12-06): a comment on a file that moved on
+
+- The app shows a comment on a newer version of the file by **following its lines
+  through the diff** between the two versions: lines pushed down or up keep their
+  comment.
+- When the commented lines themselves changed, were removed, or got a line inserted
+  between them, the app does **not** guess a new place. The comment is *outdated*: it
+  is not drawn on the new version, the file says how many such comments it has, and
+  the comment opens on the version it was written on. What is sent later is still the
+  original commit and lines, which GitHub can always show.
+- Comments live in their own file (`comments.json`), apart from the app's state, and
+  are written at once: they are text the user typed.

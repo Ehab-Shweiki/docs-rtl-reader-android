@@ -6,6 +6,25 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased] - 0.2.0, phase 3: review
 
+### P3.2 Write a comment
+
+- A round **Comment** button on every file and comparison: tap it, then tap a
+  paragraph, a list item, a table row, a code block or a line of a code file. **+**
+  and **-** widen and narrow the lines.
+- Four types: note, question, suggestion, error. A *suggestion* has a second field
+  with the source of the lines, to rewrite them.
+- The comment is **kept on the device** (nothing is sent yet, that is P3.3), bound to
+  the exact version of the file. Its block is tinted and carries a badge; tapping the
+  badge lists the comments there, to edit or delete (with undo).
+- After an update the comment **follows its lines**. When the lines themselves changed
+  the file says so, and the comment opens on the version it was written on.
+- A **Comments** screen, from the home screen's new icon: every comment not sent yet,
+  by repository; tapping one opens the file at its lines.
+- Deleting a repository says how many unsent comments go with it.
+- Fixed: with the keyboard open, a screen's content left a bar-high gap above it.
+- For developers: `tools/viewer-check.mjs` drives the built viewer page in headless
+  Chromium ([docs/testing](docs/testing/README.md#viewer-check)).
+
 ### P3.1 GitHub account
 
 - Settings has a **GitHub account** section: paste a personal access token, the app

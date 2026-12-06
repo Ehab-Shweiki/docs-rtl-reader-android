@@ -7,7 +7,8 @@
 | Level | What it covers | Command | Where it runs |
 | --- | --- | --- | --- |
 | Viewer tests | RTL detection, rendered diff, code diff, link resolution, slugs | `cd web && npm test` | Node; CI |
-| Core tests | Git layer against real temporary repositories; navigation model; state store; the GitHub client against a local fake server | `./gradlew :core:test` | JVM; CI |
+| Core tests | Git layer against real temporary repositories; navigation model; state store; the GitHub client against a local fake server; comments (store, line tracking between versions) | `./gradlew :core:test` | JVM; CI |
+| Viewer check | The built viewer page in a real browser: picking blocks and lines, comment marks | [viewer check](#viewer-check) | headless Chromium with Playwright |
 | Device tests | The git layer and the token store on a real Android runtime | [on a device](#on-a-device) | emulator or phone |
 | API scan | No call to an Android API above minSdk in the built APK | [API-level scan](#api-level-scan) | any machine with the SDK |
 | Manual tests | What a person sees: screens, the viewer, navigation | [manual.md](manual.md) | emulator or phone |
@@ -35,6 +36,22 @@ Without hardware acceleration (no `/dev/kvm`) use an **Android 9** image
 (`system-images;android-28;default;x86_64`) with `ANDROID_I_WANT_MY_TCG=yes`; it boots
 in about two minutes, and its WebView 66 is the oldest the viewer supports. Newer
 images are too slow to drive without acceleration.
+
+<a id="viewer-check"></a>
+## Viewer check
+
+The Node tests cover the viewer's logic; what happens in the page (which block a tap
+picks, where a badge is put) needs a browser. [tools/viewer-check.mjs](../../tools/viewer-check.mjs)
+serves the built page and a few files, drives it with Playwright as the app does
+(`window.viewer.*` in, bridge messages out) and prints one line per check:
+
+```sh
+(cd web && npm run build)
+node tools/viewer-check.mjs            # add a directory to keep screenshots
+```
+
+It needs Playwright with Chromium on the machine, so it is not part of CI; its result
+is written in the test report of a commit that changes the viewer page.
 
 <a id="fake-github"></a>
 ## Fake GitHub

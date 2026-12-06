@@ -113,4 +113,33 @@
     <string name="token_expires_on">The token expires on %1$s</string>
     <string name="token_expired_on">The token expired on %1$s</string>
     <string name="token_lacks_repo">This classic token has no “repo” scope: private repositories will not open.</string>
+    <!-- Comments -->
+    <string name="save">Save</string>
+    <string name="edit">Edit</string>
+    <string name="close">Close</string>
+    <string name="undo">Undo</string>
+    <string name="show">Show</string>
+    <string name="comments">Comments</string>
+    <string name="comment_add">Comment</string>
+    <string name="comment_hint">Tap a paragraph or a line to comment on it</string>
+    <string name="comment_line">Line %1$s</string>
+    <string name="comment_lines">Lines %1$s</string>
+    <string name="comment_no_text">No text in these lines. Tap another line.</string>
+    <string name="comment_extend">Include the next block</string>
+    <string name="comment_shrink">Leave out the last block</string>
+    <string name="comment_type_note">Note</string>
+    <string name="comment_type_question">Question</string>
+    <string name="comment_type_suggestion">Suggestion</string>
+    <string name="comment_type_error">Error</string>
+    <string name="comment_body">Your comment</string>
+    <string name="comment_suggestion">Suggested text instead of these lines</string>
+    <string name="comment_saved_locally">Comments are kept on this device. Sending them to GitHub comes in the next update.</string>
+    <string name="comment_saved">Comment saved on this device</string>
+    <string name="comment_updated">Comment updated</string>
+    <string name="comment_deleted">Comment deleted</string>
+    <string name="comment_not_sent">not sent yet</string>
+    <string name="comments_unsent">Not sent yet: %1$d</string>
+    <string name="comments_outdated">Comments on an earlier version of this file: %1$d</string>
+    <string name="comments_empty">No comments yet. Open a file and tap the comment button to write one.</string>
+    <string name="delete_repo_comments">Its comments that were not sent (%1$d) will be deleted too.</string>
 </resources>

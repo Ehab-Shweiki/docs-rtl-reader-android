@@ -20,6 +20,8 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.LineRange
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
@@ -37,8 +39,19 @@ class ViewerUi {
     var dirSource by mutableStateOf<String?>(null)
     var changeIndex by mutableIntStateOf(-1)
     var changeTotal by mutableIntStateOf(0)
+    /** يزيد مع كل عرض مكتمل: علامات التعليقات تُرسم من جديد بعده. */
+    var renderCount by mutableIntStateOf(0)
+    /** وضع التعليق: اللمسة تختار كتلة أو سطراً بدل فتح الروابط. */
+    var commentMode by mutableStateOf(false)
+    /** السطور المختارة في وضع التعليق (تبدأ من 1، والنهاية داخلة). */
+    var selection by mutableStateOf<LineRange?>(null)
+    /** معرّفات التعليقات التي لمس المستخدم شارتها. */
+    var tappedComments by mutableStateOf<List<String>>(emptyList())
 
     fun reset() {
+        commentMode = false
+        selection = null
+        tappedComments = emptyList()
         loading = true
         error = null
         stats = null
@@ -163,6 +176,7 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
                 ui.dir = msg.optString("dir").ifEmpty { null }
                 ui.dirSource = msg.optString("dirSource").ifEmpty { null }
                 ui.stats = msg.optJSONObject("stats")?.let { DiffStats(it.optInt("added"), it.optInt("removed"), it.optInt("modified")) }
+                ui.renderCount++
             }
             "error" -> if (msg.optInt("token") == token) {
                 ui.loading = false
@@ -171,6 +185,14 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
             "link" -> msg.optJSONObject("target")?.let { host.onLink(tabId, it, msg.optBoolean("newTab")) }
             "scroll" -> host.onScroll(tabId, msg.optInt("y"))
             "brokenAnchor" -> host.onBrokenAnchor(tabId, msg.optString("anchor"))
+            "select" -> if (ui.commentMode) {
+                val line = msg.optInt("line")
+                val lineEnd = msg.optInt("lineEnd")
+                if (line >= 1 && lineEnd >= line) ui.selection = LineRange(line, lineEnd)
+            }
+            "comments" -> msg.optJSONArray("ids")?.let { ids ->
+                ui.tappedComments = (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() }
+            }
         }
     }
 
@@ -194,6 +216,22 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
             ui.changeTotal = o.optInt("total", 0)
         }
     }
+
+    private fun call(js: String) {
+        if (ready) evaluateJavascript("window.viewer && window.viewer.$js", null)
+    }
+
+    fun setCommentMode(on: Boolean) {
+        ui.commentMode = on
+        if (!on) ui.selection = null
+        call("setCommentMode($on)")
+    }
+
+    /** يوسّع السطور المختارة إلى الكتلة التالية (+1) أو يتراجع عن آخر توسيع (-1). */
+    fun extendSelection(delta: Int) = call("extendSelection($delta)")
+
+    /** علامات التعليقات على المعروض: [{id, line, lineEnd, type}]. */
+    fun setComments(marks: JSONArray) = call("setComments($marks)")
 
     /** يُفصل عن أي حاوية سابقة قبل إعادة استخدامه في شجرة Compose. */
     fun detach() {

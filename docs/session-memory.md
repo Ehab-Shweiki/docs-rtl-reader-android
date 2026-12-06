@@ -38,6 +38,11 @@
   input text` into a field inside a dialog freezes the display (restart the emulator).
   Fill the *Add repository* dialog with a share intent; type long text in two halves;
   a snackbar with a button stays 10 seconds, so take the screenshot within 5.
+- **Driving the emulator, more.** `uiautomator dump` often fails while the keyboard is
+  open: tap by coordinates there. A cold start needs 30 to 50 seconds before the viewer
+  and the comment marks are drawn; a screenshot taken earlier looks like a bug.
+- **The viewer page** can be driven without Android:
+  [viewer check](testing/README.md#viewer-check).
 - **GitHub without GitHub.** Phase 3 is verified against the
   [fake GitHub](testing/README.md#fake-github); extend it with each API the app starts
   to call. What only the real GitHub can show goes to the owner's list in
@@ -49,5 +54,17 @@
   mixed-direction labels are joined with LRM/RLM marks (`joinParts`).
 - **Compose** `ModalBottomSheet` does not grow when its content arrives later: give the
   content a fixed height.
+- **Compose** `Scaffold` hands its content the bar insets as padding but does not mark
+  them consumed: `imePadding()` inside then adds the navigation bar a second time.
+  `ScreenScaffold` calls `consumeWindowInsets`.
+- **Compose crash that no test here catches.** A composable call (`stringResource`)
+  made conditionally inside the *argument* of another composable, behind `?:`, crashed
+  the app in `LayoutNode.insertAt` when the condition flipped. Compute such texts in
+  statements before the element. To find the place of a crash inside Compose, put
+  `Composer.setDiagnosticStackTraceEnabled(true)` in `onCreate` for one debug run: the
+  log then names the composable. **Tap every button of a new screen on the emulator**,
+  the automated suites do not run the Compose screens.
+- **WebView** `scrollIntoView` also scrolls sideways on wide content (code lines);
+  scroll vertically with `window.scrollBy`.
 - **R8** does not report calls to Java APIs missing on old Android versions: run the
   [API scan](testing/README.md#api-level-scan) after a dependency changes.

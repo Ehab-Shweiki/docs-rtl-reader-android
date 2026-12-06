@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +73,8 @@ fun ScreenScaffold(
     progress: Float? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    /** المحتوى يتقلّص فوق لوحة المفاتيح (لشاشة فيها حقول كتابة أسفلها). */
+    avoidKeyboard: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
@@ -103,7 +107,8 @@ fun ScreenScaffold(
         },
         floatingActionButton = floatingActionButton,
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize(), content = content)
+        // الحواف التي أخذها الهيكل تُحسب مستهلَكة، فلا يضيف imePadding ارتفاع شريط التنقل مرة ثانية
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().then(if (avoidKeyboard) Modifier.imePadding() else Modifier), content = content)
     }
 }
 

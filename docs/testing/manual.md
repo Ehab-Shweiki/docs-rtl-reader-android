@@ -45,3 +45,25 @@ made as in [github-token.md](../github-token.md).
 | MT-22 | With GitHub unreachable (network off), paste a token, tap *Sign in* | "No connection to the server." | same ✅ (server stopped; debug and R8 builds) |
 | MT-23 | **With a real token**: sign in, clone one of your private repositories from GitHub, update it | As MT-15 and MT-17 | not run: no real token may be given to a session; **owner, on a phone** |
 | MT-24 | Tap *Create a token* | The browser opens GitHub's new-token page with the name and the three permissions filled in | not run: no browser with internet on the emulator; **owner** |
+
+## Comments (P3.2)
+
+Comments are kept on the device in this step; nothing is sent yet. Any repository
+will do, signed in or not.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-25 | Open a Markdown file, tap the round *Comment* button, then a paragraph | A bar says "Tap a paragraph or a line"; the paragraph gets a blue frame; a panel under the document shows "Line N" or "Lines N-M", the text of the lines, four types and a field. Links do not open while this mode is on | emulator, Android 9, Arabic ✅ |
+| MT-26 | Tap **+**, then **-** | **+** adds the next block to the frame and to the line numbers; **-** takes it back | **+** ✅ on the emulator; **-** ✅ |
+| MT-27 | Pick *Question*, write, tap *Save* | "Comment saved on this device"; the block is tinted and carries a badge in the type's colour; the keyboard never hides the *Save* button | ✅ |
+| MT-28 | Close the app from the recent apps, open it again | The comment is still on its block | ✅ (debug and R8 builds) |
+| MT-29 | Tap the badge | A panel lists the comments of that block: type, lines, "not sent yet", time. *Edit* opens the same form filled in; *Delete* removes it and offers *Undo* | ✅ |
+| MT-30 | Comment on a code block with the type *Suggestion* | A second field appears, filled with the source of the lines, ready to be changed | ✅ |
+| MT-31 | Open a code file, tap the button, tap a line; tap an empty line | "Line N" with the line's text; an empty line is not picked; the page does not move sideways | ✅ |
+| MT-32 | Open a comparison, tap the button, tap a changed paragraph | The lines are those of the **new** version and the quoted text is the new text | ✅ |
+| MT-33 | In comment mode press the system *Back* | The mode ends; the file stays open | ✅ |
+| MT-34 | Upstream, add lines **above** a commented paragraph; update the repository; open the file | The badge is on the same paragraph, now further down | ✅ |
+| MT-35 | Upstream, **change** a commented paragraph; update; open the file | No badge on it; a bar says "Comments on an earlier version of this file: 1" with *Show* | ✅ |
+| MT-36 | Home: tap the comments icon (it shows the count) | The comments of all repositories, newest first, each with type, text, file and lines. Tapping one opens the file at its lines: on the branch when the lines are unchanged, otherwise on the version it was written on | ✅ |
+| MT-37 | Home: delete a repository that has comments | The question says its unsent comments will be deleted too; after confirming they are gone from the list | ✅ |
+| MT-38 | Write a comment **in Arabic**, and one in the dark theme | Text reads right to left in the field, the panels and the list; colours stay readable | not run: `adb` cannot type Arabic and the emulator was kept in the light theme; **owner, on a phone** |

@@ -113,4 +113,33 @@
     <string name="token_expires_on">ينتهي الرمز في %1$s</string>
     <string name="token_expired_on">انتهى الرمز في %1$s</string>
     <string name="token_lacks_repo">هذا الرمز الكلاسيكي بلا صلاحية «repo»: لن تُفتح المستودعات الخاصة.</string>
+    <!-- التعليقات -->
+    <string name="save">حفظ</string>
+    <string name="edit">تعديل</string>
+    <string name="close">إغلاق</string>
+    <string name="undo">تراجع</string>
+    <string name="show">عرض</string>
+    <string name="comments">التعليقات</string>
+    <string name="comment_add">تعليق</string>
+    <string name="comment_hint">المس فقرة أو سطراً للتعليق عليه</string>
+    <string name="comment_line">السطر %1$s</string>
+    <string name="comment_lines">السطور %1$s</string>
+    <string name="comment_no_text">لا نص في هذه السطور. المس سطراً آخر.</string>
+    <string name="comment_extend">ضمّ الكتلة التالية</string>
+    <string name="comment_shrink">استبعاد الكتلة الأخيرة</string>
+    <string name="comment_type_note">ملاحظة</string>
+    <string name="comment_type_question">سؤال</string>
+    <string name="comment_type_suggestion">اقتراح</string>
+    <string name="comment_type_error">خطأ</string>
+    <string name="comment_body">تعليقك</string>
+    <string name="comment_suggestion">النص المقترح بدل هذه السطور</string>
+    <string name="comment_saved_locally">تُحفظ التعليقات على هذا الجهاز. إرسالها إلى GitHub يأتي في التحديث القادم.</string>
+    <string name="comment_saved">حُفظ التعليق على هذا الجهاز</string>
+    <string name="comment_updated">عُدّل التعليق</string>
+    <string name="comment_deleted">حُذف التعليق</string>
+    <string name="comment_not_sent">لم يُرسل بعد</string>
+    <string name="comments_unsent">لم تُرسل بعد: %1$d</string>
+    <string name="comments_outdated">تعليقات على نسخة سابقة من هذا الملف: %1$d</string>
+    <string name="comments_empty">لا تعليقات بعد. افتح ملفاً واضغط زر التعليق لتكتب واحداً.</string>
+    <string name="delete_repo_comments">وستُحذف معه تعليقاته التي لم تُرسل (%1$d).</string>
 </resources>

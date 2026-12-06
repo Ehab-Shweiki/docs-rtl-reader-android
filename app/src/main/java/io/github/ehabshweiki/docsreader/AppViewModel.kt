@@ -5,6 +5,11 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ehabshweiki.docsreader.core.AppState
+import io.github.ehabshweiki.docsreader.core.Comment
+import io.github.ehabshweiki.docsreader.core.CommentLines
+import io.github.ehabshweiki.docsreader.core.CommentMark
+import io.github.ehabshweiki.docsreader.core.CommentPlacement
+import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.GitCredentials
 import io.github.ehabshweiki.docsreader.core.GitErrorKind
 import io.github.ehabshweiki.docsreader.core.GitHubApi
@@ -77,6 +82,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _signIn = MutableStateFlow<SignInState>(SignInState.Idle)
     val signIn: StateFlow<SignInState> = _signIn
 
+    /** تعليقات المستخدم المحفوظة على الجهاز (comments.json)، الأقدم أولاً. */
+    private val _comments = MutableStateFlow(docs.comments.load())
+    val comments: StateFlow<List<Comment>> = _comments
+
     /** عناوين GitHub: الحقيقية دائماً في نسخة الإصدار. */
     val endpoints: GitHubEndpoints get() = DebugHooks.endpoints(getApplication())
 
@@ -105,6 +114,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         @OptIn(FlowPreview::class)
         viewModelScope.launch(Dispatchers.IO) {
             _state.drop(1).debounce(400).collect { docs.store.save(withScrolls(it)) }
+        }
+        // التعليقات تُكتب فور تغيّرها وبالترتيب: نص كتبه المستخدم لا ينتظر
+        viewModelScope.launch(Dispatchers.IO) {
+            _comments.drop(1).collect { docs.comments.save(it) }
         }
     }
 
@@ -352,6 +365,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 directions = s.directions.filterKeys { !it.startsWith("$id\u0000") },
             )
         }
+        _comments.update { list -> list.filterNot { it.repoId == id } }
         viewModelScope.launch(Dispatchers.IO) {
             repos.delete(entry)
             repos.register(_state.value.repos)
@@ -448,6 +462,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openUrl(url: String) {
         _external.tryEmit(url)
+    }
+
+    // ───────── التعليقات ─────────
+
+    fun newCommentId(): String = newId()
+
+    /** يحفظ تعليقاً جديداً، أو يستبدل تعليقاً بالمعرّف نفسه بعد تعديله. */
+    fun saveComment(comment: Comment) {
+        val isNew = _comments.value.none { it.id == comment.id }
+        _comments.update { list -> if (isNew) list + comment else list.map { if (it.id == comment.id) comment else it } }
+        message(str(if (isNew) R.string.comment_saved else R.string.comment_updated))
+    }
+
+    fun deleteComment(id: String) {
+        val index = _comments.value.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val removed = _comments.value[index]
+        _comments.update { list -> list.filterNot { it.id == id } }
+        message(str(R.string.comment_deleted), str(R.string.undo)) {
+            _comments.update { list -> if (list.any { it.id == id }) list else list.toMutableList().apply { add(index.coerceAtMost(size), removed) } }
+        }
+    }
+
+    /** أين تُرسم تعليقات ملف على النسخة المعروضة منه؛ ما تغيّرت سطوره لا يعود هنا. */
+    suspend fun placeComments(repoId: String, path: String, commit: String): List<CommentMark> {
+        val mine = _comments.value.filter { it.repoId == repoId && it.path == path }
+        if (mine.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val git = repos.get(repoId) ?: return@withContext emptyList()
+            CommentPlacement.place(mine, commit) { c -> git.readFile(c, path)?.toString(Charsets.UTF_8) }
+        }
+    }
+
+    /**
+     * السطور التي اختارها المستخدم في العارض كما ستُحفظ: بلا أسطر فارغة في طرفيها، مع نصها.
+     * null إن لم يكن فيها نص.
+     */
+    suspend fun quoteLines(repoId: String, path: String, commit: String, range: LineRange): Pair<LineRange, String>? =
+        withContext(Dispatchers.IO) {
+            val text = runCatching { repos.get(repoId)?.readFile(commit, path)?.toString(Charsets.UTF_8) }.getOrNull()
+                ?: return@withContext null
+            val trimmed = CommentLines.trim(text, range) ?: return@withContext null
+            CommentLines.source(text, trimmed)?.let { trimmed to it }
+        }
+
+    /** يفتح الملف عند سطور تعليق: على الفرع الحالي إن بقيت السطور كما هي، وإلا على النسخة التي كُتب عليها. */
+    fun openComment(comment: Comment) {
+        val entry = repoEntry(comment.repoId) ?: return
+        viewModelScope.launch {
+            val onBranch = withContext(Dispatchers.IO) {
+                val git = repos.get(entry.id) ?: return@withContext null
+                val tip = runCatching { git.resolveCommit(entry.branch)?.name }.getOrNull() ?: return@withContext null
+                CommentPlacement.place(listOf(comment), tip) { c -> git.readFile(c, comment.path)?.toString(Charsets.UTF_8) }.firstOrNull()?.range
+            }
+            navigate(
+                if (onBranch != null) Location.File(entry.id, comment.path, null, line = onBranch.line, lineEnd = onBranch.lineEnd)
+                else Location.File(entry.id, comment.path, comment.commit, line = comment.line, lineEnd = comment.lineEnd),
+            )
+        }
     }
 
     // ───────── القراءة والإعدادات ─────────

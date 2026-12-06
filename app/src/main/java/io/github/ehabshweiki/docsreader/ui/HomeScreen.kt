@@ -26,10 +26,13 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -76,6 +79,7 @@ fun HomeScreen(env: ScreenEnv) {
     val vm = env.vm
     val ops by vm.operations.collectAsStateWithLifecycle()
     val prefill by vm.addRepoPrefill.collectAsStateWithLifecycle()
+    val comments by vm.comments.collectAsStateWithLifecycle()
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var branchFor by remember { mutableStateOf<RepoEntry?>(null) }
     var deleteFor by remember { mutableStateOf<RepoEntry?>(null) }
@@ -91,6 +95,13 @@ fun HomeScreen(env: ScreenEnv) {
         actions = {
             if (env.state.repos.isNotEmpty()) {
                 IconButton(onClick = { vm.fetchAll() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_all)) }
+            }
+            if (comments.isNotEmpty()) {
+                IconButton(onClick = { vm.navigate(Location.Comments) }) {
+                    BadgedBox(badge = { Badge { Text(comments.size.toString()) } }) {
+                        Icon(Icons.AutoMirrored.Outlined.Comment, stringResource(R.string.comments))
+                    }
+                }
             }
             IconButton(onClick = { vm.navigate(Location.Settings) }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
         },
@@ -152,7 +163,12 @@ fun HomeScreen(env: ScreenEnv) {
         AlertDialog(
             onDismissRequest = { deleteFor = null },
             title = { Text(repo.name) },
-            text = { Text(stringResource(R.string.delete_repo_confirm, repo.name)) },
+            text = {
+                val n = comments.count { it.repoId == repo.id }
+                val question = stringResource(R.string.delete_repo_confirm, repo.name)
+                val alsoComments = stringResource(R.string.delete_repo_comments, n)
+                Text(if (n > 0) "$question $alsoComments" else question)
+            },
             confirmButton = { TextButton(onClick = { vm.deleteRepo(repo.id); deleteFor = null }) { Text(stringResource(R.string.delete)) } },
             dismissButton = { TextButton(onClick = { deleteFor = null }) { Text(stringResource(R.string.cancel)) } },
         )

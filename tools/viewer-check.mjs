@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+/**
+ * Drives the built viewer page in headless Chromium, the way the app's WebView does, and
+ * checks what a person would do with comments: pick a block in comment mode, extend the
+ * selection, see the badges of saved comments, tap one.
+ *
+ * Usage: node tools/viewer-check.mjs [screenshot-dir]      (needs Playwright; not part of CI)
+ * Build the viewer first: (cd web && npm run build)
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const assets = path.join(root, 'app/src/main/assets/web');
+const shots = process.argv[2];
+
+const FILES = {
+  'docs/guide.md': [
+    '---', 'dir: rtl', '---', //                    1-3
+    '# دليل الفريق', //                            4
+    '', //                                         5
+    'الفقرة الأولى من الدليل،', //                  6
+    'ولها سطر ثانٍ.', //                            7
+    '', //                                         8
+    '- بند أول', //                                9
+    '- بند ثانٍ فيه [رابط](other.md)', //           10
+    '  - بند داخلي', //                            11
+    '', //                                         12
+    '```kotlin', //                                13
+    'val x = 1', //                                14
+    '```', //                                      15
+    '', //                                         16
+    '| العمود | القيمة |', //                      17
+    '|---|---|', //                                18
+    '| أ | 1 |', //                                19
+    '', //                                         20
+    'فقرة أخيرة.', //                              21
+  ].join('\n') + '\n',
+  'src/App.kt': 'package app\n\nfun main() {\n    println("مرحبا")\n}\n',
+};
+FILES['old/docs/guide.md'] = FILES['docs/guide.md'].replace('ولها سطر ثانٍ.', 'ولها سطر قديم.').replace('فقرة أخيرة.\n', '');
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const repo = /^\/repo\/r1\/([^/]+)\/(.+)$/.exec(decodeURIComponent(url.pathname));
+  if (repo) {
+    const body = FILES[(repo[1] === 'old' ? 'old/' : '') + repo[2]];
+    if (body === undefined) return res.writeHead(404).end();
+    return res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(body);
+  }
+  const file = path.join(assets, path.basename(url.pathname));
+  if (!url.pathname.startsWith('/assets/web/') || !fs.existsSync(file)) return res.writeHead(404).end();
+  const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(file)] ?? 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` }).end(fs.readFileSync(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 400, height: 760 }, deviceScaleFactor: 2, hasTouch: true });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+await page.addInitScript(() => {
+  window.__msgs = [];
+  window.Bridge = { postMessage: (json) => window.__msgs.push(JSON.parse(json)) };
+});
+await page.goto(`${origin}/assets/web/viewer.html`);
+
+let token = 0;
+async function open(req) {
+  token++;
+  await page.evaluate((r) => { window.__msgs.length = 0; window.viewer.open(r); }, {
+    token, rawBase: `${origin}/repo/r1`, repo: {}, direction: 'auto', granularity: 'word',
+    style: { fontSize: 16, lineHeight: 1.7, wrap: false }, labels: {}, rev: 'new', ...req,
+  });
+  await page.waitForFunction((t) => window.__msgs.some((m) => (m.type === 'rendered' || m.type === 'error') && m.token === t), token);
+  const err = (await msgs('error'))[0];
+  assert.equal(err, undefined, `viewer error: ${err?.message}`);
+}
+const msgs = (type) => page.evaluate((t) => window.__msgs.filter((m) => m.type === t), type);
+const last = async (type) => (await msgs(type)).pop();
+const clear = () => page.evaluate(() => { window.__msgs.length = 0; });
+const shot = async (name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
+const tapText = (text) => page.getByText(text, { exact: false }).first().tap();
+const selected = () => page.evaluate(() => Array.from(document.querySelectorAll('.cm-sel')).map((e) => e.tagName + ':' + e.dataset.line));
+let passed = 0;
+async function check(name, fn) {
+  await fn();
+  passed++;
+  console.log(`ok - ${name}`);
+}
+
+// ───────── Markdown ─────────
+await open({ kind: 'markdown', path: 'docs/guide.md' });
+
+await check('outside comment mode a tap on text selects nothing, and a link is followed', async () => {
+  await tapText('الفقرة الأولى');
+  assert.equal(await last('select'), undefined);
+  await page.getByText('رابط').tap();
+  assert.equal((await last('link')).target.path, 'docs/other.md');
+});
+
+await check('in comment mode a tap picks the paragraph with its source lines', async () => {
+  await clear();
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await tapText('الفقرة الأولى');
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
+  assert.deepEqual(await selected(), ['P:5']);
+  await shot('1-selected-paragraph');
+});
+
+await check('a link is not followed in comment mode; its list item is picked', async () => {
+  await clear();
+  await page.getByText('رابط').tap();
+  assert.equal(await last('link'), undefined);
+  // البند الثاني يضم البند الداخلي؛ السطر الفارغ بعده لا يدخل
+  assert.deepEqual(await last('select'), { type: 'select', line: 10, lineEnd: 11 });
+});
+
+await check('the inner list item is picked alone', async () => {
+  await tapText('بند داخلي');
+  assert.deepEqual(await last('select'), { type: 'select', line: 11, lineEnd: 11 });
+});
+
+await check('extending adds the next block, shrinking removes it', async () => {
+  await tapText('الفقرة الأولى');
+  await page.evaluate(() => window.viewer.extendSelection(1));
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 9 });
+  await page.evaluate(() => window.viewer.extendSelection(1));
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 11 });
+  assert.deepEqual(await selected(), ['P:5', 'UL:8']);
+  await shot('2-extended');
+  await page.evaluate(() => window.viewer.extendSelection(-1));
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 9 });
+  await page.evaluate(() => { window.viewer.extendSelection(-1); window.viewer.extendSelection(-1); });
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
+});
+
+await check('a code block and a table row are picked by their lines', async () => {
+  await tapText('val x');
+  assert.deepEqual(await last('select'), { type: 'select', line: 13, lineEnd: 15 });
+  await page.locator('td', { hasText: 'أ' }).first().tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 19, lineEnd: 19 });
+});
+
+await check('leaving comment mode clears the selection', async () => {
+  await page.evaluate(() => window.viewer.setCommentMode(false));
+  assert.deepEqual(await selected(), []);
+});
+
+await check('saved comments show as badges on their blocks; a tap reports their ids', async () => {
+  await page.evaluate(() => window.viewer.setComments([
+    { id: 'c1', line: 6, lineEnd: 7, type: 'question' },
+    { id: 'c2', line: 6, lineEnd: 7, type: 'note' },
+    { id: 'c3', line: 11, lineEnd: 11, type: 'error' },
+    { id: 'c4', line: 13, lineEnd: 15, type: 'suggestion' },
+    { id: 'c5', line: 19, lineEnd: 19, type: 'note' },
+    { id: 'c6', line: 4, lineEnd: 7, type: 'note' },
+  ]));
+  const badges = await page.evaluate(() => Array.from(document.querySelectorAll('.cm-badge')).map((b) => `${b.parentElement.tagName}:${b.dataset.ids}:${b.textContent}`));
+  assert.deepEqual(badges, ['H1:c6:💬', 'P:c1,c2:💬 2', 'LI:c3:💬', 'DIV:c4:💬', 'TD:c5:💬']);
+  await shot('3-badges');
+  await clear();
+  await page.locator('.cm-badge', { hasText: '2' }).tap();
+  assert.deepEqual(await last('comments'), { type: 'comments', ids: ['c1', 'c2'] });
+  assert.equal(await last('select'), undefined);
+});
+
+await check('setting the comments again replaces the badges', async () => {
+  await page.evaluate(() => window.viewer.setComments([{ id: 'c3', line: 11, lineEnd: 11, type: 'error' }]));
+  assert.equal(await page.locator('.cm-badge').count(), 1);
+  assert.equal(await page.locator('.cm-has').count(), 1);
+  await page.evaluate(() => window.viewer.setComments([]));
+  assert.equal(await page.locator('.cm-badge, .cm-badge-row, .cm-has').count(), 0);
+});
+
+// ───────── شيفرة ─────────
+await open({ kind: 'code', path: 'src/App.kt' });
+await check('in a code file one line is picked, and extended line by line', async () => {
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await tapText('println');
+  assert.deepEqual(await last('select'), { type: 'select', line: 4, lineEnd: 4 });
+  await page.evaluate(() => window.viewer.extendSelection(1));
+  assert.deepEqual(await last('select'), { type: 'select', line: 4, lineEnd: 5 });
+  await page.evaluate(() => window.viewer.setComments([{ id: 'k1', line: 3, lineEnd: 3, type: 'note' }]));
+  assert.equal(await page.locator('tr#L3 .cm-badge').count(), 1);
+  await shot('4-code');
+});
+await check('an empty line of a code file is not picked', async () => {
+  await page.evaluate(() => window.viewer.clearSelection());
+  const before = (await msgs('select')).length;
+  await page.locator('tr#L2').click({ position: { x: 60, y: 4 } });
+  assert.equal((await msgs('select')).length, before);
+  assert.equal(await page.locator('.cm-sel').count(), 0);
+});
+
+// ───────── مقارنة Markdown ─────────
+await open({ kind: 'mdDiff', path: 'docs/guide.md', baseRev: 'old', basePath: 'docs/guide.md' });
+await check('in a rendered diff the lines are those of the new version; removed text cannot be picked', async () => {
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await tapText('فقرة أخيرة');
+  assert.deepEqual(await last('select'), { type: 'select', line: 21, lineEnd: 21 });
+  await tapText('الفقرة الأولى');
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
+  await shot('5-diff');
+});
+
+// ───────── مقارنة شيفرة ─────────
+await open({ kind: 'codeDiff', path: 'docs/guide.md', baseRev: 'old', basePath: 'docs/guide.md' });
+await check('in a code diff a deleted row cannot be picked, an added row can', async () => {
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await clear();
+  await page.locator('tr', { hasText: 'ولها سطر قديم' }).first().tap();
+  assert.equal(await last('select'), undefined);
+  await page.locator('tr', { hasText: 'ولها سطر ثانٍ' }).first().tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 7, lineEnd: 7 });
+});
+
+await check('opening another file leaves comment mode', async () => {
+  await open({ kind: 'markdown', path: 'docs/guide.md' });
+  await tapText('الفقرة الأولى');
+  assert.equal(await last('select'), undefined);
+});
+
+assert.deepEqual(errors, [], 'page errors');
+console.log(`${passed} checks passed`);
+await browser.close();
+server.close();

@@ -19,6 +19,11 @@ sealed interface Location {
     @SerialName("settings")
     data object Settings : Location
 
+    /** تعليقات المستخدم المحفوظة على الجهاز، من كل المستودعات. */
+    @Serializable
+    @SerialName("comments")
+    data object Comments : Location
+
     @Serializable
     @SerialName("dir")
     data class Dir(override val repoId: String, val path: String = "", val rev: String? = null) : Location

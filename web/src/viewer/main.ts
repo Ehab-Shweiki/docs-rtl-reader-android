@@ -6,6 +6,7 @@ import { createRenderer } from '../core/renderer';
 import { renderDiff, Granularity } from '../core/diff';
 import { Direction, dominantDirection, stripFrontMatter } from '../core/rtl';
 import { renderCode, renderCodeDiff } from '../core/code';
+import { createComments } from './comments';
 import { encodePath, isMarkdown, LinkTarget, RepoIdentity, resolveLink, dirname, normalizePath } from '../core/paths';
 
 type Kind = 'markdown' | 'code' | 'image' | 'binary' | 'mdDiff' | 'codeDiff';
@@ -56,6 +57,8 @@ function post(msg: Record<string, unknown>): void {
   if (b?.postMessage) b.postMessage(json);
   else b?.post?.(json);
 }
+
+const comments = createComments(content, post);
 
 function rawUrl(rev: string, path: string): string {
   return `${current!.rawBase}/${encodeURIComponent(rev)}/${encodePath(path)}`;
@@ -116,6 +119,7 @@ function mount(html: string, rev: string, path: string): void {
 async function open(req: OpenRequest): Promise<void> {
   current = req;
   changeIndex = -1;
+  comments.reset();
   setStyle(req.style);
   document.body.dataset.kind = req.kind;
   try {
@@ -171,6 +175,7 @@ async function render(req: OpenRequest): Promise<RenderResult> {
     const dir = mode === 'auto' ? dominantDirection(body.trim() ? body : stripFrontMatter(base ?? '').body) : mode;
     content.className = 'markdown-body';
     content.setAttribute('dir', dir);
+    comments.setSource(body);
     if (req.kind === 'markdown') {
       mount(frontMatterHtml(newText) + md.render(body, { direction: mode }), req.rev, req.path);
       return { dir, dirSource };
@@ -296,6 +301,11 @@ function targetFor(a: HTMLAnchorElement): LinkTarget | undefined {
 
 document.addEventListener('click', (e) => {
   const el = e.target as Element;
+  // شارة تعليق، أو اختيار كتلة في وضع التعليق: لا يُتبع رابط ولا يُفتح طيّ
+  if (comments.tapBadge(el) || comments.tap(el)) {
+    e.preventDefault();
+    return;
+  }
   const fold = el.closest?.('tr.fold') as HTMLElement | null;
   if (fold) {
     content.querySelectorAll(`.f${fold.dataset.fold}`).forEach((r) => r.classList.remove('folded'));
@@ -322,6 +332,7 @@ document.addEventListener('click', (e) => {
 let longPressTimer: number | undefined;
 let longPressFired = false;
 function longPress(a: HTMLAnchorElement): void {
+  if (comments.mode) return;
   const t = targetFor(a);
   if (!t || t.kind === 'ignore' || t.kind === 'anchor') return;
   longPressFired = true;
@@ -364,6 +375,10 @@ const api = {
   gotoChange,
   scrollToAnchor,
   setStyle,
+  setCommentMode: comments.setMode,
+  setComments: comments.setComments,
+  extendSelection: comments.extendSelection,
+  clearSelection: comments.clearSelection,
   scrollY: () => Math.round(window.scrollY),
   // للاختبار والتشخيص
   _resolve: (href: string, path: string) => resolveLink(href, path, current?.repo),

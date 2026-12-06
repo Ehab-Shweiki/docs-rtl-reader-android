@@ -9,8 +9,8 @@
 
 | Part | Language | Owns | Depends on | Tests |
 | --- | --- | --- | --- | --- |
-| [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution. Bundled into one script the app ships as an asset | markdown-it, diff, highlight.js | `npm test` (Node) |
-| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client | JGit, kotlinx.serialization | `./gradlew :core:test` |
+| [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones. Bundled into one script the app ships as an asset | markdown-it, diff, highlight.js | `npm test` (Node) |
+| [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; comments (model, store, following lines between versions) | JGit, kotlinx.serialization | `./gradlew :core:test` |
 | [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store | `core`, the built `web` bundle | on a device |
 | [`buildSrc/`](../buildSrc) | Kotlin (Gradle) | A bytecode rewrite applied to JGit at build time ([ADR-0002](adr/0002-jgit-bare-clones.md)) | AGP instrumentation API | the API scan in the [test strategy](testing/README.md#api-level-scan) |
 
@@ -20,12 +20,14 @@ flowchart LR
     UI[Compose screens] --> VM[AppViewModel]
     VM --> RM[RepoManager]
     VM --> TS[TokenStore<br/>Android Keystore]
+    VM --> CS
     UI --> WV[ViewerWebView<br/>one per tab]
   end
   subgraph core [core - JVM]
     GR[GitRepo<br/>JGit, bare clones]
     MD[Model + StateStore]
     GH[GitHubApi]
+    CS[CommentStore<br/>CommentPlacement]
   end
   subgraph web [web - viewer bundle]
     V[viewer.js<br/>render, diff, highlight, links]
@@ -44,12 +46,12 @@ flowchart LR
 
 | From -> to | Contract | Where |
 | --- | --- | --- |
-| app -> viewer | `window.viewer.open(request)` with an `OpenRequest` (kind, path, revisions, direction, style, labels); also `gotoChange`, `setStyle` | [main.ts](../web/src/viewer/main.ts), [ViewerRequests.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerRequests.kt) |
-| viewer -> app | Messages over the bridge: `ready`, `rendered`, `error`, `link`, `scroll`, `brokenAnchor` | [ViewerWebView.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerWebView.kt) |
+| app -> viewer | `window.viewer.open(request)` with an `OpenRequest` (kind, path, revisions, direction, style, labels); also `gotoChange`, `setStyle`; for comments `setCommentMode`, `extendSelection`, `setComments([{id, line, lineEnd, type}])` | [main.ts](../web/src/viewer/main.ts), [ViewerRequests.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerRequests.kt) |
+| viewer -> app | Messages over the bridge: `ready`, `rendered`, `error`, `link`, `scroll`, `brokenAnchor`; for comments `select` (the picked lines) and `comments` (the ids behind a tapped badge) | [ViewerWebView.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerWebView.kt) |
 | viewer -> repository files | `GET https://appassets.androidplatform.net/repo/<repoId>/<rev>/<path>`, answered from git objects; a revision that is a commit id is cached for ever | same |
 | app -> git | `GitRepo`: clone, fetch, list, read, log, file history, changed files. Read only: the app never commits or pushes | [GitRepo.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitRepo.kt) |
 | app -> GitHub | `GitHubApi` over HTTPS with the user's token. The token goes to `api.github.com`, and to `github.com` when git asks for it (`GitCredentials` answers for that host only) | [GitHubApi.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitHubApi.kt), [GitAuth.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitAuth.kt), [ADR-0004](adr/0004-github-token-auth.md) |
-| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones), `account.bin` (the encrypted token) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt) |
+| app -> disk | `state.json` (repositories, tabs, read marks, settings, the account's login), `repos/<id>/` (bare clones), `account.bin` (the encrypted token), `comments.json` (the user's comments) | [StateStore.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt), [Comments.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/Comments.kt) |
 
 ## Main flows
 
@@ -73,6 +75,17 @@ or an update of a `https://github.com/...` repository offers the token when the 
 asks for it. When git is refused, the app asks GitHub whether the token itself is still
 accepted, to tell "token expired" (it signs out) from "token does not include this
 repository".
+
+**Comment.** Every rendered element carries the source lines it came from
+(`data-line`, `data-line-end`). In comment mode a tap picks the innermost block (a
+line, in code) and the viewer posts `select` with 1-based lines of the version shown.
+The app reads those lines from git, trims blank edges and shows the composer **under**
+the WebView, in the same window, so the text stays visible. A saved comment holds the
+repository, path, **commit id**, lines, type, text and the quoted source
+([ADR-0005](adr/0005-comment-targets.md)). After every render the app works out where
+the file's comments sit on the commit shown (`CommentPlacement`: same commit, or
+followed through a diff) and sends the marks to the viewer; those whose lines changed
+are counted as outdated instead.
 
 **Update.** `fetch` moves the branch refs of the bare clone; nothing can conflict
 because there is no working tree. The list of changed files between the old and the new

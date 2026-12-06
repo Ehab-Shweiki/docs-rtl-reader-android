@@ -117,6 +117,8 @@ export function createRenderer(opts: RendererOptions): MarkdownIt {
       const t = tokens[i];
       if (t.map && t.nesting >= 0 && !env.noLines) {
         t.attrSet('data-line', String(t.map[0] + offset));
+        // نهاية الكتلة (خارجة): يحتاجها التعليق ليعرف سطور الكتلة كلها
+        t.attrSet('data-line-end', String(t.map[1] + offset));
         t.attrJoin('class', 'code-line');
       }
       if (t.type === 'fence' || t.type === 'code_block') {
