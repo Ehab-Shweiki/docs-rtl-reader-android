@@ -12,7 +12,7 @@
 
 | | |
 | --- | --- |
-| Version | 0.1.0 (reader and compare); 0.2.0 is phase 3 and is **prepared, not published** ([notes](releases/0.2.0.md), run the [release workflow](releases/README.md)). The owner tagged `v0.1.0` on `cfa77c0`, so that release already carries phase 3 up to P3.4 |
+| Version | 0.1.0 (reader and compare); 0.2.0 is phase 3 and is **prepared, not published** ([notes](releases/0.2.0.md), run the [release workflow](releases/README.md)). The owner tagged `v0.1.0` on `cfa77c0` (phase 3 up to P3.4) and `v0.1.1` on `ff41742` (up to P3.6) |
 | Done in phase 3 | [P3.1](roadmap/phase-3-review.md#p31) GitHub account with a personal access token; [P3.2](roadmap/phase-3-review.md#p32) write a comment, kept on the device; [P3.3](roadmap/phase-3-review.md#p33) send comments to GitHub; [P3.4](roadmap/phase-3-review.md#p34) show the comments already on GitHub, and reply; [P3.5](roadmap/phase-3-review.md#p35) sign in with GitHub (a GitHub App, device flow); [P3.6](roadmap/phase-3-review.md#p36) choose a repository from the account |
 | Current step | none open. The phase's exit waits for the [owner](#waits-for-the-owner) |
 | Next | the owner's GitHub App and run on the real GitHub, version 0.2.0 when the owner decides, then [phase 4](roadmap/phase-4-polish.md) |
@@ -76,7 +76,7 @@ list is in the [README](../README.md#الميزات).
 | 4 | **Send comments to the real GitHub** from the phone: a review comment, a suggestion on two lines, a commit comment, an issue ([MT-52](testing/manual.md)); tell the session what github.com shows | The three forms were exercised against a fake server written from GitHub's documentation, in particular a review comment bound to a commit that is not the newest of the pull request |
 | 5 | **Read and answer comments on the real GitHub**: write a review comment and a commit comment on github.com, *Update* in the app, reply to both, then push a change to a commented line ([MT-64](testing/manual.md)) | The names of the fields GitHub sends were taken from its documentation, and the fake server was written from the same reading |
 | 6 | Write a comment **in Arabic** on the phone, and look at the comment panels in the dark theme ([MT-38](testing/manual.md)) | `adb` cannot type Arabic into the emulator; only Latin text was typed there |
-| 7 | Decide when phase 3 becomes **version 0.2.0**: *Actions* -> *release* -> *Run workflow* -> `0.2.0` (tick *dry_run* first; edit [the notes](releases/0.2.0.md) if something changed, for instance once the GitHub App exists). The `v0.1.0` page still holds the older APK; this session cannot edit releases | A release is the owner's call, and this session may not create or change one |
+| 7 | Decide when phase 3 becomes **version 0.2.0**: *Actions* -> *release* -> *Run workflow* -> `0.2.0` (tick *dry_run* first; edit [the notes](releases/0.2.0.md) if something changed, for instance once the GitHub App exists). The page `v0.1.1` (tag on `ff41742`, published by the owner) already holds the APK with phase 3 up to P3.6 | A release is the owner's call, and this session may not create or change one |
 | 8 | The VS Code extension has the same bug fixed here in `a538d90` (a changed image description breaks the word diff) | It is another repository; no change was asked for there |
 
 Done by the owner on 2026-12-06: the APK on a real phone ("works excellently"), and

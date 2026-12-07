@@ -62,4 +62,5 @@ time (copy the last file); *what was not tried yet* is the honest list from
 | Version | Notes | Status |
 | --- | --- | --- |
 | 0.2.0 | [0.2.0.md](0.2.0.md) | prepared, **not published**: waits for the owner to run the workflow |
+| 0.1.1 | no notes file (published before this folder) | published by the owner, tag `v0.1.1` on `ff41742` (phase 3 up to P3.6); the APK inside still says versionName 0.1.0 |
 | 0.1.0 | no notes file (published before this folder) | published, tag `v0.1.0` on `cfa77c0` |

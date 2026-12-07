@@ -8,7 +8,7 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-07 | chore | 33 pass (not changed) | 63 pass (not changed) | not run (no app code changed) | not run | `tools/release-check.sh` run on 4 passing and 8 refused cases; both workflows parsed as YAML; the *release* workflow itself has **not run** |
+| this commit | 2026-12-07 | chore | 33 pass (not changed) | 63 pass (not changed) | not run (no app code changed) | not run | `tools/release-check.sh` run on 4 passing and 8 refused cases; both workflows parsed as YAML; the *release* workflow ran once on GitHub as a dry run (check and build pass, publishing skipped); its publishing step has **not run** |
 | `ff41742` | 2026-12-07 | P3.6 | 33 pass (not changed) | 63 pass | 6 pass (debug) | MT-76 - MT-88 ✅ against the fake GitHub; MT-89 (the real GitHub) waits for the owner | [P3.6](2026-12-07-p3.6.md) |
 | `ddf3a55` | 2026-12-06 | P3.5 | 33 pass (not changed) | 59 pass | 6 pass (debug) | MT-65 - MT-74 ✅ against the fake GitHub; MT-75 (the real GitHub) waits for the owner | [P3.5](2026-12-06-p3.5.md) |
 | `cfa77c0` | 2026-12-06 | P3.4 | 33 pass; 15 browser checks | 50 pass | 6 pass (debug) | MT-53 - MT-63 ✅ against the fake GitHub; MT-64 (the real GitHub) waits for the owner | [P3.4](2026-12-06-p3.4.md) |
