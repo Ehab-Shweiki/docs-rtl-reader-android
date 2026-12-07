@@ -12,6 +12,10 @@
     <string name="ok">موافق</string>
     <string name="open">فتح</string>
     <string name="update">تحديث</string>
+    <string name="read_summary_pull">قُرئ من GitHub: طلب السحب %1$d وفيه %2$d تعليق مراجعة، و%3$s تعليق على الـ commits.</string>
+    <string name="read_summary_no_pull">قُرئ من GitHub: %1$s تعليق على الـ commits، ولا طلب سحب مفتوح للفرع %2$s</string>
+    <string name="on_whole_commit">على الـ commit كله %1$s</string>
+    <string name="refresh_repo">تحديث من الخادم</string>
     <string name="update_all">تحديث الكل</string>
     <string name="delete">حذف</string>
     <string name="delete_repo_confirm">حذف النسخة المحلية من %1$s؟ ستُغلق التبويبات التي تعرضه.</string>
@@ -80,6 +84,10 @@
     <string name="wrap_code">التفاف أسطر الشيفرة الطويلة</string>
     <string name="diff_detail">دقة المقارنة</string>
     <string name="default_direction">اتجاه النص الافتراضي</string>
+    <string name="theme">السمة</string>
+    <string name="theme_system">النظام</string>
+    <string name="theme_light">فاتحة</string>
+    <string name="theme_dark">داكنة</string>
     <string name="about">حول التطبيق</string>
     <string name="version">الإصدار %1$s</string>
     <string name="label_front_matter">ترويسة الملف</string>

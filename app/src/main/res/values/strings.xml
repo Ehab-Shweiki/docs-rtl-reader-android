@@ -13,6 +13,10 @@
     <string name="open">Open</string>
     <string name="update">Update</string>
     <string name="update_all">Update all</string>
+    <string name="read_summary_pull">Read from GitHub: pull request #%1$d with %2$d review comments, and %3$s commit comments.</string>
+    <string name="read_summary_no_pull">Read from GitHub: %1$s commit comments, and no open pull request for the branch %2$s.</string>
+    <string name="on_whole_commit">Whole commit %1$s</string>
+    <string name="refresh_repo">Update from the server</string>
     <string name="delete">Delete</string>
     <string name="delete_repo_confirm">Delete the local copy of %1$s? Tabs showing it will be closed.</string>
     <string name="switch_branch">Switch branch</string>
@@ -80,6 +84,10 @@
     <string name="wrap_code">Wrap long code lines</string>
     <string name="diff_detail">Diff detail</string>
     <string name="default_direction">Default text direction</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="about">About</string>
     <string name="version">Version %1$s</string>
     <string name="label_front_matter">Front matter</string>

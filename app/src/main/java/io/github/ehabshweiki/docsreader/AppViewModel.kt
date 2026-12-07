@@ -67,6 +67,12 @@ import java.util.concurrent.ConcurrentHashMap
 
 enum class OpKind { CLONE, FETCH }
 
+/**
+ * نتيجة آخر قراءة لتعليقات GitHub: الـ Pull Request المفتوح للفرع (null إن لم يكن له) وعدد تعليقات المراجعة،
+ * وعدد تعليقات الـ commits (null إن فشلت قراءتها).
+ */
+data class ReadSummary(val branch: String, val pull: Int?, val reviewComments: Int, val commitComments: Int?, val at: Long)
+
 data class Operation(val kind: OpKind, val progress: Progress = Progress(), val reporter: ProgressReporter? = null)
 
 sealed interface SignInState {
@@ -124,6 +130,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** تعليقات قُرئت من GitHub، لكل مستودع (remote-comments.json): تبقى للقراءة بلا اتصال. */
     private val _remote = MutableStateFlow(docs.remoteComments.load())
     val remoteComments: StateFlow<Map<String, List<RemoteComment>>> = _remote
+
+    private val _readSummary = MutableStateFlow<Map<String, ReadSummary>>(emptyMap())
+    /** ماذا قُرئ من GitHub في آخر قراءة لكل مستودع (لا يُحفظ). */
+    val readSummary: StateFlow<Map<String, ReadSummary>> = _readSummary
 
     /** ما قُرئت تعليقاته من الـ commits في هذا التشغيل ("repoId sha"): يُقرأ كل منها مرة، ومن جديد بعد كل تحديث. */
     private val commitsRead: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -808,35 +818,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val entry = repoEntry(repoId) ?: return
         val remote = entry.remote?.takeIf { canSend(repoId) } ?: return
         val login = _state.value.account?.login ?: return
-        commitsRead.removeAll { it.startsWith("$repoId ") }
-        _comments.value.asSequence()
-            .filter { it.repoId == repoId && it.sent?.target == CommentTarget.COMMIT }
-            .map { it.commit }.distinct().toList().takeLast(MAX_COMMITS_READ)
-            .forEach { readCommitComments(repoId, it) }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                withGitHub { CommentFetcher(it, remote).review(entry.branch) }
+                withGitHub { api ->
+                    val fetcher = CommentFetcher(api, remote)
+                    // تعليقات الـ commits كلها (لا ما علّق عليه المستخدم وحده)؛ فشلها لا يُسقط قراءة المراجعة
+                    fetcher.readReview(entry.branch) to runCatching { fetcher.commits() }
+                }
             } ?: return@launch
-            result.onSuccess { list ->
+            result.onSuccess { (review, commits) ->
                 // بُدّل الفرع أثناء القراءة: ما وصل يخص الفرع السابق
                 if (repoEntry(repoId)?.branch != entry.branch) return@onSuccess
-                val known = _remote.value[repoId].orEmpty().filter { it.target == CommentTarget.REVIEW }.map { it.id }.toSet()
-                replaceRemote(repoId, { it.target == CommentTarget.REVIEW }, list)
-                val fresh = list.count { it.id !in known && it.author != login }
+                val known = _remote.value[repoId].orEmpty().map { it.target to it.id }.toSet()
+                replaceRemote(repoId, { it.target == CommentTarget.REVIEW }, review.comments)
+                commits.onSuccess { list ->
+                    commitsRead.removeAll { it.startsWith("$repoId ") }
+                    list.forEach { commitsRead.add("$repoId ${it.anchor.commit}") }
+                    replaceRemote(repoId, { it.target == CommentTarget.COMMIT }, list)
+                }
+                val commitList = commits.getOrNull()
+                _readSummary.update {
+                    it + (repoId to ReadSummary(entry.branch, review.pull, review.comments.size, commitList?.size, System.currentTimeMillis()))
+                }
+                val fresh = (review.comments + commitList.orEmpty()).count { (it.target to it.id) !in known && it.author != login }
                 if (fresh > 0) {
                     message(str(R.string.comments_new_on_github, entry.name, fresh), str(R.string.show)) {
                         if (activeTab?.location != Location.Comments) navigate(Location.Comments)
                     }
                 }
-            }.onFailure { e ->
-                val github = e as? GitHubException
-                when {
-                    github?.kind == GitHubErrorKind.UNAUTHORIZED -> signedOutByGitHub()
-                    // صلاحية ناقصة: يُقال مرة مع التحديث. انقطاع الاتصال لا يُذكر: المحفوظ يبقى معروضاً
-                    github?.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission != null ->
-                        message(str(R.string.comments_read_permission, github.requiredPermission.orEmpty()), str(R.string.github_account)) { navigate(Location.Settings) }
-                }
-            }
+                commits.exceptionOrNull()?.let { reportCommentsReadFailure(it) }
+            }.onFailure { reportCommentsReadFailure(it) }
+        }
+    }
+
+    private fun reportCommentsReadFailure(e: Throwable) {
+        val github = e as? GitHubException
+        when {
+            github?.kind == GitHubErrorKind.UNAUTHORIZED -> signedOutByGitHub()
+            // صلاحية ناقصة: يُقال مرة مع التحديث. انقطاع الاتصال لا يُذكر: المحفوظ يبقى معروضاً
+            github?.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission != null ->
+                message(str(R.string.comments_read_permission, github.requiredPermission.orEmpty()), str(R.string.github_account)) { navigate(Location.Settings) }
         }
     }
 
@@ -871,6 +892,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openThread(repoId: String, thread: RemoteThread) {
         val entry = repoEntry(repoId) ?: return
         val root = thread.root
+        // تعليق على الـ commit كله: لا ملف يُفتح، فيُفتح على GitHub
+        if (root.path.isEmpty()) return openUrl(root.url)
         viewModelScope.launch {
             val target = withContext(Dispatchers.IO) {
                 val git = repos.get(entry.id) ?: return@withContext null

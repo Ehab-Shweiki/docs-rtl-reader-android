@@ -244,6 +244,14 @@ await check('opening another file leaves comment mode', async () => {
   assert.equal(await last('select'), undefined);
 });
 
+await check('the theme the app chooses is the one drawn, whatever the browser prefers', async () => {
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await open({ kind: 'markdown', path: 'docs/guide.md', style: { fontSize: 16, lineHeight: 1.7, wrap: false, theme: 'dark' } });
+  assert.equal(await bg(), 'rgb(13, 17, 23)');
+  await open({ kind: 'markdown', path: 'docs/guide.md', style: { fontSize: 16, lineHeight: 1.7, wrap: false, theme: 'light' } });
+  assert.equal(await bg(), 'rgb(255, 255, 255)');
+});
+
 assert.deepEqual(errors, [], 'page errors');
 console.log(`${passed} checks passed`);
 await browser.close();

@@ -17,6 +17,21 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.7 Fixes after the owner's run
+
+- **The repository card** no longer squeezes its text: a long branch name is cut with
+  dots on one line, and "last updated" drops under it when the line is narrow.
+- **Theme**: *Settings* -> *Theme* chooses System, Light or Dark. The documents, the
+  screens and the icons of the status and navigation bars follow it.
+- **The message bar** (for instance after sending an issue) is **swiped aside** to go.
+- **Update from inside a file**: *More* -> *Update from the server* fetches the
+  repository and draws the open file again, with a progress line, without leaving it.
+- **Comments written on github.com on any commit are read** after an update, not only
+  those on commits you commented on. A comment on a whole commit (no file) is listed in
+  *Comments* and opens on GitHub. *Comments* also says what was read: the pull request
+  number and its review comments, or that the branch has **no open pull request**, and
+  how many commit comments.
+
 ### P3.6 Choose a repository from the account
 
 - *Add repository* is now a **screen**: the link field as before, and under it **the

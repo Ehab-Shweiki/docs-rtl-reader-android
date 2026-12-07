@@ -486,6 +486,10 @@ class FakeGitHub(
             val stored = JsonObject(root.filterKeys { it !in setOf("id", "body", "user", "created_at", "html_url") } + ("in_reply_to_id" to root["id"]!!))
             return created("reply", sent, "$web/pull/$number#discussion_r$id", store = reviewComments, stored = stored)
         }
+        if (rest == "comments" && method == "GET") {
+            if (!allowed("contents", "read")) return
+            return list(commitComments.filter { it.text("_repo") == repo })
+        }
         COMMIT_COMMENTS.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
             if (!allowed("contents", "read")) return
             val sha = m.groupValues[1]

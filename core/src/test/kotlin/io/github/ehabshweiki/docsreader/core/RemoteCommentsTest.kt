@@ -229,7 +229,9 @@ class RemoteCommentsTest {
         }
 
         val list = fetcher().commit(changed)
-        val only = list.single()
+        // الذي على سطر محذوف لا يُعرض؛ والذي على الـ commit كله يُحفظ بمسار فارغ
+        assertEquals("", list.single { it.id == 77L }.path)
+        val only = list.single { it.path.isNotEmpty() }
         assertEquals(onLine.id, only.id)
         assertEquals(CommentTarget.COMMIT, only.target)
         assertEquals(Anchor(changed, 4, 4), only.anchor)
@@ -238,9 +240,48 @@ class RemoteCommentsTest {
         assertEquals(onLine.url, only.url)
 
         // يُرسم على آخر نسخة من الفرع أيضاً: السطر لم يتغيّر بعده
-        val mark = RemotePlacement.place(RemoteThread.of(list), head, read("docs/guide.md")).single()
+        val mark = RemotePlacement.place(RemoteThread.of(list.filter { it.path.isNotEmpty() }), head, read("docs/guide.md")).single()
         assertEquals(LineRange(4, 4), mark.range)
         assertTrue("another commit has no comments", fetcher().commit(head).isEmpty())
+    }
+
+    @Test
+    fun commentsOnAnyCommitOfTheRepositoryAreRead() {
+        assumeTrue("needs git", FakeGitHub.gitAvailable())
+        // لا تعليق: لا يُطلب شيء من الـ diff
+        assertTrue(fetcher().commits().isEmpty())
+
+        // تعليقات كتبها غيري على commit لم أعلّق عليه أنا، وعلى commit آخر، وعلى الـ commit كله
+        val onChanged = api(other).createCommitComment(remote, changed, "docs/guide.md", 6, "السطر الرابع غير واضح")
+        val onHead = api(other).createCommitComment(remote, head, "docs/notes.md", 1, "ملاحظة على الملف الجديد")
+        fake.commitComments += buildJsonObject {
+            put("_repo", "team/handbook"); put("id", 77); put("commit_id", head); put("body", "أحسنتم")
+            put("path", JsonNull); put("position", JsonNull); put("line", JsonNull)
+            putJsonObject("user") { put("login", "reviewer") }
+            put("created_at", "2026-12-06T10:00:00Z"); put("html_url", "https://github.example/c77")
+        }
+
+        val byId = fetcher().commits().associateBy { it.id }
+        assertEquals(setOf(onChanged.id, onHead.id, 77L), byId.keys)
+        assertEquals(Anchor(changed, 4, 4), byId[onChanged.id]!!.anchor)
+        assertEquals(Anchor(head, 1, 1), byId[onHead.id]!!.anchor)
+        assertEquals("docs/notes.md", byId[onHead.id]!!.path)
+        // ما على الـ commit كله بلا ملف: مسار فارغ، ورابط يُفتح على GitHub
+        assertEquals("", byId[77L]!!.path)
+        assertEquals("https://github.example/c77", byId[77L]!!.url)
+        assertTrue(byId.values.all { it.target == CommentTarget.COMMIT })
+    }
+
+    @Test
+    fun theReviewReadSaysWhichPullRequestWasRead() {
+        assumeTrue("needs git", FakeGitHub.gitAvailable())
+        val empty = fetcher().readReview("feature")
+        assertEquals(7, empty.pull)
+        assertTrue(empty.comments.isEmpty())
+        // فرع بلا Pull Request مفتوح: يُعرف ذلك ولا يُظن أنه بلا تعليقات
+        val none = fetcher().readReview("main")
+        assertNull(none.pull)
+        assertTrue(none.comments.isEmpty())
     }
 
     @Test

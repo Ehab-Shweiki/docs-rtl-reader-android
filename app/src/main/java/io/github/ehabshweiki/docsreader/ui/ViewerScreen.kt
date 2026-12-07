@@ -119,10 +119,11 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     var shown by remember(loc) { mutableStateOf<ViewerSpec?>(null) }
 
     // بناء طلب العرض (قراءة من Git خارج الخيط الرئيسي) ثم عرضه
-    LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt) {
+    val dark = LocalDarkTheme.current
+    LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt, dark) {
         val spec: ViewerSpec? = withContext(Dispatchers.IO) {
             val git = vm.repos.get(repo.id) ?: return@withContext null
-            ViewerRequests.build(env.state, git, repo, loc, env.tab.current.scrollY, labels)
+            ViewerRequests.build(env.state, git, repo, loc, env.tab.current.scrollY, labels, dark)
         }
         if (spec == null) {
             ui.loading = false
@@ -141,6 +142,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     // ───── التعليقات: علاماتها على المعروض، والسطور المختارة، ولوحة الكتابة ─────
     val allComments by vm.comments.collectAsStateWithLifecycle()
+    // تحديث المستودع من داخل العارض: يُعاد العرض وحده عند انتهائه (repo.lastFetchedAt)
+    val fetching = vm.operations.collectAsStateWithLifecycle().value.containsKey(repo.id)
     val allRemote by vm.remoteComments.collectAsStateWithLifecycle()
     val sending by vm.sending.collectAsStateWithLifecycle()
     val fileRemote = remember(allRemote, repo.id, path) { allRemote[repo.id].orEmpty().filter { it.path == path } }
@@ -214,7 +217,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         onBack = { vm.back() },
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
-        busy = ui.loading,
+        busy = ui.loading || fetching,
         floatingActionButton = {
             if (commentable && !ui.loading && !ui.commentMode && editing == null && replying == null && !panelOpen) {
                 SmallFloatingActionButton(onClick = { webView.setCommentMode(true) }) {
@@ -248,6 +251,11 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.refresh_repo)) },
+                        enabled = !fetching,
+                        onClick = { menu = false; vm.fetch(repo.id) },
+                    )
                     when (loc) {
                         is Location.File -> if (isMarkdown) {
                             DropdownMenuItem(

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.BuildConfig
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.TextDirection
+import io.github.ehabshweiki.docsreader.core.ThemeMode
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -74,6 +75,17 @@ fun SettingsScreen(env: ScreenEnv) {
                         onClick = { vm.updateSettings { it.copy(granularity = value) } },
                         shape = SegmentedButtonDefaults.itemShape(i, gran.size),
                     ) { Text(stringResource(label)) }
+                }
+            }
+            Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleSmall)
+            val themes = listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                themes.forEachIndexed { i, (value, label) ->
+                    SegmentedButton(
+                        selected = s.theme == value,
+                        onClick = { vm.updateSettings { it.copy(theme = value) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, themes.size),
+                    ) { Text(stringResource(label), maxLines = 1) }
                 }
             }
             Text(stringResource(R.string.default_direction), style = MaterialTheme.typography.titleSmall)

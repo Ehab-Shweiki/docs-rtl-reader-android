@@ -6,13 +6,19 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.ThemeMode
 import io.github.ehabshweiki.docsreader.ui.DocsTheme
 import io.github.ehabshweiki.docsreader.ui.MainScreen
 import io.github.ehabshweiki.docsreader.web.ViewerWebView
@@ -37,7 +43,19 @@ class MainActivity : ComponentActivity() {
         DebugHooks.onIntent(this, intent)
         pool = WebViewPool(this, host)
         if (savedInstanceState == null) handleIntent(intent)
-        setContent { DocsTheme { MainScreen(vm, pool) } }
+        setContent {
+            val state by vm.state.collectAsState()
+            val theme = state.settings.theme
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (theme) { ThemeMode.SYSTEM -> systemDark; ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
+            // لون أيقونات شريطَي النظام يتبع السمة المختارة لا سمة النظام
+            DisposableEffect(dark) {
+                val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose {}
+            }
+            DocsTheme(theme) { MainScreen(vm, pool) }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.external.collect { openExternal(it) }

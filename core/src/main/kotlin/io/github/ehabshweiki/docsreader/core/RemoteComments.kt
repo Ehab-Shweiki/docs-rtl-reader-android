@@ -86,38 +86,57 @@ class RemoteCommentStore(private val file: File) {
     }
 }
 
+/** نتيجة قراءة المراجعة: رقم الـ Pull Request المفتوح للفرع (null إن لم يكن له واحد) وتعليقاته. */
+data class ReviewRead(val pull: Int?, val comments: List<RemoteComment>)
+
 /** يقرأ من GitHub التعليقات التي تُعرض في مواضعها. يرمي [GitHubException] إن رفض GitHub أو انقطع الاتصال. */
 class CommentFetcher(private val api: GitHubApi, private val remote: RemoteIdentity) {
     /** تعليقات المراجعة على الـ Pull Request المفتوح للفرع؛ قائمة فارغة إن لم يكن له واحد. */
-    fun review(branch: String): List<RemoteComment> {
-        val pull = api.openPull(remote, branch) ?: return emptyList()
-        return api.reviewComments(remote, pull.number)
+    fun review(branch: String): List<RemoteComment> = readReview(branch).comments
+
+    /** كـ [review] مع رقم الـ Pull Request، ليُقال للمستخدم ماذا قُرئ بالضبط. */
+    fun readReview(branch: String): ReviewRead {
+        val pull = api.openPull(remote, branch) ?: return ReviewRead(null, emptyList())
+        return ReviewRead(pull.number, api.reviewComments(remote, pull.number))
     }
 
     /**
      * التعليقات على سطور من commit. موضعها عند GitHub رقم في diff الـ commit، فيُحوَّل إلى سطر
-     * من الملف بالـ diff نفسه. ما كان على سطر محذوف أو على الـ commit كله لا يُعرض.
+     * من الملف بالـ diff نفسه. ما كان على سطر محذوف لا يُعرض.
      * GitHub لا يجمعها في نقاشات: ما على السطر نفسه يُجعل هنا نقاشاً واحداً، أوله الأقدم.
      */
-    fun commit(sha: String): List<RemoteComment> {
-        val raw = api.commitComments(remote, sha)
+    fun commit(sha: String): List<RemoteComment> = convert(sha, api.commitComments(remote, sha))
+
+    /**
+     * تعليقات كل الـ commits في المستودع، لا ما علّق عليه المستخدم وحده: من كتب على commit من موقع GitHub
+     * يراه هنا بعد التحديث. تُطلب مسارات الـ diff لما له موضع في ملف فقط.
+     */
+    fun commits(): List<RemoteComment> =
+        api.repoCommitComments(remote).groupBy { it.sha }.flatMap { (sha, raw) -> convert(sha, raw) }
+
+    /**
+     * ما على سطر في ملف يُرسم في موضعه. ما على الـ commit كله بلا ملف يُحفظ بمسار فارغ (anchor.line = 0):
+     * لا يُرسم في ملف، ويُعرض في قائمة التعليقات ويُفتح على GitHub.
+     */
+    private fun convert(sha: String, raw: List<RawCommitComment>): List<RemoteComment> {
         if (raw.isEmpty()) return emptyList()
         val patches = HashMap<String, String?>()
         val placed = raw.mapNotNull { c ->
-            val path = c.path ?: return@mapNotNull null
-            val patch = if (c.position == null) null else patches.getOrPut(path) { api.commitPatch(remote, sha, path) }
+            val path = c.path
             val line = when {
+                path == null -> 0
                 c.position == null -> c.line
-                patch != null -> Patch.lineAt(patch, c.position)
-                else -> c.line
+                else -> patches.getOrPut(path) { api.commitPatch(remote, sha, path) }?.let { Patch.lineAt(it, c.position) } ?: c.line
             } ?: return@mapNotNull null
             RemoteComment(
-                id = c.id, target = CommentTarget.COMMIT, path = path, anchor = Anchor(sha, line, line),
+                id = c.id, target = CommentTarget.COMMIT, path = path.orEmpty(), anchor = Anchor(sha, line, line),
                 author = c.author, body = c.body, createdAt = c.createdAt, url = c.url,
             )
         }.sortedWith(compareBy({ it.createdAt }, { it.id }))
         val first = HashMap<Pair<String, Int>, Long>()
         return placed.map { c ->
+            // تعليقات الـ commit كله لا تُجمع: لكل منها نقاشه
+            if (c.path.isEmpty()) return@map c
             val root = first.getOrPut(c.path to c.anchor.line) { c.id }
             if (root == c.id) c else c.copy(replyTo = root)
         }

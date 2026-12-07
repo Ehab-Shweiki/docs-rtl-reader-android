@@ -43,12 +43,13 @@ object ViewerRequests {
         location: Location,
         scrollY: Int,
         labels: JSONObject,
+        dark: Boolean = false,
     ): ViewerSpec? {
         val s = state.settings
         val json = JSONObject()
             .put("rawBase", ViewerWebView.rawBase(entry.id))
             .put("granularity", s.granularity)
-            .put("style", JSONObject().put("fontSize", s.fontSize).put("lineHeight", s.lineHeight.toDouble()).put("wrap", s.wrapCode))
+            .put("style", JSONObject().put("fontSize", s.fontSize).put("lineHeight", s.lineHeight.toDouble()).put("wrap", s.wrapCode).put("theme", if (dark) "dark" else "light"))
             .put("labels", labels)
             .put("scrollY", scrollY)
         entry.remote?.let { json.put("repo", JSONObject().put("host", it.host).put("owner", it.owner).put("name", it.name)) }

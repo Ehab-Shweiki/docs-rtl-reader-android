@@ -157,3 +157,20 @@ with `curl` on `/_fake/install` ([how](README.md#fake-github)).
 | MT-87 | The permission withdrawn on GitHub (fake restarted), *Try again* | The account signs out with the "your sign-in has ended" message, and the section shows the sign-in again | same ✅ |
 | MT-88 | Sign in with a pasted token in Settings | The app goes to *Add repository*; the list holds what GitHub lists for the token's owner; there is no *Choose repositories on GitHub* | same ✅ |
 | MT-89 | **Real GitHub, on a phone** (with MT-75): after the sign-in the list shows the repositories the GitHub App is installed on; *Choose repositories on GitHub* opens GitHub's page for the app and the list follows the choice; with a pasted token the list shows your repositories | As MT-77, MT-80 and MT-88 | not run: needs the owner's GitHub App |
+
+## Fixes after the owner's run (P3.7)
+
+On an emulator or a phone: the debug build and the fake GitHub with a pull request
+(`--pull team/handbook=<branch>:main`). **Not run yet**: the session that built P3.7 had no
+emulator (no hardware acceleration), so only the JVM tests, the viewer check and the
+build ran ([report](reports/2026-12-07-p3.7.md)). Run these before the next release.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-90 | Clone a repository whose branch is long (`claude/android-docs-review-app-o86ym0`), look at the home screen in a narrow window and in the dark theme | The card keeps the branch on one line, cut with dots; "last updated" is on one line, under the chip when there is no room; no text runs down letter by letter | not run |
+| MT-91 | *Settings* -> *Theme*: Dark, then Light, then System; open a Markdown file each time | The screens and the document change at once and stay after a restart; with Dark on a phone set to light (and the reverse) the document and the status bar follow the choice, not the phone | not run |
+| MT-92 | Send an issue (the message bar appears), swipe the bar to either side | It goes away at once; another message that follows is shown normally | not run |
+| MT-93 | In a file, push a commit to the repository on the server that changes it, then *More* -> *Update from the server* | A progress line shows, then the file draws again with the change; the screen did not change; the menu item is off while updating | not run |
+| MT-94 | On github.com (fake: `POST` a commit comment by another user) write a comment on a commit you never commented on, then update | The *Comments* screen lists it (and shows it on its line in the file); the line under the repository name says how many commit comments were read | not run |
+| MT-95 | A comment on a whole commit (no file) | Listed as "Whole commit <sha>"; a tap opens it on GitHub | not run |
+| MT-96 | Switch to a branch without an open pull request, then update; open *Comments* | The line says there is no open pull request for that branch, with the commit comments count | not run |

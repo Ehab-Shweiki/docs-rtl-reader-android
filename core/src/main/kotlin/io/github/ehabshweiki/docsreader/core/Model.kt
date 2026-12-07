@@ -213,6 +213,10 @@ data class ReadMark(val commit: String, val blob: String, val at: Long)
 @Serializable
 enum class TextDirection { AUTO, RTL, LTR }
 
+/** سمة الواجهة: تتبع النظام أو فاتحة أو داكنة. */
+@Serializable
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
 @Serializable
 data class ViewSettings(
     val fontSize: Int = 16,
@@ -221,6 +225,7 @@ data class ViewSettings(
     /** word: إبراز الكلمات، block: أشرطة الهامش فقط */
     val granularity: String = "word",
     val defaultDirection: TextDirection = TextDirection.AUTO,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
 )
 
 @Serializable

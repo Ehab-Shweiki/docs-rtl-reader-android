@@ -55,6 +55,7 @@ fun CommentsScreen(env: ScreenEnv) {
     val sending by vm.sending.collectAsStateWithLifecycle()
     // مستودعات بترتيبها في الصفحة الرئيسية؛ تعليقات مستودع محذوف تُحذف معه
     val remote by vm.remoteComments.collectAsStateWithLifecycle()
+    val summaries by vm.readSummary.collectAsStateWithLifecycle()
     val groups = env.state.repos.mapNotNull { repo ->
         val mine = all.filter { it.repoId == repo.id }
             .sortedWith(compareBy<Comment> { it.isSent }.thenByDescending { it.sent?.at ?: it.updatedAt })
@@ -63,7 +64,8 @@ fun CommentsScreen(env: ScreenEnv) {
         val threads = RemoteThread.of(remote[repo.id].orEmpty())
             .filterNot { t -> t.comments.size == 1 && (t.root.target to t.root.id as Long?) in sentIds }
             .sortedByDescending { t -> t.comments.maxOf { it.createdAt } }
-        if (mine.isEmpty() && threads.isEmpty()) null else RepoComments(repo, mine, threads)
+        // ما قُرئ يُذكر ولو لم يوجد تعليق: يعرف المستخدم أن القراءة تمت وماذا شملت
+        if (mine.isEmpty() && threads.isEmpty() && repo.id !in summaries) null else RepoComments(repo, mine, threads)
     }
     val unsent = all.count { !it.isSent }
     // ما يخرج بزر «إرسال الكل»: كل ما لم يُرسل من مستودعات GitHub، ومنه ما رُفض من قبل
@@ -107,6 +109,16 @@ fun CommentsScreen(env: ScreenEnv) {
                 val sendable = vm.canSend(repo.id)
                 item(key = "repo:${repo.id}") {
                     SectionHeader(repo.name)
+                    summaries[repo.id]?.let { r ->
+                        val commitsText = r.commitComments?.toString() ?: "؟"
+                        Text(
+                            if (r.pull != null) stringResource(R.string.read_summary_pull, r.pull, r.reviewComments, commitsText)
+                            else stringResource(R.string.read_summary_no_pull, commitsText, r.branch),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                     if (!sendable && comments.isNotEmpty()) {
                         Text(
                             stringResource(R.string.send_github_only),
@@ -168,7 +180,11 @@ fun CommentsScreen(env: ScreenEnv) {
                         ListItem(
                             overlineContent = { RemoteMeta(last, type, if (replies > 0) repliesLabel else null) },
                             headlineContent = { Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(joinParts(t.root.path, range), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = {
+                                // تعليق على الـ commit كله لا على ملف: يُذكر الـ commit ويُفتح على GitHub
+                                val where = if (t.root.path.isEmpty()) stringResource(R.string.on_whole_commit, t.root.anchor.commit.take(7)) else joinParts(t.root.path, range)
+                                Text(where, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
                             modifier = Modifier.clickable { vm.openThread(repo.id, t) },
                         )
                     }

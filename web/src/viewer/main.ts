@@ -24,7 +24,7 @@ export interface OpenRequest {
   repo: RepoIdentity;
   direction: Direction;
   granularity: Granularity;
-  style: { fontSize: number; lineHeight: number; fontFamily?: string; wrap: boolean };
+  style: { fontSize: number; lineHeight: number; fontFamily?: string; wrap: boolean; theme?: 'light' | 'dark' };
   scrollY?: number;
   anchor?: string;
   line?: number;
@@ -100,6 +100,7 @@ function setStyle(s: OpenRequest['style']): void {
     `.markdown-body{font-size:${Number(s.fontSize) || 16}px;line-height:${Number(s.lineHeight) || 1.7};${family}}` +
     `.code{font-size:${Math.round((Number(s.fontSize) || 16) * 0.82)}px}`;
   document.body.classList.toggle('wrap', !!s.wrap);
+  document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
 }
 
 /** يضع HTML في الصفحة بعد إصلاح الصور النسبية (حتى داخل HTML الخام) قبل أن يبدأ تحميلها. */

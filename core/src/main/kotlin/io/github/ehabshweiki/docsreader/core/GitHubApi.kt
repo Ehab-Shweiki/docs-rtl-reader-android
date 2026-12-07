@@ -91,6 +91,8 @@ data class Posted(val url: String, val number: Int? = null, val id: Long? = null
 /** تعليق على commit كما يعيده GitHub: موضعه رقم في diff الـ commit ([position]). */
 data class RawCommitComment(
     val id: Long,
+    /** الـ commit الذي عُلِّق عليه (commit_id). */
+    val sha: String,
     val path: String?,
     val position: Int?,
     val line: Int?,
@@ -298,9 +300,19 @@ class GitHubApi(
     }
 
     /** التعليقات على commit. */
-    fun commitComments(repo: RemoteIdentity, sha: String): List<RawCommitComment> = pages("${repo.apiPath}/commits/$sha/comments").mapNotNull { o ->
-        RawCommitComment(
-            id = o.long("id") ?: return@mapNotNull null,
+    fun commitComments(repo: RemoteIdentity, sha: String): List<RawCommitComment> =
+        pages("${repo.apiPath}/commits/$sha/comments").mapNotNull { rawCommitComment(it) }
+
+    /** كل تعليقات الـ commits في المستودع، على أي commit كانت، ولو لم يكتبها المستخدم. */
+    fun repoCommitComments(repo: RemoteIdentity): List<RawCommitComment> =
+        pages("${repo.apiPath}/comments").mapNotNull { rawCommitComment(it) }
+
+    private fun rawCommitComment(o: JsonObject): RawCommitComment? {
+        val id = o.long("id") ?: return null
+        val sha = o.string("commit_id") ?: return null
+        return RawCommitComment(
+            id = id,
+            sha = sha,
             path = o.string("path"),
             position = o.int("position"),
             line = o.int("line"),

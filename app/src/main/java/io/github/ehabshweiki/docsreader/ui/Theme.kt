@@ -11,6 +11,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.ehabshweiki.docsreader.core.ThemeMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
@@ -21,16 +24,25 @@ val AddedColor = Color(0xFF2EA043)
 val RemovedColor = Color(0xFFF85149)
 val ModifiedColor = Color(0xFF1B81A8)
 
+/** هل السمة المعمول بها داكنة (بعد حسم اختيار المستخدم أو سمة النظام)؟ يحتاجها العارض لأنه صفحة ويب. */
+val LocalDarkTheme = staticCompositionLocalOf { false }
+
 @Composable
-fun DocsTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun DocsTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+    val dark = when (mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     val context = LocalContext.current
     val scheme = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> Dark
         else -> Light
     }
-    MaterialTheme(colorScheme = scheme, typography = ContentDirectionTypography, content = content)
+    CompositionLocalProvider(LocalDarkTheme provides dark) {
+        MaterialTheme(colorScheme = scheme, typography = ContentDirectionTypography, content = content)
+    }
 }
 
 /**
