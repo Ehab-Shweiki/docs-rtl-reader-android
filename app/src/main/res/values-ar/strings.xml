@@ -30,6 +30,7 @@
     <string name="dir_changed_files">%1$d ملفاً تغيّر هنا</string>
     <string name="browse_commit_tree">كل ملفات هذا الـ commit، مع تعليم ما تغيّر</string>
     <string name="marked_against">التغييرات مقارنةً بـ %1$s</string>
+    <string name="comments_sent_review">أُرسل %1$d تعليقاً مراجعةً واحدة على طلب السحب %2$d</string>
     <string name="refresh_repo">تحديث من الخادم</string>
     <string name="update_all">تحديث الكل</string>
     <string name="delete">حذف</string>
@@ -161,6 +162,15 @@
     <string name="comment_no_text">لا نص في هذه السطور. المس سطراً آخر.</string>
     <string name="comment_extend">ضمّ الكتلة التالية</string>
     <string name="comment_shrink">استبعاد الكتلة الأخيرة</string>
+    <string name="comment_add_element">إضافة عنصر آخر</string>
+    <string name="comment_adding_hint">المس عنصراً آخر للتعليق نفسه</string>
+    <string name="comment_adding_to_hint">المس عنصراً لإضافته إلى التعليق</string>
+    <string name="comment_add_to">إضافة إلى التعليق</string>
+    <string name="comment_also_on">وكذلك: %1$s</string>
+    <string name="comment_remove_element">إزالة هذا العنصر</string>
+    <string name="comment_sentence_use">التعليق على الجملة المحدَّدة وحدها</string>
+    <string name="comment_sentence_hint">حدِّد جملة داخل العنصر للتعليق عليها وحدها</string>
+    <string name="comment_more_elements">+%1$d عناصر أخرى</string>
     <string name="comment_type_note">ملاحظة</string>
     <string name="comment_type_question">سؤال</string>
     <string name="comment_type_suggestion">اقتراح</string>

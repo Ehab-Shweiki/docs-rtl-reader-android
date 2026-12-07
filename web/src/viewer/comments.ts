@@ -18,6 +18,8 @@ type Post = (msg: Record<string, unknown>) => void;
 export function createComments(content: HTMLElement, post: Post) {
   let mode = false;
   let anchor: Block | undefined;
+  /** عناصر أخرى اختارها المستخدم للتعليق نفسه (قبل العنصر الجاري اختياره). */
+  let extras: Block[] = [];
   /** نهايات التحديد المتتالية: «توسيع» يضيف نهاية، و«تقليص» يحذف الأخيرة. */
   let ends: number[] = [];
   /** سطور المصدر المعروض (لملفات Markdown): لقصّ الأسطر الفارغة من آخر الكتل. */
@@ -50,11 +52,46 @@ export function createComments(content: HTMLElement, post: Post) {
 
   function showSelection(): void {
     content.querySelectorAll('.cm-sel').forEach((e) => e.classList.remove('cm-sel'));
-    if (!anchor) return;
-    const end = ends[ends.length - 1];
-    paint('cm-sel', elements(), anchor.start, end);
-    post({ type: 'select', line: anchor.start + 1, lineEnd: end });
+    const all: Block[] = [...extras, ...(anchor ? [{ start: anchor.start, end: ends[ends.length - 1] }] : [])].sort((a, b) => a.start - b.start);
+    const els = elements();
+    for (const b of all) paint('cm-sel', els, b.start, b.end);
+    const [first, ...rest] = all;
+    // الأول بترتيب المستند هو موضع التعليق، والبقية عناصره الأخرى. adding: ينتظر عنصراً جديداً
+    post(first
+      ? {
+          type: 'select', line: first.start + 1, lineEnd: first.end,
+          ...(rest.length ? { extras: rest.map((b) => ({ line: b.start + 1, lineEnd: b.end })) } : {}),
+          ...(anchor ? {} : { adding: true }),
+        }
+      : { type: 'select', line: 0, lineEnd: 0 });
+    reportText();
   }
+
+  /** يبقي ما اختير ويطلب عنصراً آخر للتعليق نفسه. */
+  function addSelection(): void {
+    if (!anchor) return;
+    extras.push({ start: anchor.start, end: ends[ends.length - 1] });
+    anchor = undefined;
+    ends = [];
+    showSelection();
+  }
+
+  /** النص الذي حدّده المستخدم بإصبعه داخل العناصر المختارة: يُعلَّق عليه وحده إن شاء. */
+  let lastText = '';
+  function reportText(): void {
+    const sel = window.getSelection();
+    let text = '';
+    if (mode && sel && !sel.isCollapsed) {
+      const node = sel.getRangeAt(0).commonAncestorContainer;
+      const host = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+      if (host?.closest('.cm-sel')) text = sel.toString().replace(/\s+/g, ' ').trim();
+    }
+    if (text !== lastText) {
+      lastText = text;
+      post({ type: 'text', text });
+    }
+  }
+  document.addEventListener('selectionchange', reportText);
 
   /** يمرّر عمودياً فقط: scrollIntoView يزيح أسطر الشيفرة الطويلة أفقياً أيضاً. */
   function keepSelectionVisible(): void {
@@ -80,7 +117,15 @@ export function createComments(content: HTMLElement, post: Post) {
     const picked = el.classList.contains('diff-block') ? el.querySelector<HTMLElement>('[data-line]') : el;
     // سطر فارغ في ملف شيفرة: لا نص يُعلَّق عليه
     if (!picked || !(picked.textContent ?? '').trim()) return true;
-    anchor = blockOf(picked);
+    const block = blockOf(picked);
+    // لمسة على عنصر اختير من قبل لهذا التعليق تُخرجه منه
+    const already = extras.findIndex((x) => x.start <= block.start && block.end <= x.end);
+    if (!anchor && already >= 0) {
+      extras.splice(already, 1);
+      showSelection();
+      return true;
+    }
+    anchor = block;
     ends = [anchor.end];
     showSelection();
     return true;
@@ -106,6 +151,8 @@ export function createComments(content: HTMLElement, post: Post) {
   function clearSelection(): void {
     anchor = undefined;
     ends = [];
+    extras = [];
+    lastText = '';
     content.querySelectorAll('.cm-sel').forEach((e) => e.classList.remove('cm-sel'));
   }
 
@@ -183,5 +230,5 @@ export function createComments(content: HTMLElement, post: Post) {
     if (anchor) keepSelectionVisible();
   });
 
-  return { tap, tapBadge, extendSelection, clearSelection, setMode, setComments, setSource, reset, get mode() { return mode; } };
+  return { tap, tapBadge, extendSelection, addSelection, clearSelection, setMode, setComments, setSource, reset, get mode() { return mode; } };
 }

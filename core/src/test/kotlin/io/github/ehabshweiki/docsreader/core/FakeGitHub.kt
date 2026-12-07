@@ -528,6 +528,59 @@ class FakeGitHub(
             }
             return created("review", sent, "$web/pull/${pull.number}#discussion_r$id", store = reviewComments, stored = stored)
         }
+        PULL_REVIEWS.matchEntire(rest)?.takeIf { method == "POST" }?.let { m ->
+            if (!allowed("pull_requests", "write")) return
+            val pull = pulls.firstOrNull { it.repo == repo && it.number == m.groupValues[1].toInt() } ?: return ex.reply(404, NOT_FOUND)
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            val commit = (sent["commit_id"] as? JsonPrimitive)?.contentOrNull
+            val items = (sent["comments"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            if (commit == null || items.isEmpty()) return invalid("PullRequestReview", "comments", "commit_id and comments are required")
+            if (git(dir, "merge-base", "--is-ancestor", commit, pull.head).first != 0 || git(dir, "merge-base", "--is-ancestor", commit, pull.base).first == 0) {
+                return invalid("PullRequestReview", "commit_id", "commit_id is not part of the pull request")
+            }
+            // كل التعليقات تُفحص قبل إنشاء أي منها: يرفض GitHub المراجعة كلها بسطر واحد غير صالح
+            for (c in items) {
+                val file = (c["path"] as? JsonPrimitive)?.contentOrNull
+                val line = (c["line"] as? JsonPrimitive)?.intOrNull
+                val first = (c["start_line"] as? JsonPrimitive)?.intOrNull ?: line
+                if (file == null || line == null || (c["body"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) return invalid("PullRequestReviewComment", "body", "body, path and line are required")
+                val patch = patchOf(git(dir, "diff", "--no-color", "--no-ext-diff", "-U3", "${pull.base}...$commit", "--", file).second)
+                val range = runCatching { LineRange(first!!, line) }.getOrNull()
+                if (patch == null || range == null || !Patch.contains(patch, range)) {
+                    return invalid("PullRequestReviewComment", "pull_request_review_thread.line", "pull_request_review_thread.line must be part of the diff")
+                }
+            }
+            val reviewId = ids.incrementAndGet()
+            for (c in items) {
+                val id = ids.incrementAndGet()
+                val line = (c["line"] as JsonPrimitive).intOrNull!!
+                val start = (c["start_line"] as? JsonPrimitive)?.intOrNull
+                reviewComments += buildJsonObject {
+                    put("_repo", repo); put("_pull", "${pull.number}"); put("_review", "$reviewId")
+                    put("id", id)
+                    put("html_url", "$web/pull/${pull.number}#discussion_r$id")
+                    put("body", c["body"]!!)
+                    put("path", c["path"]!!)
+                    put("side", "RIGHT"); put("commit_id", commit); put("original_commit_id", commit)
+                    put("line", line); put("original_line", line)
+                    start?.let { put("start_line", it); put("original_start_line", it); put("start_side", "RIGHT") }
+                    putJsonObject("user") { put("login", user.login) }
+                    put("created_at", java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString())
+                }
+            }
+            created += Created("review-group", repo, sent, "$web/pull/${pull.number}#pullrequestreview-$reviewId")
+            if (verbose) println("created review-group in $repo by ${user.login}: ${items.size} comments")
+            return ex.reply(200, buildJsonObject {
+                put("id", reviewId); put("state", "COMMENTED")
+                put("html_url", "$web/pull/${pull.number}#pullrequestreview-$reviewId")
+                putJsonObject("user") { put("login", user.login) }
+            }.toString())
+        }
+        PULL_REVIEW_COMMENTS.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            if (!allowed("pull_requests", "read")) return
+            val number = m.groupValues[1]
+            return list(reviewComments.filter { it.text("_repo") == repo && it.text("_pull") == number && it.text("_review") == m.groupValues[2] })
+        }
         COMMIT_COMMENTS.matchEntire(rest)?.takeIf { method == "POST" }?.let { m ->
             if (!allowed("contents", "read")) return
             val sha = m.groupValues[1]
@@ -694,6 +747,8 @@ class FakeGitHub(
         const val APP_SLUG = "fake-app"
         private val REPO_API = Regex("""^/repos/([^/]+/[^/]+)/(.+)$""")
         private val PULL_COMMENTS = Regex("""^pulls/(\d+)/comments$""")
+        private val PULL_REVIEWS = Regex("""^pulls/(\d+)/reviews$""")
+        private val PULL_REVIEW_COMMENTS = Regex("""^pulls/(\d+)/reviews/(\d+)/comments$""")
         private val PULL_REPLIES = Regex("""^pulls/(\d+)/comments/(\d+)/replies$""")
         private val COMMIT_COMMENTS = Regex("""^commits/([0-9a-f]+)/comments$""")
         private val COMMIT = Regex("""^commits/([0-9a-f]+)$""")

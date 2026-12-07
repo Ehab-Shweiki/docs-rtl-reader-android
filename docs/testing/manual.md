@@ -208,3 +208,22 @@ WebView of an old phone is **not run**.
 | MT-109 | *Settings* -> margin bars only, the same comparison | A bar on the changed row, no marked words | not run |
 | MT-110 | Comment mode in that comparison: tap the deleted row, then another row | Nothing is picked on the deleted row; the other row is picked on its own line | not run |
 | MT-111 | The same comparison in the dark theme and with the Arabic interface | Marks readable; the bars are at the start side of the table | not run |
+
+## Comments in groups (P3.10)
+
+On an emulator or a phone with a signed-in account, a repository whose branch has an open
+pull request, and a file with several paragraphs. The group review is checked against the
+fake GitHub in the JVM tests; the real GitHub and these screens are **not run**
+([report](reports/2026-12-07-p3.10.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-112 | Comment mode: tap a paragraph, *Add another element*, tap a second paragraph further down, tap a third | Both marked in the page; the panel lists the later ones as "Also on: lines N" with their text; the hint says to tap another element while waiting | not run |
+| MT-113 | Tap an element already chosen for this comment (no pending add) | It leaves the comment; the page drops its mark | not run |
+| MT-114 | Save a comment with three elements, then tap each of the three marks | Each opens the same comment; its card says "+2 more elements" | not run |
+| MT-115 | Select a few words inside a chosen paragraph with the finger | A chip *Comment on the selected sentence only* appears; tap it and it shows the words in «»; tap it again and the comment is on the whole element | not run |
+| MT-116 | Edit a saved comment: remove one of its elements; then *Add another element* and tap a new paragraph, *Add to the comment* | The element is gone; the new one is listed; the comment (and its draft text) is kept | not run |
+| MT-117 | Send a comment with several elements and a sentence (as a review comment, then as a commit comment, then as an issue) | The body has the quoted sentence in a `>` block and "Also on:" with a permalink per element; an issue also quotes each element | not run |
+| MT-118 | Write three comments on a branch with an open pull request, then *Send all* | One message: "3 comments sent as one review on pull request N"; on GitHub one review with three comments and one notification | not run |
+| MT-119 | *Send all* with a mix: two review comments, one reply, one comment made as an issue | The two review comments go as one review; the reply and the issue are sent on their own in the same action | not run |
+| MT-120 | *Send all* when one of the lines is no longer in the pull request's diff | The group is refused whole by GitHub; the comments are then sent one by one and the one that cannot be placed keeps its refusal | not run |

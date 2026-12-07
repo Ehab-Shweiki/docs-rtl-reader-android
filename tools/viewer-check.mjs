@@ -142,6 +142,38 @@ await check('extending adds the next block, shrinking removes it', async () => {
   assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
 });
 
+await check('several elements can be picked for one comment, and one is dropped by tapping it again', async () => {
+  await tapText('الفقرة الأولى');
+  await page.evaluate(() => window.viewer.addSelection());
+  // الأول يبقى مختاراً، وينتظر التطبيق عنصراً آخر
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7, adding: true });
+  await tapText('بند أول');
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7, extras: [{ line: 9, lineEnd: 9 }] });
+  assert.equal(await page.locator('.cm-sel').count() >= 2, true, 'both are painted');
+  await page.evaluate(() => window.viewer.addSelection());
+  await tapText('الفقرة الأولى');
+  assert.deepEqual(await last('select'), { type: 'select', line: 9, lineEnd: 9, adding: true }, 'the first one was dropped');
+  await page.evaluate(() => window.viewer.clearSelection());
+  assert.deepEqual(await selected(), []);
+});
+
+await check('the text the user selects inside a picked element is reported', async () => {
+  await tapText('الفقرة الأولى');
+  await page.evaluate(() => {
+    const p = document.querySelector('.cm-sel');
+    const r = document.createRange();
+    r.selectNodeContents(p.firstChild);
+    const s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  });
+  await page.waitForFunction(() => window.__msgs.some((m) => m.type === 'text' && m.text.includes('الفقرة')));
+  const text = await last('text');
+  assert.match(text.text, /الفقرة الأولى/);
+  await page.evaluate(() => window.getSelection().removeAllRanges());
+  await page.waitForFunction(() => window.__msgs.filter((m) => m.type === 'text').pop().text === '');
+});
+
 await check('a code block and a table row are picked by their lines', async () => {
   await tapText('val x');
   assert.deepEqual(await last('select'), { type: 'select', line: 13, lineEnd: 15 });

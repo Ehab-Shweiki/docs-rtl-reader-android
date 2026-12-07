@@ -63,6 +63,12 @@ data class ReplyTo(
  * تعليق كتبه المستخدم على سطور من ملف. موضعه commit محدَّد وسطور فيه، فيبقى دقيقاً مهما
  * تحرّك الفرع بعده. يُحفظ على الجهاز أولاً، ثم يُرسَل إلى GitHub حين يطلب المستخدم.
  */
+/** عنصر آخر في التعليق نفسه (في الملف نفسه): سطوره ونصها حين كُتب التعليق. */
+@Serializable
+data class Part(val line: Int, val lineEnd: Int, val quote: String) {
+    val range: LineRange get() = LineRange(line, lineEnd)
+}
+
 @Serializable
 data class Comment(
     val id: String,
@@ -90,6 +96,10 @@ data class Comment(
     val sent: Sent? = null,
     /** غير null لردّ على تعليق من GitHub: يُرسَل إلى النقاش نفسه بلا بادئة نوع. */
     val replyTo: ReplyTo? = null,
+    /** عناصر أخرى يشملها التعليق نفسه، بعد العنصر الأول ([line]..[lineEnd]). تُذكر في نصه برابط ثابت لكل منها. */
+    val more: List<Part> = emptyList(),
+    /** جملة محدّدة داخل العنصر عُلِّق عليها: تُقتبس في أول التعليق المرسَل. */
+    val sentence: String? = null,
 ) {
     val range: LineRange get() = LineRange(line, lineEnd)
     val isSent: Boolean get() = sent != null

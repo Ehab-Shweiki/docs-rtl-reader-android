@@ -45,12 +45,21 @@ class ViewerUi {
     var commentMode by mutableStateOf(false)
     /** السطور المختارة في وضع التعليق (تبدأ من 1، والنهاية داخلة). */
     var selection by mutableStateOf<LineRange?>(null)
+    /** عناصر أخرى اختيرت للتعليق نفسه، بعد العنصر الأول (selection). */
+    var extras by mutableStateOf<List<LineRange>>(emptyList())
+    /** true بعد «أضف عنصراً»: العارض ينتظر لمسة على عنصر جديد. */
+    var adding by mutableStateOf(false)
+    /** الجملة التي حدّدها المستخدم داخل العناصر المختارة؛ فارغة إن لم يحدّد شيئاً. */
+    var selectedText by mutableStateOf("")
     /** معرّفات التعليقات التي لمس المستخدم شارتها. */
     var tappedComments by mutableStateOf<List<String>>(emptyList())
 
     fun reset() {
         commentMode = false
         selection = null
+        extras = emptyList()
+        adding = false
+        selectedText = ""
         tappedComments = emptyList()
         loading = true
         error = null
@@ -188,8 +197,25 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
             "select" -> if (ui.commentMode) {
                 val line = msg.optInt("line")
                 val lineEnd = msg.optInt("lineEnd")
-                if (line >= 1 && lineEnd >= line) ui.selection = LineRange(line, lineEnd)
+                if (line >= 1 && lineEnd >= line) {
+                    ui.selection = LineRange(line, lineEnd)
+                    ui.extras = msg.optJSONArray("extras")?.let { a ->
+                        (0 until a.length()).mapNotNull { i ->
+                            a.optJSONObject(i)?.let { o ->
+                                val l = o.optInt("line"); val e = o.optInt("lineEnd")
+                                if (l >= 1 && e >= l) LineRange(l, e) else null
+                            }
+                        }
+                    } ?: emptyList()
+                    ui.adding = msg.optBoolean("adding")
+                } else if (line == 0) {
+                    ui.selection = null
+                    ui.extras = emptyList()
+                    ui.adding = false
+                    ui.selectedText = ""
+                }
             }
+            "text" -> if (ui.commentMode) ui.selectedText = msg.optString("text")
             "comments" -> msg.optJSONArray("ids")?.let { ids ->
                 ui.tappedComments = (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() }
             }
@@ -223,12 +249,20 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
 
     fun setCommentMode(on: Boolean) {
         ui.commentMode = on
-        if (!on) ui.selection = null
+        if (!on) {
+            ui.selection = null
+            ui.extras = emptyList()
+            ui.adding = false
+            ui.selectedText = ""
+        }
         call("setCommentMode($on)")
     }
 
     /** يوسّع السطور المختارة إلى الكتلة التالية (+1) أو يتراجع عن آخر توسيع (-1). */
     fun extendSelection(delta: Int) = call("extendSelection($delta)")
+
+    /** يُبقي ما اختير ويطلب عنصراً آخر للتعليق نفسه. */
+    fun addSelection() = call("addSelection()")
 
     /** علامات التعليقات على المعروض: [{id, line, lineEnd, type}]. */
     fun setComments(marks: JSONArray) = call("setComments($marks)")

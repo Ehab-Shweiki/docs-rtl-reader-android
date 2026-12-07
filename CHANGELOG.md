@@ -17,6 +17,19 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.10 Comments in groups
+
+- **Send all** puts the review comments of one branch and commit into **one review** on
+  the pull request: one notification, one place on GitHub. If GitHub refuses the review
+  (a line outside the diff), the comments are sent one by one as before. Commit comments,
+  replies and issues cannot be grouped on GitHub; they are sent separately in the same action.
+- **Several elements in one comment**: *Add another element* in the composer, then tap
+  another paragraph. The first (in the file) is where the comment lives; the others are
+  marked in the page too and listed in the sent text with a permalink each (an issue also
+  quotes them). A saved comment can lose an element or gain one when edited.
+- **A sentence inside an element**: select words with the finger and a chip offers to comment
+  on those words only; the sent text quotes them.
+
 ### P3.9 Changed tables, row by row
 
 - A changed **table** is one table: a row that did not change appears once and plain, a

@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import io.github.ehabshweiki.docsreader.core.CommentType
 import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
 import io.github.ehabshweiki.docsreader.core.SendFailure
 import io.github.ehabshweiki.docsreader.core.LineRange
+import io.github.ehabshweiki.docsreader.core.Part
 
 /*
  * لوحات التعليق تُرسم داخل الشاشة تحت العارض، لا في نافذة حوار: يبقى النص المعلَّق عليه ظاهراً
@@ -132,6 +134,10 @@ class CommentDraft(editing: Comment?) {
     var body by mutableStateOf(editing?.body.orEmpty())
     /** null ما دام المستخدم لم يعدّل النص المقترح: يبدأ من نص السطور نفسها. */
     var suggestion by mutableStateOf(editing?.suggestion)
+    /** العناصر الأخرى المحفوظة مع التعليق (في التعديل فقط؛ في التعليق الجديد تأتي من العارض). */
+    val more = mutableStateListOf<Part>().apply { addAll(editing?.more.orEmpty()) }
+    /** الجملة التي يخصّها التعليق، أو null إن كان على العنصر كله. */
+    var sentence by mutableStateOf(editing?.sentence)
 }
 
 @Composable
@@ -144,14 +150,39 @@ private fun Panel(content: @Composable () -> Unit) {
     }
 }
 
-/** في وضع التعليق قبل اختيار شيء: ما المطلوب، وكيف يُلغى. */
+/** في وضع التعليق قبل اختيار شيء: ما المطلوب، وكيف يُلغى. [forExisting] لإضافة عنصر إلى تعليق محفوظ. */
 @Composable
-fun CommentHint(onCancel: () -> Unit) {
+fun CommentHint(forExisting: Boolean = false, onCancel: () -> Unit) {
     Panel {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.AddComment, null, Modifier.size(20.dp))
-            Text(stringResource(R.string.comment_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+            Text(
+                stringResource(if (forExisting) R.string.comment_adding_to_hint else R.string.comment_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+            )
             TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+        }
+    }
+}
+
+/** عنصر اختير ليُضاف إلى تعليق محفوظ: نصه وزر الإضافة. */
+@Composable
+fun AddElementPanel(range: LineRange?, quote: String?, maxHeight: Dp, onCancel: () -> Unit, onAdd: () -> Unit) {
+    val noTextLabel = stringResource(R.string.comment_no_text)
+    val label = if (range != null) linesLabel(range) else ""
+    val preview = quote?.lineSequence()?.filter { it.isNotBlank() }?.joinToString("\n") ?: if (range == null && quote == null) "…" else noTextLabel
+    Panel {
+        Column(Modifier.heightIn(max = maxHeight).padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+                    Button(onClick = onAdd, enabled = range != null && quote != null) { Text(stringResource(R.string.comment_add_to)) }
+                }
+            }
+            Quote(preview, maxLines = 3)
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -170,6 +201,16 @@ fun CommentComposer(
     noText: Boolean = false,
     /** لردّ على تعليق من GitHub: اسم صاحبه. الردّ نص فقط، و[quote] حينها نص التعليق المردود عليه. */
     replyTo: String? = null,
+    /** العناصر الأخرى للتعليق نفسه (بعد الأول) ونصوصها. */
+    elements: List<Part> = emptyList(),
+    /** إزالة عنصر بموضعه في [elements]؛ null حين تُزال باللمس في العارض. */
+    onRemoveElement: ((Int) -> Unit)? = null,
+    /** «أضف عنصراً»؛ null إن لم يمكن. */
+    onAddElement: (() -> Unit)? = null,
+    /** العارض ينتظر لمسة على عنصر جديد. */
+    waitingElement: Boolean = false,
+    /** ما حدّده المستخدم من نص داخل العناصر المختارة. */
+    selectedText: String = "",
     onCancel: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -209,6 +250,7 @@ fun CommentComposer(
           Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Quote(preview, maxLines = 2)
             if (!reply) {
+                Elements(draft, elements, onRemoveElement, onAddElement, waitingElement, selectedText)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (type in CommentType.entries) {
                         FilterChip(
@@ -242,6 +284,54 @@ fun CommentComposer(
             Spacer(Modifier.height(8.dp))
           }
         }
+    }
+}
+
+/** عناصر التعليق الأخرى وزر إضافة عنصر، ثم خيار حصر التعليق في جملة محدَّدة. */
+@Composable
+private fun Elements(
+    draft: CommentDraft,
+    elements: List<Part>,
+    onRemove: ((Int) -> Unit)?,
+    onAdd: (() -> Unit)?,
+    waiting: Boolean,
+    selectedText: String,
+) {
+    elements.forEachIndexed { i, part ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.comment_also_on, linesLabel(part.range)),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Quote(part.quote.lineSequence().filter { it.isNotBlank() }.joinToString("\n"), maxLines = 1)
+            }
+            if (onRemove != null) {
+                IconButton(onClick = { onRemove(i) }) { Icon(Icons.Filled.Remove, stringResource(R.string.comment_remove_element)) }
+            }
+        }
+    }
+    if (waiting) {
+        Text(stringResource(R.string.comment_adding_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+    } else if (onAdd != null) {
+        TextButton(onClick = onAdd) {
+            Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+            Text(stringResource(R.string.comment_add_element), modifier = Modifier.padding(start = 4.dp))
+        }
+    }
+    val sentence = draft.sentence
+    when {
+        sentence != null -> FilterChip(
+            selected = true,
+            onClick = { draft.sentence = null },
+            label = { Text("«$sentence»", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        )
+        selectedText.isNotBlank() -> FilterChip(
+            selected = false,
+            onClick = { draft.sentence = selectedText.take(300) },
+            label = { Text(stringResource(R.string.comment_sentence_use)) },
+        )
     }
 }
 
@@ -331,6 +421,15 @@ class CommentActions(
 private fun LocalComment(c: Comment, extra: String?, sending: Set<String>, sendable: Boolean, actions: CommentActions) {
     val busy = c.id in sending
     CommentMeta(c, commentStatus(c, busy, sendable), extra)
+    c.sentence?.let { Column(Modifier.padding(top = 6.dp, end = 8.dp)) { Quote("«$it»", maxLines = 2) } }
+    if (c.more.isNotEmpty()) {
+        Text(
+            stringResource(R.string.comment_more_elements, c.more.size),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
     if (c.body.isNotEmpty()) Text(c.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
     c.suggestion?.let {
         Text(stringResource(R.string.comment_suggestion), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))

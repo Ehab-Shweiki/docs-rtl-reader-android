@@ -758,6 +758,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         var lastSent: Sent? = null
         var refused = 0
         var stopped: GitHubErrorKind? = null
+        /** عدد ما أُرسل مراجعةً واحدة، ورقم الـ Pull Request. */
+        var grouped = 0
+        var groupedPull: Int? = null
+        /** ما رُفضت مجموعته: يُرسل كل واحد وحده، ولا تُجرَّب له مجموعة أخرى. */
+        val noGroup = HashSet<String>()
+
+        /** رفض أو عطل: المؤقت يوقف الطابور وتبقى تعليقاته فيه، وغيره يُسجَّل سبباً تحت كل تعليق. */
+        fun failed(error: Throwable?, ids: List<String>) {
+            val github = error as? GitHubException
+            when (github?.kind) {
+                GitHubErrorKind.NETWORK, GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER, GitHubErrorKind.UNAUTHORIZED -> stopped = github.kind
+                else -> {
+                    refused += ids.size
+                    val failure = SendFailure(
+                        github?.kind ?: GitHubErrorKind.INVALID,
+                        error?.message ?: error?.javaClass?.simpleName.orEmpty(),
+                        github?.status,
+                        github?.requiredPermission,
+                    )
+                    ids.forEach { id -> updateComment(id) { it.copy(queued = false, failure = failure) } }
+                }
+            }
+        }
+
         while (stopped == null) {
             val next = _comments.value.firstOrNull { it.queued && !it.isSent && it.id !in tried } ?: break
             tried += next.id
@@ -765,6 +789,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (remote == null) {
                 updateComment(next.id) { it.copy(queued = false) }
                 continue
+            }
+            // تعليقات مراجعة على الفرع نفسه والـ commit نفسه: تخرج مراجعةً واحدة، لا إشعاراً لكل تعليق
+            val group = if (next.branch == null || next.replyTo != null || next.asIssue || next.id in noGroup) emptyList() else listOf(next) + _comments.value.filter {
+                it.queued && !it.isSent && it.id !in tried && it.id !in noGroup && it.repoId == next.repoId && it.branch == next.branch &&
+                    it.commit == next.commit && it.replyTo == null && !it.asIssue
+            }
+            if (group.size >= 2) {
+                group.forEach { tried += it.id }
+                val ids = group.map { it.id }
+                _sending.update { it + ids }
+                val result = withContext(Dispatchers.IO) { withGitHub { CommentSender(it, remote).sendReviewGroup(group) } }
+                _sending.update { it - ids.toSet() }
+                if (result == null) break
+                val sentMap = result.getOrNull()
+                if (sentMap != null) {
+                    group.forEach { c -> updateComment(c.id) { it.copy(sent = sentMap[c.id], queued = false, failure = null) } }
+                    sentCount += group.size
+                    grouped += group.size
+                    lastSent = sentMap.values.last()
+                    groupedPull = lastSent.number
+                    continue
+                }
+                if (result.isFailure) {
+                    failed(result.exceptionOrNull(), ids)
+                    continue
+                }
+                // لا تصلح مجموعةً (لا Pull Request مفتوح، أو سطر خارج ما غُيّر): يُرسل كل تعليق وحده فيأخذ شكله
+                noGroup += ids
+                ids.drop(1).forEach { tried -= it }
             }
             // بلا رمز (خرج المستخدم): يبقى الطابور كما هو إلى الدخول التالي
             _sending.update { it + next.id }
@@ -778,22 +831,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 lastSent = sent
                 continue
             }
-            val error = result.exceptionOrNull()
-            val github = error as? GitHubException
-            when (github?.kind) {
-                // أعطال مؤقتة: التعليق يبقى في الطابور
-                GitHubErrorKind.NETWORK, GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER, GitHubErrorKind.UNAUTHORIZED -> stopped = github.kind
-                else -> {
-                    refused++
-                    val failure = SendFailure(
-                        github?.kind ?: GitHubErrorKind.INVALID,
-                        error?.message ?: error?.javaClass?.simpleName.orEmpty(),
-                        github?.status,
-                        github?.requiredPermission,
-                    )
-                    updateComment(next.id) { it.copy(queued = false, failure = failure) }
-                }
-            }
+            failed(result.exceptionOrNull(), listOf(next.id))
         }
 
         val waiting = _comments.value.count { it.queued && !it.isSent }
@@ -801,6 +839,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val one = lastSent
         when {
             sentCount == 1 && one != null -> message(str(R.string.comments_sent_one, sentLabel(one)), str(R.string.open)) { openUrl(one.url) }
+            grouped > 1 && grouped == sentCount -> message(str(R.string.comments_sent_review, grouped, groupedPull ?: 0), str(R.string.show), showAll)
             sentCount > 1 -> message(str(R.string.comments_sent_many, sentCount), str(R.string.show), showAll)
         }
         if (refused > 0) message(str(R.string.comments_refused, refused), str(R.string.show), showAll)

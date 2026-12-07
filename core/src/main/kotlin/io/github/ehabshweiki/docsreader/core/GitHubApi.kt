@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -101,6 +103,12 @@ data class RawCommitComment(
     val createdAt: Long,
     val url: String,
 )
+
+/** تعليق ضمن مراجعة من عدة تعليقات. */
+data class ReviewItem(val path: String, val range: LineRange, val body: String)
+
+/** تعليق مراجعة كما أنشأه GitHub ضمن مراجعة. */
+data class ReviewCommentMade(val id: Long, val path: String, val body: String, val url: String)
 
 /** مستودع يصل إليه الدخول، كما يعيده GitHub في قائمة مستودعات الحساب. */
 data class RepoInfo(
@@ -253,6 +261,37 @@ class GitHubApi(
         }
         return posted(call("POST", "${repo.apiPath}/pulls/$pull/comments", payload), pull)
     }
+
+    /**
+     * مراجعة واحدة بتعليقات عدة على الـ Pull Request (event=COMMENT: تعليقات بلا موافقة ولا طلب تعديل)،
+     * كلها على [commit]. يرفضها GitHub بـ 422 كلها إن لم يكن سطر منها ضمن ما غيّره الـ Pull Request.
+     * [Posted.id] معرّف المراجعة.
+     */
+    fun createReview(repo: RemoteIdentity, pull: Int, commit: String, items: List<ReviewItem>): Posted {
+        val payload = buildJsonObject {
+            put("commit_id", commit)
+            put("event", "COMMENT")
+            put("comments", buildJsonArray {
+                for (i in items) add(buildJsonObject {
+                    put("path", i.path)
+                    put("body", i.body)
+                    put("line", i.range.lineEnd)
+                    put("side", "RIGHT")
+                    if (i.range.count > 1) {
+                        put("start_line", i.range.line)
+                        put("start_side", "RIGHT")
+                    }
+                })
+            })
+        }
+        return posted(call("POST", "${repo.apiPath}/pulls/$pull/reviews", payload), pull)
+    }
+
+    /** تعليقات مراجعة بعينها (لمعرفة معرّف كل تعليق أُرسل ضمنها). */
+    fun reviewCommentsOf(repo: RemoteIdentity, pull: Int, review: Long): List<ReviewCommentMade> =
+        pages("${repo.apiPath}/pulls/$pull/reviews/$review/comments").mapNotNull { o ->
+            ReviewCommentMade(o.long("id") ?: return@mapNotNull null, o.string("path").orEmpty(), o.string("body").orEmpty(), o.string("html_url").orEmpty())
+        }
 
     /**
      * تعليقات المراجعة على Pull Request، على الجهة الجديدة من المقارنة. ما كان على سطر محذوف

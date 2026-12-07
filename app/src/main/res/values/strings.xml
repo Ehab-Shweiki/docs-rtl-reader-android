@@ -31,6 +31,7 @@
     <string name="dir_changed_files">%1$d files changed here</string>
     <string name="browse_commit_tree">All files of this commit, with what changed marked</string>
     <string name="marked_against">Changes against %1$s</string>
+    <string name="comments_sent_review">%1$d comments sent as one review on pull request %2$d</string>
     <string name="refresh_repo">Update from the server</string>
     <string name="delete">Delete</string>
     <string name="delete_repo_confirm">Delete the local copy of %1$s? Tabs showing it will be closed.</string>
@@ -161,6 +162,15 @@
     <string name="comment_no_text">No text in these lines. Tap another line.</string>
     <string name="comment_extend">Include the next block</string>
     <string name="comment_shrink">Leave out the last block</string>
+    <string name="comment_add_element">Add another element</string>
+    <string name="comment_adding_hint">Tap another element for the same comment</string>
+    <string name="comment_adding_to_hint">Tap an element to add it to the comment</string>
+    <string name="comment_add_to">Add to the comment</string>
+    <string name="comment_also_on">Also on: %1$s</string>
+    <string name="comment_remove_element">Remove this element</string>
+    <string name="comment_sentence_use">Comment on the selected sentence only</string>
+    <string name="comment_sentence_hint">Select a sentence inside the element to comment on it alone</string>
+    <string name="comment_more_elements">+%1$d more elements</string>
     <string name="comment_type_note">Note</string>
     <string name="comment_type_question">Question</string>
     <string name="comment_type_suggestion">Suggestion</string>

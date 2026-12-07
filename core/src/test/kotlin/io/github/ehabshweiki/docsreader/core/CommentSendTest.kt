@@ -1,6 +1,9 @@
 package io.github.ehabshweiki.docsreader.core
 
 import org.eclipse.jgit.api.Git
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -292,5 +295,69 @@ class CommentSendTest {
         assertNull(old.branch)
         assertFalse(old.queued)
         assertNull(old.sent)
+    }
+
+    @Test
+    fun aGroupOfReviewCommentsGoesAsOneReview() {
+        assumeTrue("needs git", FakeGitHub.gitAvailable())
+        val a = comment(changed, LineRange(3, 3), branch = "feature", body = "الأول").copy(id = "a")
+        val b = comment(changed, LineRange(4, 4), branch = "feature", body = "الثاني").copy(id = "b")
+        val c = comment(changed, LineRange(3, 4), branch = "feature", body = "الثالث").copy(id = "c")
+        val sent = sender().sendReviewGroup(listOf(a, b, c), now = 5)!!
+
+        // طلب واحد: مراجعة واحدة بثلاثة تعليقات، لا ثلاثة تعليقات منفصلة
+        assertEquals(listOf("review-group"), fake.created.map { it.kind })
+        val comments = fake.created.single().body["comments"] as JsonArray
+        assertEquals(3, comments.size)
+        assertEquals(listOf("**question:** الأول", "**question:** الثاني", "**question:** الثالث"), comments.map { (it as JsonObject)["body"]!!.jsonPrimitive.content })
+        assertEquals("COMMENT", fake.created.single().string("event"))
+        assertEquals(changed, fake.created.single().string("commit_id"))
+
+        // لكل تعليق محلي معرّف تعليقه ورابطه على GitHub، فلا يتكرر حين يُقرأ منه
+        assertEquals(setOf("a", "b", "c"), sent.keys)
+        assertTrue(sent.values.all { it.target == CommentTarget.REVIEW && it.number == 7 && it.remoteId != null && it.url.contains("discussion_r") })
+        assertEquals(3, sent.values.map { it.remoteId }.toSet().size)
+        val read = CommentFetcher(GitHubApi(token, fake.endpoints()), remote).review("feature")
+        assertEquals(sent.values.map { it.remoteId }.toSet(), read.map { it.id }.toSet())
+    }
+
+    @Test
+    fun aGroupWithALineOutsideTheDiffIsRefusedWhole() {
+        assumeTrue("needs git", FakeGitHub.gitAvailable())
+        val good = comment(changed, LineRange(3, 3), branch = "feature").copy(id = "a")
+        val outside = comment(changed, LineRange(15, 15), branch = "feature").copy(id = "b")
+        // GitHub يرفض المراجعة كلها: لا يُنشأ شيء، والمستدعي يرسل كل تعليق وحده فيأخذ شكله
+        assertNull(sender().sendReviewGroup(listOf(good, outside)))
+        assertTrue(fake.created.isEmpty())
+        // ما لا يصلح للمجموعة (ردّ، Issue، تعليق على commit، تعليق واحد، فرع بلا Pull Request) يُرفض قبل أي طلب
+        assertNull(sender().sendReviewGroup(listOf(good)))
+        assertNull(sender().sendReviewGroup(listOf(good, comment(changed, LineRange(4, 4), branch = "feature", asIssue = true))))
+        assertNull(sender().sendReviewGroup(listOf(good, comment(changed, LineRange(4, 4), branch = null))))
+        assertNull(sender().sendReviewGroup(listOf(comment(changed, LineRange(3, 3), branch = "main"), comment(changed, LineRange(4, 4), branch = "main"))))
+        assertTrue(fake.created.isEmpty())
+    }
+
+    @Test
+    fun severalElementsAndASentenceInOneComment() {
+        val c = comment(changed, LineRange(3, 3), branch = "feature", body = "هذان متناقضان").copy(
+            quote = "سطر 3",
+            more = listOf(Part(4, 4, "سطر 4"), Part(10, 12, "سطر 10\nسطر 11\nسطر 12")),
+            sentence = "جملة محددة",
+        )
+        val review = CommentText.review(c, remote)
+        assertEquals(
+            "**question:** هذان متناقضان\n\n> جملة محددة\n\nAlso on:\n" +
+                "- https://github.com/team/handbook/blob/$changed/docs/guide.md?plain=1#L4\n" +
+                "- https://github.com/team/handbook/blob/$changed/docs/guide.md?plain=1#L10-L12",
+            review,
+        )
+        // بلا مستودع (لا رابط ممكن) تبقى الجملة وحدها
+        assertEquals("**question:** هذان متناقضان\n\n> جملة محددة", CommentText.review(c))
+        val issue = CommentText.issueBody(c, "https://x/p1", remote)
+        assertTrue(issue.startsWith("**question:** هذان متناقضان\n\n> جملة محددة\n\n[docs/guide.md, line 3](https://x/p1):"))
+        assertTrue(issue.contains("[docs/guide.md, lines 10-12]("))
+        assertTrue(issue.contains("```\nسطر 10\nسطر 11\nسطر 12\n```"))
+        // تعليق بلا عناصر إضافية ولا جملة يبقى كما كان
+        assertEquals("**question:** هل هذا صحيح؟", CommentText.review(comment(changed, LineRange(3, 3))))
     }
 }

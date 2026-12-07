@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.Comment
+import io.github.ehabshweiki.docsreader.core.Part
 import io.github.ehabshweiki.docsreader.core.CommentMark
 import io.github.ehabshweiki.docsreader.core.CommentTarget
 import io.github.ehabshweiki.docsreader.core.CommentText
@@ -157,12 +158,18 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     var remoteMarks by remember(loc) { mutableStateOf<List<RemoteMark>>(emptyList()) }
     var editing by remember(loc) { mutableStateOf<Comment?>(null) }
     var replying by remember(loc) { mutableStateOf<RemoteMark?>(null) }
+    // تعليق محفوظ يُضاف إليه عنصر جديد: العارض في وضع التعليق ينتظر اللمسة
+    var addingTo by remember(loc) { mutableStateOf<Comment?>(null) }
+    // الخروج من وضع التعليق بأي طريق ينهي إضافة العنصر
+    LaunchedEffect(ui.commentMode) { if (!ui.commentMode) addingTo = null }
     val draft = remember(loc, editing?.id, replying?.thread?.id, ui.commentMode) { CommentDraft(editing) }
     val selection = ui.selection
     // ردود المستخدم تُعرض داخل نقاشها ما دام النقاش مرسوماً، لا تعليقاً مستقلاً بجانبه
     val threadIds = remoteMarks.map { it.thread.id }.toSet()
     fun inThread(c: Comment): Boolean = c.replyTo?.id in threadIds
-    val tapped = fileComments.filter { it.id in ui.tappedComments && !inThread(it) }
+    // علامات العناصر الإضافية تحمل معرّف التعليق ثم #رقم
+    val tappedIds = ui.tappedComments.map { it.substringBefore('#') }.toSet()
+    val tapped = fileComments.filter { it.id in tappedIds && !inThread(it) }
     val tappedThreads = remoteMarks.filter { "r${it.thread.id}" in ui.tappedComments }
     val panelOpen = tapped.isNotEmpty() || tappedThreads.isNotEmpty()
     // تعليقات على هذا الملف تغيّرت سطورها في النسخة المعروضة (يُحسب مع المواضع، فلا يومض أثناء الحساب)
@@ -182,13 +189,16 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         val mine = fileComments
         val placedRemote = vm.placeRemote(repo.id, path, spec.commit)
         val placed = vm.placeComments(repo.id, path, spec.commit, mine)
+        // كل عنصر إضافي علامة مستقلة تُتبَّع كما يُتبَّع التعليق، ولمستها تفتح التعليق نفسه
+        val parts = mine.flatMap { c -> c.more.mapIndexed { i, p -> c.copy(id = "${c.id}#$i", line = p.line, lineEnd = p.lineEnd, more = emptyList(), sentence = null) } }
+        val placedParts = if (parts.isEmpty()) emptyList() else vm.placeComments(repo.id, path, spec.commit, parts)
         val threads = placedRemote.map { it.thread.id }.toSet()
         remoteMarks = placedRemote
         marks = placed
         outdated = (mine.size - placed.size) + (fileRemote.map { it.thread }.toSet().size - placedRemote.size)
         val all = JSONArray()
         for (m in placedRemote) all.put(JSONObject().put("id", "r${m.thread.id}").put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", "remote"))
-        for (m in placed) {
+        for (m in placed + placedParts) {
             if (m.comment.replyTo?.id in threads) continue
             all.put(JSONObject().put("id", m.comment.id).put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", m.comment.type.name.lowercase()))
         }
@@ -202,6 +212,14 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         if (spec != null && selection != null) {
             val q = vm.quoteLines(repo.id, path, spec.commit, selection)
             value = Quoted(q?.first, q?.second)
+        }
+    }
+
+    // نصوص العناصر الأخرى المختارة للتعليق الجديد
+    val quotedExtras by produceState(emptyList<Part>(), shown?.commit, ui.extras) {
+        val spec = shown
+        value = if (spec == null) emptyList() else ui.extras.mapNotNull { r ->
+            vm.quoteLines(repo.id, path, spec.commit, r)?.let { (range, text) -> Part(range.line, range.lineEnd, text) }
         }
     }
 
@@ -345,12 +363,30 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         onExtend = null,
                         maxHeight = panelMax,
                         replyTo = edited.replyTo?.author,
+                        elements = draft.more,
+                        onRemoveElement = { draft.more.removeAt(it) },
+                        // العناصر الجديدة تُختار من النسخة التي كُتب عليها التعليق فقط، فسطورها منها
+                        onAddElement = if (edited.replyTo == null && spec != null && edited.commit == spec.commit) {
+                            {
+                                val saved = edited.copy(
+                                    type = draft.type, body = draft.body.trim(), more = draft.more.toList(), sentence = draft.sentence,
+                                    suggestion = draft.suggestion?.takeIf { draft.type == CommentType.SUGGESTION && it != edited.quote },
+                                    updatedAt = System.currentTimeMillis(),
+                                )
+                                vm.saveComment(saved)
+                                editing = null
+                                addingTo = saved
+                                webView.setCommentMode(true)
+                            }
+                        } else null,
                         onCancel = { editing = null },
                         onSave = {
                             vm.saveComment(
                                 edited.copy(
                                     type = draft.type,
                                     body = draft.body.trim(),
+                                    more = draft.more.toList(),
+                                    sentence = draft.sentence,
                                     suggestion = draft.suggestion?.takeIf { edited.replyTo == null && draft.type == CommentType.SUGGESTION && it != edited.quote },
                                     updatedAt = System.currentTimeMillis(),
                                 ),
@@ -398,13 +434,36 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         onOpenUrl = { vm.openUrl(it) },
                         onClose = { ui.tappedComments = emptyList() },
                     )
-                    ui.commentMode && selection != null && spec != null -> CommentComposer(
+                    // عنصر جديد لتعليق محفوظ: يُعرض نصه ويُضاف بزر
+                    ui.commentMode && addingTo != null && selection != null && spec != null -> {
+                        val target = addingTo
+                        AddElementPanel(
+                            range = quoted?.range,
+                            quote = quoted?.text,
+                            maxHeight = panelMax,
+                            onCancel = { webView.setCommentMode(false); addingTo = null },
+                            onAdd = {
+                                val range = quoted?.range ?: return@AddElementPanel
+                                val text = quoted?.text ?: return@AddElementPanel
+                                if (target != null) {
+                                    vm.saveComment(target.copy(more = target.more + Part(range.line, range.lineEnd, text), updatedAt = System.currentTimeMillis()))
+                                }
+                                webView.setCommentMode(false)
+                                addingTo = null
+                            },
+                        )
+                    }
+                    ui.commentMode && addingTo == null && selection != null && spec != null -> CommentComposer(
                         draft = draft,
                         range = quoted?.range,
                         quote = quoted?.text,
                         noText = quoted != null && quoted?.range == null,
                         onExtend = { webView.extendSelection(it) },
                         maxHeight = panelMax,
+                        elements = quotedExtras,
+                        onAddElement = if (quoted?.range != null) ({ webView.addSelection() }) else null,
+                        waitingElement = ui.adding,
+                        selectedText = ui.selectedText,
                         onCancel = { webView.setCommentMode(false) },
                         onSave = {
                             val range = quoted?.range ?: return@CommentComposer
@@ -415,6 +474,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                     id = vm.newCommentId(), repoId = repo.id, path = path, commit = spec.commit,
                                     line = range.line, lineEnd = range.lineEnd, type = draft.type, body = draft.body.trim(), quote = quote,
                                     suggestion = draft.suggestion?.takeIf { draft.type == CommentType.SUGGESTION && it != quote },
+                                    more = quotedExtras,
+                                    sentence = draft.sentence,
                                     createdAt = now,
                                     // على آخر نسخة من الفرع: قد يُرسَل تعليق مراجعة على الـ Pull Request الخاص به
                                     branch = if (rev == null) repo.branch else null,
@@ -423,7 +484,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             webView.setCommentMode(false)
                         },
                     )
-                    ui.commentMode -> CommentHint(onCancel = { webView.setCommentMode(false) })
+                    ui.commentMode -> CommentHint(addingTo != null) { webView.setCommentMode(false); addingTo = null }
                 }
     
             }
