@@ -128,3 +128,10 @@
 - Written **from memory**, to be confirmed on the real GitHub (MT-89): the answers of
   `/user/installations` and `/user/installations/{id}/repositories`, and the page
   `github.com/apps/<slug>/installations/new`.
+- **Releases are the owner's to publish.** This session type cannot create, edit or
+  delete a release (GitHub answers 403) and cannot download an Actions artifact (the
+  storage host is not reachable). The path is `tools/release-check.sh`, the notes in
+  `docs/releases/<version>.md`, and the owner runs the *release* workflow
+  ([docs/releases/README.md](releases/README.md)). Events made with the workflow's own
+  token start no other workflow, so the tag it creates does not run a second build.
+

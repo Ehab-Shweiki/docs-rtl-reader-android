@@ -16,6 +16,7 @@
 | [adr/](adr/README.md) | Architecture Decision Records: why things are the way they are |
 | [conventions.md](conventions.md) | Project profile: commands, step ids, definition of done, git rules |
 | [testing/](testing/README.md) | Test strategy, the [manual test guide](testing/manual.md) and the [test report of every commit](testing/reports/README.md) |
+| [releases/](releases/README.md) | How a version is published with its APK, and the release notes of each version |
 | [github-app.md](github-app.md) | The GitHub App behind *Sign in with GitHub*: what the owner registers once, what a user does |
 | [github-token.md](github-token.md) | How to create the personal access token the app asks for, and what each permission is for |
 | [session-memory.md](session-memory.md) | What AI sessions must remember from the conversations with the owner (loaded by [CLAUDE.md](../CLAUDE.md)) |

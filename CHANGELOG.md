@@ -6,6 +6,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased] - 0.2.0, phase 3: review
 
+### Releases from the Actions tab
+
+- *Actions* -> *release* -> *Run workflow* with a version publishes it: the tag, the
+  release page with its **notes** ([docs/releases/](docs/releases/README.md): what is
+  new, how to install, what was not tried), the APK and its checksum. Pushing a tag
+  `v<version>` does the same.
+- `tools/release-check.sh` refuses a version that does not equal `versionName`, a
+  `versionCode` that did not go up, missing notes, and a tag that exists.
+- `build.yml` only builds and tests now; it no longer attaches files on a tag.
+- Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
+
 ### P3.6 Choose a repository from the account
 
 - *Add repository* is now a **screen**: the link field as before, and under it **the

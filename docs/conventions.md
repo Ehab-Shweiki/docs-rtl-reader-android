@@ -17,6 +17,7 @@
 | Release APK and bundle (R8) | `./gradlew :app:assembleRelease :app:bundleRelease` | same |
 | Lint | `./gradlew :app:lintDebug` | same |
 | Links between the documents | `python3 tools/check-links.py` | Python 3 |
+| A release is ready to publish | `tools/release-check.sh <version> --skip-tag` | bash, git |
 | The viewer page in a browser, when it changed | see [testing - viewer check](testing/README.md#viewer-check) | Playwright with Chromium |
 | Tests on a device or emulator | see [testing - on a device](testing/README.md#on-a-device) | a running device |
 
@@ -31,7 +32,9 @@
 - Branch: the one the session was given. `main` receives work through a pull request
   the owner asks for.
 - Versions: `versionName` and `versionCode` in [app/build.gradle.kts](../app/build.gradle.kts).
-  A tag `v<version>` on GitHub makes CI attach the APK to a release.
+  A release is made by the *release* workflow with the notes in
+  [docs/releases/](releases/README.md) (a tag `v<version>` pushed by hand does the
+  same); `tools/release-check.sh <version>` checks it is ready.
 
 <a id="definition-of-done-for-a-step"></a>
 ## Definition of done for a step

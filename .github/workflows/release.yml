@@ -1,0 +1,83 @@
+name: release
+
+# إصدار جديد بأحد طريقين، والنتيجة واحدة (docs/releases/README.md):
+#   1) تبويب Actions -> release -> Run workflow، وتكتب رقم الإصدار: يُنشأ الوسم والإصدار هنا.
+#   2) دفع وسم v<version> من جهازك: يُبنى ويُرفق ما بُني بالإصدار.
+# في الحالتين يُرفض الإصدار قبل أي بناء إن لم يطابق versionName، أو لم تُكتب ملاحظاته.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "الإصدار، مثل 0.2.0 (بلا v): يجب أن يساوي versionName وأن يوجد docs/releases/<version>.md"
+        required: true
+        type: string
+      dry_run:
+        description: "تجربة: يتحقق ويبني ولا ينشر إصداراً ولا ينشئ وسماً"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # الوسوم، لمقارنة versionCode بآخر إصدار
+      - id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            V="$INPUT_VERSION"; MODE=""
+          else
+            V="${REF_NAME#v}"; MODE="--tagged"
+          fi
+          bash tools/release-check.sh "$V" $MODE
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+
+  publish:
+    needs: [check, build]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # لإنشاء الوسم والإصدار ورفع الملفات
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-rtl-reader
+          path: out
+      - name: Notes and checksums
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          bash tools/release-check.sh "$VERSION" --skip-tag --body out/notes.md
+          cd out
+          sha256sum *.apk | tee sha256sums.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.check.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: v${{ needs.check.outputs.version }}
+          body_path: out/notes.md
+          files: |
+            out/*.apk
+            out/sha256sums.txt
+          fail_on_unmatched_files: true
