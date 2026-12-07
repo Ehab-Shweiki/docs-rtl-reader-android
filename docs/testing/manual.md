@@ -174,3 +174,21 @@ build ran ([report](reports/2026-12-07-p3.7.md)). Run these before the next rele
 | MT-94 | On github.com (fake: `POST` a commit comment by another user) write a comment on a commit you never commented on, then update | The *Comments* screen lists it (and shows it on its line in the file); the line under the repository name says how many commit comments were read | not run |
 | MT-95 | A comment on a whole commit (no file) | Listed as "Whole commit <sha>"; a tap opens it on GitHub | not run |
 | MT-96 | Switch to a branch without an open pull request, then update; open *Comments* | The line says there is no open pull request for that branch, with the commit comments count | not run |
+
+## Commit view (P3.8)
+
+On an emulator or a phone, with a repository that has several commits (one that adds a
+file, changes one, deletes one, and a folder with only Markdown). **Not run yet**: no
+emulator in the session that built it ([report](reports/2026-12-07-p3.8.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-97 | Update a repository that has new commits | The home card says "N files changed in the last update" with `+x −y` in green and red; with *Show added and removed lines* off in Settings it is gone; an update recorded by an older build shows no counts | not run |
+| MT-98 | Open the repository: the subtitle | `branch @ <7 characters>`: the commit the branch is at | not run |
+| MT-99 | *History* -> tap a commit | Changed files with a `+x −y` beside each (a picture has none), and above them the number of files and the totals | not run |
+| MT-100 | There, *All files of this commit* | The whole tree of that commit, subtitle `@<sha>`, "Changes against <parent>" and the totals; added files green with "added", changed ones blue with "modified"; folders say "N files changed here" with their totals | not run |
+| MT-101 | In that tree open a folder holding a deleted file; tap the deleted file | The deleted file is listed struck through, in red, with its counts; tapping it opens the comparison with its old content. A folder deleted whole is listed too and opens as the earlier commit | not run |
+| MT-102 | Open a changed file and follow a link to another file | It shows that commit's version; the link opens that commit's version of the other file | not run |
+| MT-103 | In the changed files, filter button -> *Show as a tree* | Only the changed files, in folders with their totals; tapping a folder folds it; the choice stays after leaving the screen | not run |
+| MT-104 | Filter button -> *Markdown files only*, in the list and in the full tree | Only Markdown files; a folder with none is gone; "showing 3 of 7" over the list; with nothing left the screen says no file matches | not run |
+| MT-105 | Filter button -> *Custom…*, type `txt, *.json` | Only those; the menu shows the list beside *Custom…*; an empty list shows everything | not run |

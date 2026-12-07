@@ -31,7 +31,14 @@ sealed interface Location {
 
     @Serializable
     @SerialName("dir")
-    data class Dir(override val repoId: String, val path: String = "", val rev: String? = null) : Location
+    data class Dir(
+        override val repoId: String,
+        val path: String = "",
+        val rev: String? = null,
+        /** تُعلَّم فيه الملفات المضافة والمعدّلة والمحذوفة مقارنةً بالنسخة [base] (null: لا أصل، فكلها مضافة). */
+        val mark: Boolean = false,
+        val base: String? = null,
+    ) : Location
 
     @Serializable
     @SerialName("file")
@@ -190,6 +197,9 @@ data class UpdateRecord(
     val toRev: String,
     val at: Long,
     val changedFiles: Int,
+    /** مجموع السطور المضافة والمحذوفة في التحديث؛ null في تحديث سُجّل قبل أن تُحسب، أو إن لم يوجد ملف نصي. */
+    val added: Int? = null,
+    val removed: Int? = null,
 )
 
 @Serializable
@@ -226,7 +236,38 @@ data class ViewSettings(
     val granularity: String = "word",
     val defaultDirection: TextDirection = TextDirection.AUTO,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** إظهار أعداد السطور المضافة والمحذوفة بجانب الملفات والتحديثات. */
+    val showLineCounts: Boolean = true,
+    /** عرض الملفات المتغيرة قائمةً أو شجرة. */
+    val changesAsTree: Boolean = false,
+    val fileFilter: FileFilterMode = FileFilterMode.ALL,
+    /** للتصفية المخصصة: امتدادات أو أنماط مفصولة بفواصل أو مسافات، مثل «md, txt, *.json». */
+    val customFilter: String = "md",
 )
+
+/** أي الملفات تظهر في الأشجار وقوائم التغييرات. */
+@Serializable
+enum class FileFilterMode { ALL, MARKDOWN, CUSTOM }
+
+object FileFilters {
+    /** هل يظهر هذا المسار بالتصفية المختارة؟ التصفية المخصصة الفارغة تُظهر كل شيء. */
+    fun matches(mode: FileFilterMode, custom: String, path: String): Boolean = when (mode) {
+        FileFilterMode.ALL -> true
+        FileFilterMode.MARKDOWN -> FileKinds.isMarkdown(path)
+        FileFilterMode.CUSTOM -> {
+            val tokens = custom.split(',', ' ', '\n', '\t').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            tokens.isEmpty() || run {
+                val name = path.substringAfterLast('/').lowercase()
+                tokens.any { t ->
+                    if ('*' in t || '?' in t) globToRegex(t).matches(name) else name.endsWith("." + t.removePrefix(".")) || name == t
+                }
+            }
+        }
+    }
+
+    private fun globToRegex(glob: String): Regex =
+        Regex(glob.map { c -> when (c) { '*' -> ".*"; '?' -> "."; else -> Regex.escape(c.toString()) } }.joinToString(""))
+}
 
 @Serializable
 data class AppState(

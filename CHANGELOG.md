@@ -17,6 +17,23 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.8 Commit view
+
+- **Lines added and removed** (`+12 −3`) beside each file of a changed-files list, beside
+  each folder of a tree, and on the home card next to "files changed in the last update".
+  *Settings* -> *Show added and removed lines*, or the filter button, hides them.
+- **The commit id** is in the subtitle of the file tree (`branch @ 1a2b3c4`).
+- **Any commit as a whole tree**: in the changed files of a commit (from *History*), *All
+  files of this commit* opens its complete tree; added, changed and deleted files are
+  marked (colour, a word, their line counts), folders say how many files changed inside,
+  and a deleted file is listed struck through in its folder and opens its old content.
+  Files open as the version of that commit, and links between them stay on that commit.
+- **Changed files as a list or as a tree** (the filter button): the tree holds only what
+  changed, folders fold, with their totals.
+- **A file filter**: all files, Markdown only, or a custom list (`md, txt, *.json`). It
+  applies to every file tree and list of changes, and a folder with nothing to show is
+  hidden. It is kept between screens and restarts.
+
 ### P3.7 Fixes after the owner's run
 
 - **The repository card** no longer squeezes its text: a long branch name is cut with

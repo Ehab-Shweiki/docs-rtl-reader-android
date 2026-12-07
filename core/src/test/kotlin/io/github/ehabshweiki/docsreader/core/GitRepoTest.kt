@@ -151,4 +151,42 @@ class GitRepoTest {
             assertEquals("dev", repo.defaultBranch())
         }
     }
+
+    @Test
+    fun changedFilesWithLineCounts() {
+        write("docs/a.md", "one\ntwo\nthree\n")
+        write("docs/gone.md", "x\ny\n")
+        write("img.png", "\u0000\u0001binary")
+        val first = commit("first")
+        write("docs/a.md", "one\nTWO\nthree\nfour\n")   // سطر بُدّل (+1 -1) وسطر أُضيف (+1)
+        write("docs/new.md", "n1\nn2\nn3\n")             // +3
+        File(upstreamDir, "docs/gone.md").delete()          // -2
+        write("img.png", "\u0000\u0002binary!")           // ثنائي: بلا أعداد
+        val second = commit("second")
+
+        cloneIt().use { repo ->
+            val plain = repo.changedFiles(first, second)
+            assertTrue("counts are not computed unless asked", plain.all { it.added == null })
+            val byPath = repo.changedFiles(first, second, withStats = true).associateBy { it.path }
+            assertEquals(2 to 1, byPath["docs/a.md"]!!.let { it.added to it.removed })
+            assertEquals(3 to 0, byPath["docs/new.md"]!!.let { it.added to it.removed })
+            assertEquals(0 to 2, byPath["docs/gone.md"]!!.let { it.added to it.removed })
+            assertNull("a binary file has no line counts", byPath["img.png"]!!.added)
+            // commit جذري: كل ما فيه مضاف
+            assertEquals(3, repo.changedFiles(null, first, withStats = true).first { it.path == "docs/a.md" }.added)
+        }
+    }
+
+    @Test
+    fun allFilesOfACommitIncludingFolders() {
+        write("README.md", "r\n")
+        write("docs/a.md", "a\n")
+        write("docs/deep/b.txt", "b\n")
+        write("src/App.kt", "k\n")
+        val c = commit("one")
+        cloneIt().use { repo ->
+            assertEquals(listOf("README.md", "docs/a.md", "docs/deep/b.txt", "src/App.kt"), repo.allFiles(c))
+            assertTrue(repo.allFiles("nope").isEmpty())
+        }
+    }
 }

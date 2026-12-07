@@ -453,7 +453,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val updates = withGit(entry.url) { repo.fetch(credentials = it, monitor = reporter) }
                     val u = updates.firstOrNull { it.name == entry.branch }
                     if (u?.newId == null) null
-                    else UpdateRecord(entry.branch, u.oldId, u.newId!!, System.currentTimeMillis(), repo.changedFiles(u.oldId, u.newId!!).size)
+                    else {
+                        val files = repo.changedFiles(u.oldId, u.newId!!, withStats = true)
+                        val counted = files.filter { it.added != null }
+                        UpdateRecord(
+                            entry.branch, u.oldId, u.newId!!, System.currentTimeMillis(), files.size,
+                            added = counted.takeIf { it.isNotEmpty() }?.sumOf { it.added!! },
+                            removed = counted.takeIf { it.isNotEmpty() }?.sumOf { it.removed!! },
+                        )
+                    }
                 }
             }
             _operations.update { it - id }

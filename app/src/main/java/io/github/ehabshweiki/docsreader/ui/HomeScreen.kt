@@ -129,6 +129,7 @@ fun HomeScreen(env: ScreenEnv) {
                         onBranch = { branchFor = repo },
                         onLog = { vm.navigate(Location.Log(repo.id)) },
                         onDelete = { deleteFor = repo },
+                        showCounts = env.state.settings.showLineCounts,
                         onShowUpdate = {
                             repo.lastUpdate?.let { u -> vm.navigate(Location.Changes(repo.id, u.fromRev, u.toRev, repo.name)) }
                         },
@@ -172,6 +173,7 @@ private fun RepoCard(
     onLog: () -> Unit,
     onDelete: () -> Unit,
     onShowUpdate: () -> Unit,
+    showCounts: Boolean,
 ) {
     val cloning = op?.kind == OpKind.CLONE
     var menu by remember { mutableStateOf(false) }
@@ -237,10 +239,14 @@ private fun RepoCard(
                     )
                 }
                 repo.lastUpdate?.takeIf { it.changedFiles > 0 && it.branch == repo.branch }?.let { u ->
-                    TextButton(onClick = onShowUpdate, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                        Icon(Icons.Outlined.NewReleases, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.files_changed, u.changedFiles))
+                    // الأعداد تنزل تحت الجملة حين يضيق السطر
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onShowUpdate, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                            Icon(Icons.Outlined.NewReleases, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.files_changed, u.changedFiles))
+                        }
+                        if (showCounts) LineCounts(u.added, u.removed)
                     }
                 }
             }

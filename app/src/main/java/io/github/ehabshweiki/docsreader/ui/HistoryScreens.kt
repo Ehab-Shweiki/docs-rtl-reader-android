@@ -3,6 +3,7 @@
 package io.github.ehabshweiki.docsreader.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,11 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,13 +41,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.ehabshweiki.docsreader.AppViewModel
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.ChangeKind
+import io.github.ehabshweiki.docsreader.core.ChangeRow
 import io.github.ehabshweiki.docsreader.core.CommitInfo
 import io.github.ehabshweiki.docsreader.core.FileChange
 import io.github.ehabshweiki.docsreader.core.FileCommit
+import io.github.ehabshweiki.docsreader.core.FileFilterMode
+import io.github.ehabshweiki.docsreader.core.FileFilters
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
+import io.github.ehabshweiki.docsreader.core.changeRows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -162,15 +173,20 @@ fun LogScreen(env: ScreenEnv, loc: Location.Log) {
     }
 }
 
-/** الملفات التي تغيّرت بين نسختين. */
+/** الملفات التي تغيّرت بين نسختين: قائمة أو شجرة، بأعداد السطور، وبتصفية تُحفظ في الإعدادات. */
 @Composable
 fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
     val vm = env.vm
     val repo = env.state.repo(loc.repoId) ?: return
     val context = LocalContext.current
+    val s = env.state.settings
     val changes by produceState<List<FileChange>?>(null, loc) {
-        value = withContext(Dispatchers.IO) { vm.repos.get(repo.id)?.changedFiles(loc.fromRev, loc.toRev).orEmpty() }
+        value = withContext(Dispatchers.IO) { vm.repos.get(repo.id)?.changedFiles(loc.fromRev, loc.toRev, withStats = true).orEmpty() }
     }
+    val shown = remember(changes, s.fileFilter, s.customFilter) {
+        changes?.filter { FileFilters.matches(s.fileFilter, s.customFilter, it.path) }
+    }
+    var collapsed by remember { mutableStateOf(emptySet<String>()) }
     val range = if (loc.fromRev == null) shortSha(loc.toRev) else "${shortSha(loc.fromRev)} → ${shortSha(loc.toRev)}"
     ScreenScaffold(
         title = loc.title ?: stringResource(R.string.view_changes),
@@ -180,41 +196,95 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         busy = changes == null,
+        actions = { FilesOptions(env, withViewToggle = true, withCounts = true) },
     ) {
-        val list = changes ?: return@ScreenScaffold
+        val all = changes ?: return@ScreenScaffold
+        val list = shown.orEmpty()
+        // كل ملفات هذا الـ commit، لا المتغيّر منها فقط، مع علامات ما تغيّر
+        TextButton(
+            onClick = { vm.navigate(Location.Dir(repo.id, "", loc.toRev, mark = true, base = loc.fromRev)) },
+            modifier = Modifier.padding(horizontal = 8.dp),
+        ) {
+            Icon(Icons.Filled.Folder, null, Modifier.size(18.dp))
+            Text("  " + stringResource(R.string.browse_commit_tree))
+        }
+        val sum = totals(list)
+        Text(
+            joinParts(
+                stringResource(R.string.files_count, list.size),
+                if (s.fileFilter != FileFilterMode.ALL) stringResource(R.string.filter_showing, list.size, all.size) else null,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        if (s.showLineCounts && sum != null) LineCounts(sum.first, sum.second, Modifier.padding(horizontal = 16.dp))
         if (list.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_changes)) }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(stringResource(if (all.isEmpty()) R.string.no_changes else R.string.filter_none))
+            }
             return@ScreenScaffold
         }
+        fun target(c: FileChange) = Location.Diff(
+            repo.id, c.path, loc.toRev,
+            baseRev = loc.fromRev,
+            basePath = c.oldPath ?: c.path,
+            baseLabel = loc.fromRev?.let { shortSha(it) } ?: context.getString(R.string.commit_root),
+            deleted = c.newPath == null,
+        )
         LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
-            itemsIndexed(list, key = { _, c -> c.path + c.kind }) { _, c ->
-                val target = Location.Diff(
-                    repo.id, c.path, loc.toRev,
-                    baseRev = loc.fromRev,
-                    basePath = c.oldPath ?: c.path,
-                    baseLabel = loc.fromRev?.let { shortSha(it) } ?: context.getString(R.string.commit_root),
-                    deleted = c.newPath == null,
-                )
-                val (icon, color) = when (c.kind) {
-                    ChangeKind.ADDED, ChangeKind.COPIED -> Icons.Filled.AddCircleOutline to AddedColor
-                    ChangeKind.DELETED -> Icons.Filled.RemoveCircleOutline to RemovedColor
-                    ChangeKind.RENAMED -> Icons.Filled.DriveFileRenameOutline to ModifiedColor
-                    ChangeKind.MODIFIED -> Icons.Filled.Edit to ModifiedColor
+            if (!s.changesAsTree) {
+                itemsIndexed(list, key = { _, c -> c.path + c.kind }) { _, c ->
+                    ChangeItem(c, 0, showDir = true, counts = s.showLineCounts, target = target(c), vm = vm)
                 }
-                ListItem(
-                    headlineContent = { Text(baseName(c.path), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = {
-                        val dir = c.path.substringBeforeLast('/', "")
-                        val extra = if (c.kind == ChangeKind.RENAMED) context.getString(R.string.renamed_from, c.oldPath) else dir
-                        if (extra.isNotEmpty()) Text(extra, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                    },
-                    leadingContent = { Icon(icon, null, tint = color, modifier = Modifier.size(22.dp)) },
-                    modifier = Modifier.combinedClickable(
-                        onClick = { vm.navigate(target) },
-                        onLongClick = { vm.navigate(target, newTab = true, background = true) },
-                    ),
-                )
+            } else {
+                items(changeRows(list, collapsed), key = { r -> if (r is ChangeRow.Folder) "d:" + r.path else "f:" + (r as ChangeRow.Leaf).change.path + r.change.kind }) { r ->
+                    when (r) {
+                        is ChangeRow.Folder -> ListItem(
+                            headlineContent = { Text(baseName(r.path), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text(stringResource(R.string.files_count, r.files), style = MaterialTheme.typography.bodySmall) },
+                            leadingContent = {
+                                Icon(
+                                    if (r.collapsed) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
+                                    null,
+                                )
+                            },
+                            trailingContent = if (s.showLineCounts) ({ LineCounts(r.added, r.removed) }) else null,
+                            modifier = Modifier
+                                .padding(start = (r.depth * 16).dp)
+                                .clickable { collapsed = if (r.collapsed) collapsed - r.path else collapsed + r.path },
+                        )
+                        is ChangeRow.Leaf -> ChangeItem(r.change, r.depth, showDir = false, counts = s.showLineCounts, target = target(r.change), vm = vm)
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun ChangeItem(c: FileChange, depth: Int, showDir: Boolean, counts: Boolean, target: Location.Diff, vm: AppViewModel) {
+    val context = LocalContext.current
+    val (icon, color) = when (c.kind) {
+        ChangeKind.ADDED, ChangeKind.COPIED -> Icons.Filled.AddCircleOutline to AddedColor
+        ChangeKind.DELETED -> Icons.Filled.RemoveCircleOutline to RemovedColor
+        ChangeKind.RENAMED -> Icons.Filled.DriveFileRenameOutline to ModifiedColor
+        ChangeKind.MODIFIED -> Icons.Filled.Edit to ModifiedColor
+    }
+    ListItem(
+        headlineContent = { Text(baseName(c.path), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            val dir = if (showDir) c.path.substringBeforeLast('/', "") else ""
+            val extra = if (c.kind == ChangeKind.RENAMED) context.getString(R.string.renamed_from, c.oldPath) else dir
+            if (extra.isNotEmpty()) Text(extra, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        },
+        leadingContent = { Icon(icon, null, tint = color, modifier = Modifier.size(22.dp)) },
+        trailingContent = if (counts) ({ LineCounts(c.added, c.removed) }) else null,
+        modifier = Modifier
+            .padding(start = (depth * 16).dp)
+            .combinedClickable(
+                onClick = { vm.navigate(target) },
+                onLongClick = { vm.navigate(target, newTab = true, background = true) },
+            ),
+    )
 }

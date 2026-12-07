@@ -99,4 +99,39 @@ class ModelTest {
         assertEquals("git://10.0.2.2/sample.git", normalizeRepoUrl("git://10.0.2.2/sample.git"))
         assertEquals("http://10.0.2.2:8099/team/handbook.git", normalizeRepoUrl("http://10.0.2.2:8099/team/handbook.git"))
     }
+
+    @Test
+    fun fileFiltersByKindExtensionAndPattern() {
+        fun m(mode: FileFilterMode, custom: String, path: String) = FileFilters.matches(mode, custom, path)
+        assertTrue(m(FileFilterMode.ALL, "", "src/App.kt"))
+        assertTrue(m(FileFilterMode.MARKDOWN, "", "docs/دليل.MD"))
+        assertTrue(m(FileFilterMode.MARKDOWN, "", "a.markdown"))
+        assertFalse(m(FileFilterMode.MARKDOWN, "", "src/App.kt"))
+        assertTrue(m(FileFilterMode.CUSTOM, "md, txt", "notes/a.txt"))
+        assertTrue(m(FileFilterMode.CUSTOM, ".json", "package.json"))
+        assertFalse(m(FileFilterMode.CUSTOM, "md", "a.mdx.bak"))
+        assertTrue(m(FileFilterMode.CUSTOM, "README*", "docs/readme.rst"))
+        assertTrue(m(FileFilterMode.CUSTOM, "Makefile", "build/Makefile"))
+        assertTrue("an empty custom filter shows everything", m(FileFilterMode.CUSTOM, "  ", "a.bin"))
+    }
+
+    @Test
+    fun changedFilesAsATreeWithTotalsAndCollapsing() {
+        fun f(p: String, a: Int?, r: Int?) = FileChange(ChangeKind.MODIFIED, p, p, a, r)
+        val changes = listOf(f("docs/ar/a.md", 3, 1), f("docs/b.md", 2, 0), f("README.md", 1, 1), f("docs/ar/img.png", null, null))
+        val rows = changeRows(changes, emptySet())
+        assertEquals(
+            listOf("docs", "docs/ar", "docs/ar/a.md", "docs/ar/img.png", "docs/b.md", "README.md"),
+            rows.map { if (it is ChangeRow.Folder) it.path else (it as ChangeRow.Leaf).change.path },
+        )
+        val docs = rows[0] as ChangeRow.Folder
+        assertEquals(Triple(3, 5, 1), Triple(docs.files, docs.added, docs.removed))
+        assertEquals(listOf(0, 1, 2, 2, 1, 0), rows.map { it.depth })
+        // طيّ مجلد يخفي ما تحته ويُبقيه هو
+        val collapsed = changeRows(changes, setOf("docs/ar"))
+        assertEquals(listOf("docs", "docs/ar", "docs/b.md", "README.md"), collapsed.map { if (it is ChangeRow.Folder) it.path else (it as ChangeRow.Leaf).change.path })
+        assertTrue((collapsed[1] as ChangeRow.Folder).collapsed)
+        // ملفات ثنائية وحدها: لا أعداد على المجلد
+        assertNull((changeRows(listOf(f("x/y.png", null, null)), emptySet())[0] as ChangeRow.Folder).added)
+    }
 }

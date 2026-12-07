@@ -45,7 +45,14 @@ data class TreeEntry(val name: String, val path: String, val kind: EntryKind)
 
 enum class ChangeKind { ADDED, MODIFIED, DELETED, RENAMED, COPIED }
 
-data class FileChange(val kind: ChangeKind, val oldPath: String?, val newPath: String?) {
+data class FileChange(
+    val kind: ChangeKind,
+    val oldPath: String?,
+    val newPath: String?,
+    /** السطور المضافة والمحذوفة؛ null لملف ثنائي أو حين لم تُطلب الأعداد. */
+    val added: Int? = null,
+    val removed: Int? = null,
+) {
     /** المسار المعروض: الجديد إن وُجد، وإلا القديم (للملفات المحذوفة). */
     val path: String get() = newPath ?: oldPath!!
 }
@@ -318,7 +325,7 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
     }
 
     /** الملفات التي تغيّرت بين نسختين، مع كشف إعادة التسمية. oldRev = null يعني مقارنة بلا أصل (commit جذري). */
-    fun changedFiles(oldRev: String?, newRev: String): List<FileChange> {
+    fun changedFiles(oldRev: String?, newRev: String, withStats: Boolean = false): List<FileChange> {
         RevWalk(repository).use { rw ->
             val newTree = tree(rw, newRev) ?: return emptyList()
             val oldTree = oldRev?.let { tree(rw, it) }
@@ -327,14 +334,38 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
                 df.isDetectRenames = true
                 val entries = df.scan(oldTree, newTree)
                 return entries.map { e ->
-                    when (e.changeType!!) {
+                    val change = when (e.changeType!!) {
                         DiffEntry.ChangeType.ADD -> FileChange(ChangeKind.ADDED, null, e.newPath)
                         DiffEntry.ChangeType.DELETE -> FileChange(ChangeKind.DELETED, e.oldPath, null)
                         DiffEntry.ChangeType.MODIFY -> FileChange(ChangeKind.MODIFIED, e.oldPath, e.newPath)
                         DiffEntry.ChangeType.RENAME -> FileChange(ChangeKind.RENAMED, e.oldPath, e.newPath)
                         DiffEntry.ChangeType.COPY -> FileChange(ChangeKind.COPIED, e.oldPath, e.newPath)
                     }
+                    if (!withStats) change else lineCounts(df, e)?.let { (a, r) -> change.copy(added = a, removed = r) } ?: change
                 }.sortedBy { it.path.lowercase() }
+            }
+        }
+    }
+
+    /** (المضاف، المحذوف) من السطور في ملف واحد؛ null للملف الثنائي. */
+    private fun lineCounts(df: DiffFormatter, e: DiffEntry): Pair<Int, Int>? = try {
+        val header = df.toFileHeader(e)
+        if (header.patchType == org.eclipse.jgit.patch.FileHeader.PatchType.BINARY) null
+        else header.toEditList().let { edits -> edits.sumOf { it.endB - it.beginB } to edits.sumOf { it.endA - it.beginA } }
+    } catch (_: Exception) {
+        null
+    }
+
+    /** كل مسارات الملفات في نسخة، بالتكرار في المجلدات (أسماء فقط، بلا قراءة محتوى). */
+    fun allFiles(rev: String): List<String> {
+        RevWalk(repository).use { rw ->
+            val tree = tree(rw, rev) ?: return emptyList()
+            TreeWalk(repository).use { tw ->
+                tw.addTree(tree)
+                tw.isRecursive = true
+                val out = ArrayList<String>()
+                while (tw.next()) if (tw.fileMode != FileMode.GITLINK) out += tw.pathString
+                return out
             }
         }
     }

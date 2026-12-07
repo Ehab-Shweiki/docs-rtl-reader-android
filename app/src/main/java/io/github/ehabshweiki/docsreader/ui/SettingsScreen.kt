@@ -65,6 +65,10 @@ fun SettingsScreen(env: ScreenEnv) {
                 Text(stringResource(R.string.wrap_code), Modifier.weight(1f))
                 Switch(checked = s.wrapCode, onCheckedChange = { c -> vm.updateSettings { it.copy(wrapCode = c) } })
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.show_line_counts), Modifier.weight(1f))
+                Switch(checked = s.showLineCounts, onCheckedChange = { c -> vm.updateSettings { it.copy(showLineCounts = c) } })
+            }
             HorizontalDivider()
             Text(stringResource(R.string.diff_detail), style = MaterialTheme.typography.titleSmall)
             val gran = listOf("word" to R.string.highlight_words, "block" to R.string.margin_bars_only)
