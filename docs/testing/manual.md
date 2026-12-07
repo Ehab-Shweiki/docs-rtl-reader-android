@@ -12,7 +12,7 @@ any public repository URL instead of `git://10.0.2.2/sample.git`.
 
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
-| MT-01 | Share a repository URL from another app to the reader | The *Add repository* dialog opens with the URL filled in | 2026-12-06, Android 9 emulator ✅ |
+| MT-01 | Share a repository URL from another app to the reader | The *Add repository* screen opens with the link filled in (in a new tab when another screen was open) | 2026-12-06, Android 9 emulator ✅ (again in P3.6, as MT-83) |
 | MT-02 | Add a repository and tap *Clone* | Progress, then the file tree of the default branch | same ✅ |
 | MT-03 | Open an Arabic `README.md` | Text right to left, images from the repository, inline code left to right, tables aligned to the right | same ✅ |
 | MT-04 | Tap a relative link, a `/absolute` link, and a link to a heading in another file; press back after each | The target opens (scrolled to the heading); back returns to the same scroll position | same ✅ |
@@ -126,12 +126,34 @@ registered the GitHub App ([how](../github-app.md)).
 | MT-65 | Settings: *Sign in with GitHub*; *Copy the code and open GitHub*; approve on GitHub; come back | A code of eight letters. The browser opens GitHub's page for the code. Back in the app the account appears by itself within a few seconds, with "the sign-in renews itself" | 2026-12-06, Android 9 emulator, fake GitHub ✅ |
 | MT-66 | Start a sign-in and cancel it **on GitHub** | "The request was cancelled on GitHub. Nothing was changed." | same ✅ |
 | MT-67 | Start a sign-in and tap *Cancel* in the app | The sign-in button is back; the app stops asking GitHub | same ✅ |
-| MT-68 | Signed in this way, add a private repository | It clones and opens | same ✅ |
+| MT-68 | Signed in this way, add a private repository the GitHub App was given (fake: `--installed octo=team/handbook`) | It clones and opens | same ✅ |
 | MT-69 | Eight hours later (fake: `POST /_fake/expire?login=octo`), tap *Update* | The update works and nothing is said about the sign-in: the app renewed the token | same ✅ |
 | MT-70 | Close the app and open it again | Still signed in; no token is stored in the clear | same ✅ |
 | MT-71 | Withdraw the permission on GitHub (Settings -> Applications -> Authorized GitHub Apps; fake: restart it or `POST /_fake/revoke?login=octo`), then *Update* or add a private repository | "Your GitHub sign-in has ended ..." with *Sign in*; the account is signed out; the cloned repositories stay readable | same ✅ |
 | MT-72 | Signed out: *Use an access token instead* | The token form of MT-14, with a link back to *Sign in with GitHub*; a pasted token signs in | same ✅ |
-| MT-73 | A build whose client id GitHub does not know (fake: start it without `--client`) | A message under the button: GitHub does not accept this sign-in from this build, use an access token instead, and GitHub's answer | same ✅ |
+| MT-73 | A build whose client id GitHub does not know (fake: start it without `--client`) | A message under the button: GitHub does not accept this sign-in from this build, use an access token instead, and GitHub's answer | same ✅ (seen again with its final wording in P3.6) |
 | MT-74 | Arabic interface: the code and the sentences around it | The code reads left to right; punctuation stays at the end of each sentence | same ✅ |
 | MT-75 | **Real GitHub, on a phone**, after the GitHub App is registered and its client id is in the build: sign in with the code; install the GitHub App on one private repository; clone it; comment and reply; use the app again the next day (the token has been renewed by then); withdraw the permission on GitHub and tap *Update* | Each step as in MT-65 to MT-71, and the approval page on GitHub names the GitHub App and lists Contents, Pull requests and Issues | not run: the GitHub App is not registered yet; **owner** |
 
+## Choose a repository from the account (P3.6)
+
+On an emulator: the debug build and the fake GitHub started with `--client fake-client`
+and `--installed octo=<repositories>`; what the user does on GitHub's page is played
+with `curl` on `/_fake/install` ([how](README.md#fake-github)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-76 | First start, no repository; tap *Add repository* | The home screen says to add one from the GitHub account or with a link. A **screen** opens: the link field with *Clone* and *Branch and depth*, then "From your GitHub account" with the sign-in | 2026-12-06, Android 9 emulator, Arabic, fake GitHub ✅ |
+| MT-77 | On that screen, *Sign in with GitHub* and approve | The code is shown in the same screen. After the approval the repositories the app was given are listed there, the most recently pushed first, a lock on the private ones, the description under the name, and *Choose repositories on GitHub* under the list | same ✅ |
+| MT-78 | Tap a repository of the list | The home screen shows the clone's progress, then the repository opens | same ✅ |
+| MT-79 | Open *Add repository* again | That repository says "Added"; tapping it opens it | same ✅ |
+| MT-80 | *Choose repositories on GitHub*; add repositories there; come back to the app | The browser opens the GitHub App's page. Back in the app the list is read again by itself and shows the new repositories | same ✅ (the fake's page; the choice made with `curl`) |
+| MT-81 | With seven repositories or more, type in *Filter* | The section moves up so the results stay above the keyboard; only the matching names stay; a name that starts with a dot reads correctly in Arabic | same ✅ (the "no repository matches" sentence was not seen) |
+| MT-82 | Type a link to another git host (`git://...`) and tap *Clone* | It clones and opens, as before P3.6 | same ✅ (*Branch and depth* was not opened in the final build) |
+| MT-83 | Share a repository link from another app | *Add repository* opens with the link filled in, in a new tab when another screen was open | same ✅ |
+| MT-84 | Signed in with GitHub, clone by link a private repository the app was not given | A message: GitHub did not find it for your account, check the address or add it to the repositories this app may see, with *Choose repositories* | same ✅ (the action was not tapped) |
+| MT-85 | Take every repository away from the app on GitHub (fake: `/_fake/install` with an empty `repos`), then *Reload* | "This app has not been given any repository on GitHub yet..." and the button to choose | same ✅ |
+| MT-86 | No connection to GitHub, *Reload* | "No connection to the server" in the section with *Try again*; the link field stays usable | same ✅ |
+| MT-87 | The permission withdrawn on GitHub (fake restarted), *Try again* | The account signs out with the "your sign-in has ended" message, and the section shows the sign-in again | same ✅ |
+| MT-88 | Sign in with a pasted token in Settings | The app goes to *Add repository*; the list holds what GitHub lists for the token's owner; there is no *Choose repositories on GitHub* | same ✅ |
+| MT-89 | **Real GitHub, on a phone** (with MT-75): after the sign-in the list shows the repositories the GitHub App is installed on; *Choose repositories on GitHub* opens GitHub's page for the app and the list follows the choice; with a pasted token the list shows your repositories | As MT-77, MT-80 and MT-88 | not run: needs the owner's GitHub App |

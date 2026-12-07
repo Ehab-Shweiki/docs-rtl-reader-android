@@ -30,6 +30,7 @@ import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
+import io.github.ehabshweiki.docsreader.core.Reachable
 import io.github.ehabshweiki.docsreader.core.RemoteComment
 import io.github.ehabshweiki.docsreader.core.RemoteIdentity
 import io.github.ehabshweiki.docsreader.core.RemoteMark
@@ -77,6 +78,15 @@ sealed interface SignInState {
     data class Failed(val text: String) : SignInState
 }
 
+/** مستودعات حساب GitHub كما تُعرض في شاشة الإضافة. */
+sealed interface AccountRepos {
+    /** لم تُقرأ بعد، أو لا دخول. */
+    data object None : AccountRepos
+    data object Loading : AccountRepos
+    data class Loaded(val reachable: Reachable) : AccountRepos
+    data class Failed(val text: String) : AccountRepos
+}
+
 /** رسالة قصيرة أسفل الشاشة، مع إجراء اختياري. */
 data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
 
@@ -102,6 +112,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _signIn = MutableStateFlow<SignInState>(SignInState.Idle)
     val signIn: StateFlow<SignInState> = _signIn
+
+    private val _accountRepos = MutableStateFlow<AccountRepos>(AccountRepos.None)
+    val accountRepos: StateFlow<AccountRepos> = _accountRepos
+    private var accountReposJob: Job? = null
 
     /** تعليقات المستخدم المحفوظة على الجهاز (comments.json)، الأقدم أولاً. */
     private val _comments = MutableStateFlow(docs.comments.load())
@@ -368,6 +382,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** يترك شاشة الإضافة: إلى ما قبلها، أو إلى قائمة المستودعات إن فُتحت في تبويب وحدها. */
+    fun leaveAddRepo() {
+        if (!back()) replace(Location.Home)
+    }
+
+    /**
+     * يقرأ من GitHub المستودعات التي يصل إليها الدخول. تبقى القائمة المقروءة إلى أن يُطلب تحديثها
+     * ([force]) أو يتغيّر الحساب.
+     */
+    fun loadAccountRepos(force: Boolean = false) {
+        val account = _state.value.account ?: return
+        val now = _accountRepos.value
+        if (now == AccountRepos.Loading || (!force && now is AccountRepos.Loaded)) return
+        _accountRepos.value = AccountRepos.Loading
+        accountReposJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { withGitHub { it.reachable(account.viaApp) } }
+            // null: الدخول انتهى أثناء الطلب، وقيل ذلك في رسالته
+            val failure = result?.exceptionOrNull() as? Exception
+            _accountRepos.value = when {
+                result == null -> AccountRepos.None
+                failure == null -> AccountRepos.Loaded(result.getOrThrow())
+                (failure as? GitHubException)?.kind == GitHubErrorKind.UNAUTHORIZED -> {
+                    signedOutByGitHub()
+                    AccountRepos.None
+                }
+                (failure as? GitHubException)?.kind == GitHubErrorKind.NETWORK -> AccountRepos.Failed(str(R.string.error_network))
+                (failure as? GitHubException)?.kind == GitHubErrorKind.RATE_LIMITED -> AccountRepos.Failed(str(R.string.error_rate_limited))
+                else -> AccountRepos.Failed(str(R.string.account_repos_failed, failure.message ?: failure.javaClass.simpleName))
+            }
+        }
+    }
+
+    /** صفحة GitHub التي يختار فيها المستخدم المستودعات التي يراها التطبيق. */
+    val chooseReposUrl: String
+        get() = DebugHooks.appSlug(getApplication())?.let { "${endpoints.loginBase}/apps/$it/installations/new" }
+            ?: "${endpoints.loginBase}/settings/installations"
+
     fun cancelOperation(id: String) {
         _operations.value[id]?.reporter?.cancelled = true
     }
@@ -452,6 +503,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.value.account == null -> message(str(R.string.error_sign_in_needed), str(R.string.sign_in), openAccount)
             // GitHub يجيب «غير موجود» أو «غير مصرّح» للحالتين: نسأله هل الرمز نفسه ما زال مقبولاً
             tokenRejected() -> signedOutByGitHub()
+            // دخول تطبيق GitHub يصل إلى ما اختاره المستخدم فقط: يُدلّ على صفحة الاختيار
+            _state.value.account?.viaApp == true -> message(str(R.string.error_not_chosen), str(R.string.choose_repos)) { openUrl(chooseReposUrl) }
             else -> message(str(R.string.error_no_access), str(R.string.github_account), openAccount)
         }
     }
@@ -583,7 +636,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         result.onSuccess { account ->
             _state.update { it.copy(account = account) }
             _signIn.value = SignInState.Idle
+            _accountRepos.value = AccountRepos.None
             message(str(R.string.signed_in_as, account.login))
+            // بعد الدخول يُسأل المستخدم عن المستودع: شاشة الإضافة تعرض مستودعات حسابه
+            if (activeTab?.location != Location.AddRepo) navigate(Location.AddRepo)
             // ما طُلب إرساله قبل الدخول (أو قبل انتهاء الرمز السابق) يُرسَل الآن
             flushQueue()
             _state.value.repos.forEach { readComments(it.id) }
@@ -606,6 +662,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** يحذف الرمز من الجهاز. المستودعات المستنسخة تبقى للقراءة، وتحديث الخاص منها يطلب الدخول. */
     fun signOut() {
         _state.update { it.copy(account = null) }
+        accountReposJob?.cancel()
+        _accountRepos.value = AccountRepos.None
         viewModelScope.launch(Dispatchers.IO) { session.clear() }
     }
 

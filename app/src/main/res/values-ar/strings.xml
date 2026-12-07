@@ -16,7 +16,7 @@
     <string name="delete">حذف</string>
     <string name="delete_repo_confirm">حذف النسخة المحلية من %1$s؟ ستُغلق التبويبات التي تعرضه.</string>
     <string name="switch_branch">تبديل الفرع</string>
-    <string name="no_repos">لا توجد مستودعات بعد.\nأضف مستودعاً برابطه لاستنساخه والبدء بالقراءة.</string>
+    <string name="no_repos">لا توجد مستودعات بعد.\nأضف مستودعاً من حسابك على GitHub أو برابطه، وابدأ القراءة.</string>
     <string name="cloning">جارٍ الاستنساخ…</string>
     <string name="fetching">جارٍ التحديث…</string>
     <string name="last_updated">حُدِّث %1$s</string>
@@ -183,4 +183,20 @@
     <string name="comments_outdated">تعليقات على نسخة سابقة من هذا الملف: %1$d</string>
     <string name="comments_empty">لا تعليقات بعد. افتح ملفاً واضغط زر التعليق لتكتب واحداً.</string>
     <string name="delete_repo_comments">وستُحذف معه تعليقاته التي لم تُرسل (%1$d).</string>
+    <string name="add_from_link">استنساخ برابط</string>
+    <string name="add_from_account">من حسابك على GitHub</string>
+    <string name="filter_repos">تصفية</string>
+    <string name="repo_private">خاص</string>
+    <string name="repo_public">عام</string>
+    <string name="repo_added">مضاف</string>
+    <string name="reload">إعادة التحميل</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="no_filter_match">لا مستودع يطابق.</string>
+    <string name="no_account_repos_app">لم يُعطَ هذا التطبيق أي مستودع على GitHub بعد. اختر المستودعات التي يراها ثم عُد إلى هنا.</string>
+    <string name="no_account_repos_token">لا يعرض GitHub أي مستودع لهذا الرمز.</string>
+    <string name="choose_on_github">اختيار المستودعات على GitHub</string>
+    <string name="choose_repos">اختيار المستودعات</string>
+    <string name="account_repos_failed">تعذّرت قراءة مستودعاتك من GitHub. يمكنك الاستنساخ برابط. جواب GitHub: %1$s</string>
+    <string name="error_not_chosen">لم يجد GitHub هذا المستودع لحسابك. تحقق من العنوان، أو أضفه إلى المستودعات التي يراها هذا التطبيق.</string>
+    <string name="clone_options">الفرع والعمق</string>
 </resources>

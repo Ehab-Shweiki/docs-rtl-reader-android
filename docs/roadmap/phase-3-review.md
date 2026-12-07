@@ -19,11 +19,11 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | <a id="p33"></a>**P3.3** | Send: review comment on the branch's pull request (with a suggestion block), commit comment, or issue with a permalink; a queue that retries when the network is back | each of the three forms appears on GitHub on the right lines | ✅ (against the fake GitHub; the real one waits for the owner, [MT-52](../testing/manual.md)) |
 | <a id="p34"></a>**P3.4** | Existing comments: review comments and commit comments of the open file shown on their blocks; reply | a comment made on github.com appears in the app on its block after an update | ✅ (against the fake GitHub; the real one waits for the owner, [MT-64](../testing/manual.md)) |
 | <a id="p35"></a>**P3.5** | Sign in with GitHub: a GitHub App over the device flow (a code typed on GitHub in the browser), a token that renews itself; the pasted token stays as the second way | the account appears after the approval on GitHub with nothing pasted; an update eight hours later needs no new sign-in; a sign-in ended on GitHub says so | ✅ (against the fake GitHub; the real one needs the owner's GitHub App, [MT-75](../testing/manual.md)) |
-| <a id="p36"></a>**P3.6** | Choose a repository from the account: the repositories the sign-in reaches, listed in *Add repository* beside the link field; opened after a sign-in | a repository of the account is added by a tap, and a link to any git host still works | 🔄 |
+| <a id="p36"></a>**P3.6** | Choose a repository from the account: the repositories the sign-in reaches, listed in *Add repository* beside the link field; opened after a sign-in | a repository of the account is added by a tap, and a link to any git host still works | ✅ (against the fake GitHub; the real one is [MT-89](../testing/manual.md)) |
 
 ## Exit criteria
 
-- The six steps done, each with its records. 🔄 (P3.6 is left)
+- The six steps done, each with its records. ✅
 - The owner has sent one comment of each form from a phone to a real repository, and
   has seen a comment from github.com in the app and replied to it
   ([what to run](../progress.md#waits-for-the-owner)). ⬜
@@ -43,7 +43,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-06 | P3.5 | `GitHubAuth` (device code, poll, refresh) and `GitHubSession` (the current tokens, renewed under a lock) in `core`; the sign-in with its code in Settings, the token form behind a link; clone, update and every GitHub call renew a refused token once; the client id as a build setting; the fake GitHub answers the device flow and ends tokens; the owner's guide to registering the GitHub App ([report](../testing/reports/2026-12-06-p3.5.md)) |
+| this commit | 2026-12-07 | P3.6 | `GitHubApi.reachable` (installations and their repositories for a sign-in, `/user/repos` for a pasted token); *Add repository* as a screen with the link field and the account's repositories, a filter, *Choose repositories on GitHub*; opened after a sign-in; a clone refused for a repository the app was not given says so; the fake GitHub lists repositories and keeps installations ([report](../testing/reports/2026-12-07-p3.6.md)) |
+| `ddf3a55` | 2026-12-06 | P3.5 | `GitHubAuth` (device code, poll, refresh) and `GitHubSession` (the current tokens, renewed under a lock) in `core`; the sign-in with its code in Settings, the token form behind a link; clone, update and every GitHub call renew a refused token once; the client id as a build setting; the fake GitHub answers the device flow and ends tokens; the owner's guide to registering the GitHub App ([report](../testing/reports/2026-12-06-p3.5.md)) |
 | `cfa77c0` | 2026-12-06 | P3.4 | Calls for the review comments of a pull request, the comments of a commit and a reply in the GitHub client; `CommentFetcher`, the saved copy and `RemotePlacement` in `core`; reading with every update; discussions drawn on their blocks, their panel and the reply form; the Comments screen lists them; the fake GitHub keeps and returns comments ([report](../testing/reports/2026-12-06-p3.4.md)) |
 | `368449d` | 2026-12-06 | P3.3 | Calls for the pull request, review comment, commit patch, commit comment and issue in the GitHub client; `CommentSender` and the text of each form in `core`; the send queue with retry when the network is back; the Comments screen as outbox; the fake GitHub answers those calls ([report](../testing/reports/2026-12-06-p3.3.md)) |
 | `afeb35e` | 2026-12-06 | P3.2 | Comment model, store and line tracking in `core`; picking blocks and lines and comment marks in the viewer; the composer and the comment list under the document; the Comments screen ([report](../testing/reports/2026-12-06-p3.2.md)) |

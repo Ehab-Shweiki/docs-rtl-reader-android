@@ -16,7 +16,7 @@
     <string name="delete">Delete</string>
     <string name="delete_repo_confirm">Delete the local copy of %1$s? Tabs showing it will be closed.</string>
     <string name="switch_branch">Switch branch</string>
-    <string name="no_repos">No repositories yet.\nAdd one with its URL to clone it and start reading.</string>
+    <string name="no_repos">No repositories yet.\nAdd one from your GitHub account or with a link, and start reading.</string>
     <string name="cloning">Cloning…</string>
     <string name="fetching">Updating…</string>
     <string name="last_updated">Updated %1$s</string>
@@ -183,4 +183,20 @@
     <string name="comments_outdated">Comments on an earlier version of this file: %1$d</string>
     <string name="comments_empty">No comments yet. Open a file and tap the comment button to write one.</string>
     <string name="delete_repo_comments">Its comments that were not sent (%1$d) will be deleted too.</string>
+    <string name="add_from_link">Clone from a link</string>
+    <string name="add_from_account">From your GitHub account</string>
+    <string name="filter_repos">Filter</string>
+    <string name="repo_private">Private</string>
+    <string name="repo_public">Public</string>
+    <string name="repo_added">Added</string>
+    <string name="reload">Reload</string>
+    <string name="retry">Try again</string>
+    <string name="no_filter_match">No repository matches.</string>
+    <string name="no_account_repos_app">This app has not been given any repository on GitHub yet. Choose the repositories it may see, then come back.</string>
+    <string name="no_account_repos_token">GitHub lists no repository for this token.</string>
+    <string name="choose_on_github">Choose repositories on GitHub</string>
+    <string name="choose_repos">Choose repositories</string>
+    <string name="account_repos_failed">Could not read your repositories from GitHub. You can still clone from a link. GitHub\'s answer: %1$s</string>
+    <string name="error_not_chosen">GitHub did not find this repository for your account. Check the address, or add it to the repositories this app may see.</string>
+    <string name="clone_options">Branch and depth</string>
 </resources>

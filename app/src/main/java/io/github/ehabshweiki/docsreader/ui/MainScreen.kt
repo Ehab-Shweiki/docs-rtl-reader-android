@@ -82,6 +82,7 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
         when (val loc = tab.location) {
             Location.Home -> HomeScreen(env)
             Location.Settings -> SettingsScreen(env)
+            Location.AddRepo -> AddRepoScreen(env)
             Location.Comments -> CommentsScreen(env)
             is Location.Dir -> DirScreen(env, loc)
             is Location.File -> ViewerScreen(env, loc)
@@ -111,6 +112,7 @@ fun locationTitle(state: AppState, loc: Location): Pair<String, String?> {
     return when (loc) {
         Location.Home -> stringResource(R.string.repositories) to null
         Location.Settings -> stringResource(R.string.settings) to null
+        Location.AddRepo -> stringResource(R.string.add_repo) to null
         Location.Comments -> stringResource(R.string.comments) to null
         is Location.Dir -> (if (loc.path.isEmpty()) repo?.name.orEmpty() else baseName(loc.path)) to repo?.name
         is Location.File -> baseName(loc.path) to repo?.name

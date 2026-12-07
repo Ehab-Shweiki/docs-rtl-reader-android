@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Add
@@ -33,7 +32,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -44,23 +42,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,13 +71,10 @@ import kotlinx.coroutines.withContext
 fun HomeScreen(env: ScreenEnv) {
     val vm = env.vm
     val ops by vm.operations.collectAsStateWithLifecycle()
-    val prefill by vm.addRepoPrefill.collectAsStateWithLifecycle()
     val comments by vm.comments.collectAsStateWithLifecycle()
     val remote by vm.remoteComments.collectAsStateWithLifecycle()
-    var showAdd by rememberSaveable { mutableStateOf(false) }
     var branchFor by remember { mutableStateOf<RepoEntry?>(null) }
     var deleteFor by remember { mutableStateOf<RepoEntry?>(null) }
-    LaunchedEffect(prefill) { if (prefill != null) showAdd = true }
 
     ScreenScaffold(
         title = stringResource(R.string.app_name),
@@ -111,7 +101,7 @@ fun HomeScreen(env: ScreenEnv) {
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { showAdd = true },
+                onClick = { vm.navigate(Location.AddRepo) },
                 icon = { Icon(Icons.Filled.Add, null) },
                 text = { Text(stringResource(R.string.add_repo)) },
             )
@@ -146,17 +136,6 @@ fun HomeScreen(env: ScreenEnv) {
         }
     }
 
-    if (showAdd) {
-        AddRepoDialog(
-            initialUrl = prefill.orEmpty(),
-            onDismiss = { showAdd = false; vm.addRepoPrefill.value = null },
-            onClone = { url, branch, shallow ->
-                showAdd = false
-                vm.addRepoPrefill.value = null
-                vm.addRepo(url, branch, shallow)
-            },
-        )
-    }
     branchFor?.let { repo ->
         BranchDialog(env, repo, onDismiss = { branchFor = null }) { b ->
             vm.switchBranch(repo.id, b)
@@ -257,54 +236,6 @@ private fun RepoCard(
             }
         }
     }
-}
-
-@Composable
-private fun AddRepoDialog(initialUrl: String, onDismiss: () -> Unit, onClone: (String, String?, Boolean) -> Unit) {
-    var url by rememberSaveable { mutableStateOf(initialUrl) }
-    var branch by rememberSaveable { mutableStateOf("") }
-    var shallow by rememberSaveable { mutableStateOf(false) }
-    val ltr = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_repo)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.repo_url)) },
-                    placeholder = { Text(stringResource(R.string.repo_url_hint), style = ltr) },
-                    singleLine = true,
-                    textStyle = ltr,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = branch,
-                    onValueChange = { branch = it },
-                    label = { Text(stringResource(R.string.branch_optional)) },
-                    singleLine = true,
-                    textStyle = ltr,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { shallow = !shallow },
-                ) {
-                    Checkbox(checked = shallow, onCheckedChange = { shallow = it })
-                    Text(stringResource(R.string.shallow_clone), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onClone(url, branch.ifBlank { null }, shallow) }, enabled = url.isNotBlank()) {
-                Text(stringResource(R.string.clone))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
 }
 
 @Composable

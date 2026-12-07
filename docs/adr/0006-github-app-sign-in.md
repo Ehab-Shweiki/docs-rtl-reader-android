@@ -64,6 +64,19 @@ the APK can be read out of it.
 - The fake GitHub answers the device flow and the refresh, ends tokens, and takes the
   part of the user in the browser (`approve`, `deny`).
 
+## How it was built (P3.6)
+
+- The repositories a sign-in reaches come from `GET /user/installations` and, for each
+  installation, `GET /user/installations/{id}/repositories`: the way GitHub documents
+  for a GitHub App's user token. A pasted token has no installations and is asked
+  `GET /user/repos` instead (`GitHubApi.reachable`).
+- The list lives in *Add repository*, under the link field, and the app opens that
+  screen after a sign-in. The list is read when the screen opens, on *Reload*, and on
+  the return from GitHub's page; it is not stored.
+- *Choose repositories on GitHub* opens `github.com/apps/<slug>/installations/new`,
+  where the user adds or removes repositories. The same page is offered when a clone
+  is refused for a repository the app was not given.
+
 ## Alternatives
 
 - **OAuth web flow with a redirect back into the app**: the token exchange needs the

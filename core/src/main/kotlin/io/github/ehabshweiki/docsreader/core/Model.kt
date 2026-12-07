@@ -19,6 +19,11 @@ sealed interface Location {
     @SerialName("settings")
     data object Settings : Location
 
+    /** إضافة مستودع: برابط، أو من مستودعات حساب GitHub. */
+    @Serializable
+    @SerialName("add")
+    data object AddRepo : Location
+
     /** تعليقات المستخدم المحفوظة على الجهاز، من كل المستودعات. */
     @Serializable
     @SerialName("comments")

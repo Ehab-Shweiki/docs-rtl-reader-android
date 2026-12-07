@@ -66,11 +66,12 @@ fun AccountSection(vm: AppViewModel, account: Account?) {
         // نسخة debug موجَّهة إلى خادم وهمي: تنبيه كي لا يُلصق رمز حقيقي
         Text("DEBUG: fake GitHub at ${vm.endpoints.apiBase}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
-    if (account == null) SignedOut(vm) else SignedIn(vm, account)
+    if (account == null) SignInPanel(vm) else SignedIn(vm, account)
 }
 
+/** تسجيل الدخول: بحساب GitHub (رمز قصير يُكتب في المتصفح) أو برمز وصول ملصوق. يوضع داخل عمود. */
 @Composable
-private fun SignedOut(vm: AppViewModel) {
+fun SignInPanel(vm: AppViewModel) {
     val state by vm.signIn.collectAsStateWithLifecycle()
     val withGitHub = vm.canSignInWithGitHub
     // بناء بلا تطبيق GitHub مسجَّل: الرمز الملصوق هو الطريق الوحيد

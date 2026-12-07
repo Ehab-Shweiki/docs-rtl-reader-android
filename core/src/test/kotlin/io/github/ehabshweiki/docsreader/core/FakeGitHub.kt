@@ -106,6 +106,94 @@ class FakeGitHub(
     /** كأن «Enable Device Flow» غير مفعّل في التطبيق المسجَّل. */
     @Volatile var deviceFlowDisabled = false
 
+    /**
+     * أين ثُبّت تطبيق GitHub: لكل مستخدم (login) المستودعات التي اختارها. رمز صادر عن تسجيل الدخول
+     * لا يصل إلى مستودع خاص إلا إن كان هنا، كما في GitHub.
+     */
+    val installed = ConcurrentHashMap<String, Set<String>>()
+
+    /** الرمز صادر عن تسجيل الدخول بتطبيق GitHub، لا رمز وصول شخصي. */
+    private fun isAppToken(token: String) = expiry.containsKey(token)
+
+    /** هل يصل الرمز إلى المستودع (قراءة)؟ */
+    private fun reaches(token: String, user: User, repo: String): Boolean = when {
+        repo in denied[token].orEmpty() -> false
+        repo !in privateRepos -> true
+        isAppToken(token) -> repo in installed[user.login].orEmpty()
+        else -> true
+    }
+
+    /** كل المستودعات الموجودة في [reposRoot]، بصيغة owner/name. */
+    private fun allRepos(): List<String> = reposRoot?.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }.flatMap { owner ->
+        owner.listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith(".git") }.sortedBy { it.name }.map { "${owner.name}/${it.name.removeSuffix(".git")}" }
+    }
+
+    private fun repoJson(repo: String, host: String): JsonObject {
+        val dir = File(reposRoot, "$repo.git")
+        val branch = git(dir, "symbolic-ref", "--short", "HEAD").second.trim()
+        val pushed = git(dir, "log", "-1", "--all", "--format=%cI").second.trim()
+        // مستودع bare، أو مجلد عمل (في الاختبارات)
+        val description = listOf(File(dir, "description"), File(dir, ".git/description")).firstOrNull { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("Unnamed repository") }
+        return buildJsonObject {
+            put("id", repo.hashCode().toLong() and 0xfffffff)
+            put("name", repo.substringAfter('/'))
+            put("full_name", repo)
+            put("private", repo in privateRepos)
+            put("owner", buildJsonObject { put("login", repo.substringBefore('/')) })
+            put("html_url", "http://$host/$repo")
+            put("clone_url", "http://$host/$repo.git")
+            put("description", description)
+            put("default_branch", branch.ifEmpty { "main" })
+            if (pushed.isNotEmpty()) put("pushed_at", java.time.OffsetDateTime.parse(pushed).toInstant().toString())
+        }
+    }
+
+    /** أماكن التثبيت لمستخدم: واحد لكل مالك من مالكي المستودعات المختارة، بمعرّف ثابت. */
+    private fun installationsOf(user: User): Map<Long, List<String>> =
+        installed[user.login].orEmpty().filter { it in allRepos() }.groupBy { it.substringBefore('/') }
+            .mapKeys { (owner, _) -> 5000L + (owner.hashCode() and 0xfff) }
+
+    private fun paged(ex: HttpExchange, items: List<JsonObject>): List<JsonObject> {
+        val q = query(ex)
+        val per = q["per_page"]?.toIntOrNull() ?: 30
+        val page = q["page"]?.toIntOrNull() ?: 1
+        return items.drop((page - 1) * per).take(per)
+    }
+
+    /** قوائم مستودعات الحساب. يعيد false إن لم يكن المسار منها. */
+    private fun accountApi(ex: HttpExchange, token: String, user: User, path: String): Boolean {
+        if (ex.requestMethod != "GET") return false
+        val host = ex.requestHeaders.getFirst("Host")
+        val appOnly = """{"message":"You must authenticate with an access token authorized to a GitHub App in order to list installations","documentation_url":"https://docs.github.com/rest"}"""
+        if (path == "/user/repos") {
+            val repos = allRepos().filter { reaches(token, user, it) && (!isAppToken(token) || it in installed[user.login].orEmpty()) }
+            ex.reply(200, JsonArray(paged(ex, repos.map { repoJson(it, host) })).toString())
+            return true
+        }
+        if (path == "/user/installations") {
+            if (!isAppToken(token)) return true.also { ex.reply(403, appOnly) }
+            val all = installationsOf(user).map { (id, repos) ->
+                buildJsonObject {
+                    put("id", id)
+                    put("account", buildJsonObject { put("login", repos.first().substringBefore('/')) })
+                    put("app_slug", APP_SLUG)
+                    put("repository_selection", "selected")
+                    put("html_url", "http://$host/settings/installations/$id")
+                }
+            }
+            ex.reply(200, buildJsonObject { put("total_count", all.size); put("installations", JsonArray(paged(ex, all))) }.toString())
+            return true
+        }
+        INSTALLATION_REPOS.matchEntire(path)?.let { m ->
+            if (!isAppToken(token)) return true.also { ex.reply(403, appOnly) }
+            val repos = installationsOf(user)[m.groupValues[1].toLong()] ?: return true.also { ex.reply(404, NOT_FOUND) }
+            val all = repos.map { repoJson(it, host) }
+            ex.reply(200, buildJsonObject { put("total_count", all.size); put("repositories", JsonArray(paged(ex, all))) }.toString())
+            return true
+        }
+        return false
+    }
+
     /** رمز تجديد صالح: صاحبه، والرمز الذي صدر معه. */
     class Grant(val user: User, val access: String)
 
@@ -248,6 +336,15 @@ class FakeGitHub(
                 refreshTokens.entries.removeIf { it.value.user.login == login }
                 ex.reply(200, """{"revoked":true}""")
             }
+            // ?login=octo&repos=team/handbook,team/notes: المستخدم اختار على GitHub المستودعات التي يصل إليها التطبيق (فارغة: أزال التطبيق)
+            "POST /_fake/install" -> {
+                val f = form(ex)
+                val login = f["login"] ?: return true.also { ex.reply(404, """{"ok":false}""") }
+                val repos = f["repos"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                if (repos.isEmpty()) installed.remove(login) else installed[login] = repos
+                ex.reply(200, """{"installed":${repos.size}}""")
+            }
+            "GET /apps/$APP_SLUG/installations/new" -> ex.reply(200, "<html><body><h1>Fake GitHub</h1><p>Choose the repositories this app may see.</p></body></html>", "text/html; charset=utf-8")
             "GET /login/device" -> ex.reply(200, "<html><body><h1>Fake GitHub</h1><p>Enter the code shown in the app.</p></body></html>", "text/html; charset=utf-8")
             else -> return false
         }
@@ -306,6 +403,7 @@ class FakeGitHub(
         val user = token?.let(::userOf)
             ?: return ex.reply(401, """{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}""")
         REPO_API.matchEntire(path.removePrefix("/api"))?.let { return repoApi(ex, token, user, it.groupValues[1], it.groupValues[2]) }
+        if (accountApi(ex, token, user, path.removePrefix("/api"))) return
         when ("${ex.requestMethod} ${path.removePrefix("/api")}") {
             "GET /user" -> {
                 user.scopes?.let { ex.responseHeaders.add("X-OAuth-Scopes", it) }
@@ -322,7 +420,7 @@ class FakeGitHub(
     private fun repoApi(ex: HttpExchange, token: String, user: User, repo: String, rest: String) {
         val dir = reposRoot?.let { File(it, "$repo.git") }
         // مستودع غير موجود أو لم يُمنح للرمز: الجواب واحد، كما في GitHub
-        if (dir == null || !dir.isDirectory || repo in denied[token].orEmpty()) return ex.reply(404, NOT_FOUND)
+        if (dir == null || !dir.isDirectory || !reaches(token, user, repo)) return ex.reply(404, NOT_FOUND)
         val web = "http://${ex.requestHeaders.getFirst("Host")}/$repo"
 
         fun allowed(permission: String, level: String): Boolean {
@@ -526,8 +624,8 @@ class FakeGitHub(
         }
         if (repo in privateRepos) {
             val token = basicPassword(ex) ?: return ex.askForLogin()
-            if (userOf(token) == null) return ex.askForLogin()
-            if (repo in denied[token].orEmpty()) return ex.reply(404, "Repository not found.")
+            val user = userOf(token) ?: return ex.askForLogin()
+            if (!reaches(token, user, repo)) return ex.reply(404, "Repository not found.")
         }
         val pb = ProcessBuilder("git", "http-backend")
         pb.environment().apply {
@@ -588,6 +686,8 @@ class FakeGitHub(
 
     companion object {
         private val GIT_PATH = Regex("""^/([^/]+/[^/]+?)(?:\.git)?/(info/refs|git-upload-pack)$""")
+        private val INSTALLATION_REPOS = Regex("""^/user/installations/(\d+)/repositories$""")
+        const val APP_SLUG = "fake-app"
         private val REPO_API = Regex("""^/repos/([^/]+/[^/]+)/(.+)$""")
         private val PULL_COMMENTS = Regex("""^pulls/(\d+)/comments$""")
         private val PULL_REPLIES = Regex("""^pulls/(\d+)/comments/(\d+)/replies$""")
@@ -606,6 +706,7 @@ class FakeGitHub(
          * تشغيل مستقل: --port 8099 --repos <dir> --user <token>=<login> --private owner/name --deny <token>=owner/name
          *   --pull owner/name=<head>:<base> (Pull Request مفتوح) --without <token>=<permission> --no-issues owner/name
          *   --client <id> (معرّف تطبيق يُقبل الدخول به برمز الجهاز) --token-life <ثوانٍ> (عمر الرمز الصادر)
+         *   --installed <login>=owner/name,owner/name (المستودعات التي ثُبّت عليها تطبيق GitHub لهذا المستخدم)
          * الرموز تُعطى عند التشغيل، ولا يُكتب أي رمز في المستودع.
          */
         @JvmStatic
@@ -628,6 +729,7 @@ class FakeGitHub(
             values("--without").forEach { v -> fake.missing.merge(v.substringBefore('='), setOf(v.substringAfter('='))) { a, b -> a + b } }
             fake.issuesDisabled += values("--no-issues")
             fake.clients += values("--client")
+            values("--installed").forEach { v -> fake.installed[v.substringBefore('=')] = v.substringAfter('=').split(',').filter { it.isNotEmpty() }.toSet() }
             values("--token-life").firstOrNull()?.let { fake.tokenLifetime = it.toLong() }
             println("fake GitHub on port ${fake.port}: api at /api, repositories at /<owner>/<name>.git")
             Thread.currentThread().join()

@@ -100,6 +100,30 @@ data class RawCommitComment(
     val url: String,
 )
 
+/** مستودع يصل إليه الدخول، كما يعيده GitHub في قائمة مستودعات الحساب. */
+data class RepoInfo(
+    /** owner/name. */
+    val fullName: String,
+    val private: Boolean,
+    val cloneUrl: String,
+    val defaultBranch: String? = null,
+    val description: String? = null,
+    /** آخر push بالميلي ثانية. */
+    val pushedAt: Long? = null,
+)
+
+/** مكان ثُبّت فيه تطبيق GitHub: حساب المستخدم أو مؤسسة. */
+data class Installation(
+    val id: Long,
+    /** اسم الحساب أو المؤسسة. */
+    val account: String,
+    /** صحيح إن أُعطي التطبيق كل مستودعات الحساب، لا مستودعات مختارة. */
+    val allRepos: Boolean,
+)
+
+/** ما يصل إليه الدخول: المستودعات (الأحدث تغييراً أولاً)، وأين ثُبّت تطبيق GitHub (فارغة للرمز الملصوق). */
+data class Reachable(val repos: List<RepoInfo>, val installations: List<Installation> = emptyList())
+
 class HttpRequest(val method: String, val url: String, val headers: Map<String, String>, val body: String? = null)
 
 /** @param headers بأسماء صغيرة الأحرف. */
@@ -166,6 +190,38 @@ class GitHubApi(
             tokenExpiresAt = res.headers["github-authentication-token-expiration"]?.let(::parseExpiry),
             // الترويسة موجودة للرموز الكلاسيكية فقط
             scopes = res.headers["x-oauth-scopes"]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() },
+        )
+    }
+
+    /**
+     * المستودعات التي يصل إليها هذا الدخول.
+     * دخول تطبيق GitHub ([viaApp]) يصل إلى ما ثُبّت عليه التطبيق فقط، فتُسأل أماكن التثبيت ثم مستودعات كل منها.
+     * الرمز الملصوق يُسأل عن مستودعات صاحبه.
+     */
+    fun reachable(viaApp: Boolean): Reachable {
+        if (!viaApp) return Reachable(sorted(pages("/user/repos?sort=pushed").mapNotNull(::repoInfo)))
+        val installations = pages("/user/installations", "installations").mapNotNull { o ->
+            Installation(
+                id = o.long("id") ?: return@mapNotNull null,
+                account = (o["account"] as? JsonObject)?.string("login").orEmpty(),
+                allRepos = o.string("repository_selection") == "all",
+            )
+        }
+        val repos = installations.flatMap { pages("/user/installations/${it.id}/repositories", "repositories").mapNotNull(::repoInfo) }
+        return Reachable(sorted(repos.distinctBy { it.fullName.lowercase(Locale.ROOT) }), installations)
+    }
+
+    private fun sorted(repos: List<RepoInfo>) = repos.sortedByDescending { it.pushedAt ?: 0 }
+
+    private fun repoInfo(o: JsonObject): RepoInfo? {
+        val fullName = o.string("full_name")?.takeIf { '/' in it } ?: return null
+        return RepoInfo(
+            fullName = fullName,
+            private = (o["private"] as? JsonPrimitive)?.contentOrNull == "true",
+            cloneUrl = o.string("clone_url")?.takeIf { it.isNotBlank() } ?: "https://${endpoints.gitHost}/$fullName.git",
+            defaultBranch = o.string("default_branch")?.takeIf { it.isNotBlank() },
+            description = o.string("description")?.takeIf { it.isNotBlank() },
+            pushedAt = o.string("pushed_at")?.let(::parseTime),
         )
     }
 
@@ -255,11 +311,17 @@ class GitHubApi(
         )
     }
 
-    /** قائمة من عدة صفحات، بحدّ أعلى: نقاشات مستودع وثائق لا تبلغه. */
-    private fun pages(path: String): List<JsonObject> {
+    /**
+     * قائمة من عدة صفحات، بحدّ أعلى: نقاشات مستودع وثائق ومستودعات حساب لا تبلغه.
+     * @param key اسم الحقل الذي فيه القائمة حين يعيد GitHub كائناً لا قائمة.
+     */
+    private fun pages(path: String, key: String? = null): List<JsonObject> {
         val all = ArrayList<JsonObject>()
+        val join = if ('?' in path) '&' else '?'
         for (page in 1..MAX_LIST_PAGES) {
-            val list = (call("GET", "$path?per_page=$LIST_PER_PAGE&page=$page").json() as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            val answer = call("GET", "$path${join}per_page=$LIST_PER_PAGE&page=$page").json()
+            val array = if (key == null) answer as? JsonArray else (answer as? JsonObject)?.get(key) as? JsonArray
+            val list = array.orEmpty().mapNotNull { it as? JsonObject }
             all += list
             if (list.size < LIST_PER_PAGE) break
         }

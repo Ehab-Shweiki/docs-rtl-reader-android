@@ -116,3 +116,15 @@
   type a token in parts of about 13 characters and check the count of dots.
 - **`uiautomator dump` fails while a progress spinner turns** ("could not get idle
   state"): tap by coordinates taken from an earlier dump.
+- **`adb shell am start --es <key> "two words"`** passes only the first word as the
+  extra (the device's shell splits it again) and takes the next as the intent's data:
+  share a link with no space in the text, or quote twice.
+- **The device tests need `sample.git` behind the git daemon**; when the daemon serves
+  the fake's folder instead, pass
+  `-Pandroid.testInstrumentationRunnerArguments.repoUrl=git://10.0.2.2/team/handbook.git`.
+- **A failed task stops a multi-task Gradle run**: `assembleRelease bundleRelease
+  lintDebug` listed with `connectedDebugAndroidTest` may never run. Run the device
+  tests as a separate command and read each result.
+- Written **from memory**, to be confirmed on the real GitHub (MT-89): the answers of
+  `/user/installations` and `/user/installations/{id}/repositories`, and the page
+  `github.com/apps/<slug>/installations/new`.

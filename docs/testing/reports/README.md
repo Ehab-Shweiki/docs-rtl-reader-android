@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-06 | P3.5 | 33 pass (not changed) | 59 pass | 6 pass (debug) | MT-65 - MT-74 ✅ against the fake GitHub; MT-75 (the real GitHub) waits for the owner | [P3.5](2026-12-06-p3.5.md) |
+| this commit | 2026-12-07 | P3.6 | 33 pass (not changed) | 63 pass | 6 pass (debug) | MT-76 - MT-88 ✅ against the fake GitHub; MT-89 (the real GitHub) waits for the owner | [P3.6](2026-12-07-p3.6.md) |
+| `ddf3a55` | 2026-12-06 | P3.5 | 33 pass (not changed) | 59 pass | 6 pass (debug) | MT-65 - MT-74 ✅ against the fake GitHub; MT-75 (the real GitHub) waits for the owner | [P3.5](2026-12-06-p3.5.md) |
 | `cfa77c0` | 2026-12-06 | P3.4 | 33 pass; 15 browser checks | 50 pass | 6 pass (debug) | MT-53 - MT-63 ✅ against the fake GitHub; MT-64 (the real GitHub) waits for the owner | [P3.4](2026-12-06-p3.4.md) |
 | `368449d` | 2026-12-06 | P3.3 | 33 pass (not changed) | 41 pass | 6 pass (debug) | MT-39 - MT-51 ✅ against the fake GitHub; MT-52 (the real GitHub) waits for the owner | [P3.3](2026-12-06-p3.3.md) |
 | `afeb35e` | 2026-12-06 | P3.2 | 33 pass; 14 browser checks | 32 pass | 6 pass (debug and R8) | MT-25 - MT-37 ✅; MT-38 waits for the owner | [P3.2](2026-12-06-p3.2.md) |

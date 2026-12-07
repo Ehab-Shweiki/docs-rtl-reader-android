@@ -31,4 +31,8 @@ object DebugHooks {
     /** معرّف تطبيق GitHub لتسجيل الدخول. الخادم الوهمي يُشغَّل بـ --client fake-client. */
     fun clientId(context: Context): String? =
         if (prefs(context).getString(KEY, null) != null) "fake-client" else BuildConfig.GITHUB_CLIENT_ID.takeIf { it.isNotBlank() }
+
+    /** اسم تطبيق GitHub في عنوان صفحته (github.com/apps/<slug>). */
+    fun appSlug(context: Context): String? =
+        if (prefs(context).getString(KEY, null) != null) "fake-app" else BuildConfig.GITHUB_APP_SLUG.takeIf { it.isNotBlank() }
 }

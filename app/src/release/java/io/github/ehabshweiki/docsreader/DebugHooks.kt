@@ -14,4 +14,7 @@ object DebugHooks {
 
     @Suppress("UNUSED_PARAMETER")
     fun clientId(context: Context): String? = BuildConfig.GITHUB_CLIENT_ID.takeIf { it.isNotBlank() }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun appSlug(context: Context): String? = BuildConfig.GITHUB_APP_SLUG.takeIf { it.isNotBlank() }
 }

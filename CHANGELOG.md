@@ -6,6 +6,21 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased] - 0.2.0, phase 3: review
 
+### P3.6 Choose a repository from the account
+
+- *Add repository* is now a **screen**: the link field as before, and under it **the
+  repositories of your GitHub account**. A tap clones one; those already added say so.
+- Signed out, the same screen offers the sign-in; **after a sign-in the app opens this
+  screen**, so the next question is which repository.
+- With a GitHub sign-in the list holds the repositories you gave the app, and *Choose
+  repositories on GitHub* opens GitHub's page to add more; the list follows when you
+  come back. With a pasted token it holds your repositories.
+- A filter appears from seven repositories.
+- **Cloning from a link is unchanged** (any git host). Branch and shallow clone moved
+  behind *Branch and depth*.
+- A private repository the app was not given now says so and offers the page to
+  choose, instead of the general "check your sign-in".
+
 ### P3.5 Sign in with GitHub
 
 - **Sign in with GitHub** in Settings: the app shows a short code, you type it on

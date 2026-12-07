@@ -78,6 +78,7 @@ java -cp "$(cat core/build/fake-github.classpath)" io.github.ehabshweiki.docsrea
 # for "Sign in with GitHub":
 #   --client <id>                         a GitHub App whose device flow is accepted (the debug build sends fake-client)
 #   --token-life <seconds>                how long an issued token lasts (28800 as on GitHub)
+#   --installed <login>=<owner>/<name>,<owner>/<name>   the repositories that user gave the GitHub App
 ```
 
 It answers the calls the app makes to send a comment: the open pull request of a
@@ -109,7 +110,14 @@ curl -X POST "http://127.0.0.1:8099/_fake/device?user_code=ABCD-EFGH&login=octo"
 curl -X POST "http://127.0.0.1:8099/_fake/device?user_code=ABCD-EFGH&deny=1"       # cancel
 curl -X POST "http://127.0.0.1:8099/_fake/expire?login=octo"    # the tokens of octo's sign-in end now
 curl -X POST "http://127.0.0.1:8099/_fake/revoke?login=octo"    # octo withdrew the permission
+curl -X POST "http://127.0.0.1:8099/_fake/install?login=octo&repos=team/handbook,team/notes"   # octo chose these repositories (empty: none)
 ```
+
+It lists **the repositories of the account**: `/user/repos` for a pasted token (every
+repository under the root that the token is not denied), and for a sign-in
+`/user/installations` with `/user/installations/<id>/repositories` (one installation
+per owner of the installed repositories). As on GitHub, a token of a sign-in reads a
+private repository only when the GitHub App was given it.
 
 A **debug** build is pointed at it with an intent extra (and back with `off`):
 

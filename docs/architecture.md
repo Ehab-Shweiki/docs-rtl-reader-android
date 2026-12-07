@@ -92,6 +92,14 @@ asks for it. When git is refused, the app asks GitHub whether the token itself i
 accepted, to tell "token expired" (it signs out) from "token does not include this
 repository".
 
+**Add a repository.** The `AddRepo` location is one screen with two ways. A link to
+any git host goes to `GitRepo.clone` as it always did. Under it, `GitHubApi.reachable`
+lists the repositories of the account: for a GitHub sign-in the installations of the
+GitHub App and their repositories, for a pasted token the repositories GitHub lists
+for its owner. A tap clones the repository's `clone_url` with the session's token. The
+list is not stored; it is read when the screen opens and after the user comes back
+from GitHub's page for choosing repositories. A successful sign-in opens this screen.
+
 **Comment.** Every rendered element carries the source lines it came from
 (`data-line`, `data-line-end`). In comment mode a tap picks the innermost block (a
 line, in code) and the viewer posts `select` with 1-based lines of the version shown.

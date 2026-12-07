@@ -38,15 +38,16 @@ are committed. With them empty the app offers the pasted token only.
 
 ## What a user does
 
-1. Settings -> GitHub account -> **Sign in with GitHub**. The app shows a code of eight
-   letters.
+1. *Add repository* (or Settings -> GitHub account) -> **Sign in with GitHub**. The app
+   shows a code of eight letters.
 2. *Copy the code and open GitHub*: the browser opens `github.com/login/device`. Paste
    the code, check that the page names this GitHub App, approve.
-3. Back in the app the account appears by itself within a few seconds.
-4. The first time, the GitHub App must also be **installed** on the repositories to
-   read: `https://github.com/apps/<slug>/installations/new`, choose the account, then
-   *Only select repositories*. Without this the sign-in works but reaches no private
-   repository.
+3. Back in the app the account appears by itself within a few seconds, and *Add
+   repository* lists the repositories the app was given.
+4. The first time that list is empty: the GitHub App must also be **installed** on the
+   repositories to read. *Choose repositories on GitHub* opens
+   `https://github.com/apps/<slug>/installations/new`: choose the account, then *Only
+   select repositories*. Back in the app the list shows them; a tap clones one.
 
 To take a repository away, or add one: GitHub -> Settings -> Applications ->
 *Installed GitHub Apps* -> Configure. To withdraw the sign-in itself: the same page,

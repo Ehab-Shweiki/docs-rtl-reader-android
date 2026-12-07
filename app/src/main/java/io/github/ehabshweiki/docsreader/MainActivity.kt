@@ -51,13 +51,14 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** رابط مستودع وصل بالمشاركة من تطبيق آخر: تُفتح نافذة الإضافة معبّأة به. */
+    /** رابط مستودع وصل بالمشاركة من تطبيق آخر: تُفتح شاشة الإضافة معبّأة به. */
     private fun handleIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val url = Regex("""((?:https?|git)://\S+|git@\S+)""").find(text)?.value ?: return
         vm.addRepoPrefill.value = url
-        if (vm.activeTab?.location != Location.Home) vm.navigate(Location.Home, newTab = true)
+        val at = vm.activeTab?.location
+        if (at != Location.AddRepo) vm.navigate(Location.AddRepo, newTab = at != Location.Home)
     }
 
     private fun openExternal(url: String) {
