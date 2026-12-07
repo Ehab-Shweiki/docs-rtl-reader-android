@@ -192,3 +192,19 @@ emulator in the session that built it ([report](reports/2026-12-07-p3.8.md)).
 | MT-103 | In the changed files, filter button -> *Show as a tree* | Only the changed files, in folders with their totals; tapping a folder folds it; the choice stays after leaving the screen | not run |
 | MT-104 | Filter button -> *Markdown files only*, in the list and in the full tree | Only Markdown files; a folder with none is gone; "showing 3 of 7" over the list; with nothing left the screen says no file matches | not run |
 | MT-105 | Filter button -> *Custom…*, type `txt, *.json` | Only those; the menu shows the list beside *Custom…*; an empty list shows everything | not run |
+
+## Changed tables (P3.9)
+
+On an emulator or a phone, with a file whose table changes between two commits (a cell
+edited, a row deleted in the middle, a row added, a header renamed). The browser check
+([viewer check](README.md#viewer-check)) already draws one case in headless Chromium; the
+WebView of an old phone is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-106 | Compare two versions of a file where one cell of a table changed | One table. Only that cell has marks: the old words struck on red, the new on green. The other rows are plain | not run |
+| MT-107 | A row deleted in the middle of the table | The row stays in its place, red and struck, under the row before it; the table does not end with it | not run |
+| MT-108 | A row added; a row replaced by a different one | The added row is green; the replaced one shows green, with the old row directly under it | not run |
+| MT-109 | *Settings* -> margin bars only, the same comparison | A bar on the changed row, no marked words | not run |
+| MT-110 | Comment mode in that comparison: tap the deleted row, then another row | Nothing is picked on the deleted row; the other row is picked on its own line | not run |
+| MT-111 | The same comparison in the dark theme and with the Arabic interface | Marks readable; the bars are at the start side of the table | not run |

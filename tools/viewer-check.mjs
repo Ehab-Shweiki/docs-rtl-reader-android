@@ -43,7 +43,7 @@ const FILES = {
   ].join('\n') + '\n',
   'src/App.kt': 'package app\n\nfun main() {\n    println("مرحبا")\n}\n',
 };
-FILES['old/docs/guide.md'] = FILES['docs/guide.md'].replace('ولها سطر ثانٍ.', 'ولها سطر قديم.').replace('فقرة أخيرة.\n', '');
+FILES['old/docs/guide.md'] = FILES['docs/guide.md'].replace('ولها سطر ثانٍ.', 'ولها سطر قديم.').replace('فقرة أخيرة.\n', '').replace('| أ | 1 |\n', '| أ | 1 |\n| ب | 2 |\n');
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -225,6 +225,21 @@ await check('in a rendered diff the lines are those of the new version; removed 
   await tapText('الفقرة الأولى');
   assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
   await shot('5-diff');
+});
+
+await check('in a table diff the removed row stays under its neighbour and cannot be picked; the others are picked on their lines', async () => {
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await clear();
+  assert.equal(await page.locator('table').count(), 1, 'one table');
+  assert.equal(await page.locator('tr.diff-removed').count(), 1);
+  assert.equal(await page.locator('tr', { hasText: 'أ' }).count() >= 1, true);
+  const order = await page.locator('table tr').allTextContents();
+  assert.ok(order.findIndex((t) => t.includes('ب')) > order.findIndex((t) => t.includes('أ')), 'the removed row is under the row before it');
+  await page.locator('tr.diff-removed').first().tap();
+  assert.equal(await last('select'), undefined);
+  await page.locator('tr', { hasText: 'أ' }).first().tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 19, lineEnd: 19 });
+  await shot('5b-table-diff');
 });
 
 // ───────── مقارنة شيفرة ─────────

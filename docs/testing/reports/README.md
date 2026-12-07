@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-07 | P3.8 | 33 pass (not changed) | 69 pass | not run (no emulator) | MT-97 - MT-105 **not run**: no emulator in this session | [P3.8](2026-12-07-p3.8.md) |
+| this commit | 2026-12-07 | P3.9 | 40 pass (7 new); 17 browser checks | 69 pass (not changed) | not run (no emulator) | MT-106 - MT-111 **not run**: no emulator in this session | [P3.9](2026-12-07-p3.9.md) |
+| `13b6f89` | 2026-12-07 | P3.8 | 33 pass (not changed) | 69 pass | not run (no emulator) | MT-97 - MT-105 **not run**: no emulator in this session | [P3.8](2026-12-07-p3.8.md) |
 | `c703ede` | 2026-12-07 | P3.7 | 33 pass (not changed); 16 browser checks | 65 pass | not run (no emulator) | MT-90 - MT-96 **not run**: no emulator in this session | [P3.7](2026-12-07-p3.7.md) |
 | `28c324b` | 2026-12-07 | chore | 33 pass (not changed) | 63 pass (not changed) | not run (no app code changed) | not run | `tools/release-check.sh` run on 4 passing and 8 refused cases; both workflows parsed as YAML; the *release* workflow ran once on GitHub as a dry run (check and build pass, publishing skipped); its publishing step has **not run** |
 | `ff41742` | 2026-12-07 | P3.6 | 33 pass (not changed) | 63 pass | 6 pass (debug) | MT-76 - MT-88 ✅ against the fake GitHub; MT-89 (the real GitHub) waits for the owner | [P3.6](2026-12-07-p3.6.md) |

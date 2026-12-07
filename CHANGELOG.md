@@ -17,6 +17,19 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.9 Changed tables, row by row
+
+- A changed **table** is one table: a row that did not change appears once and plain, a
+  changed row appears once with **only the changed words** marked, a **deleted row stays
+  where it was** (under the row before it, not at the end of the table, and not as a
+  whole old table above the new one), an added row is tinted.
+- A row replaced entirely shows the new row and the old one directly under it.
+- The header is compared the same way. A different number of columns still shows the
+  old table and the new one, as before.
+- With *margin bars only* a changed row gets a bar and no words are marked.
+- A deleted row cannot be picked for a comment; the other rows are picked on their own
+  lines.
+
 ### P3.8 Commit view
 
 - **Lines added and removed** (`+12 −3`) beside each file of a changed-files list, beside

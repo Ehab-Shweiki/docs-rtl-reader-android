@@ -73,8 +73,10 @@ export function createComments(content: HTMLElement, post: Post) {
   /** لمسة في وضع التعليق: تختار أعمق كتلة تحت الإصبع. */
   function tap(target: Element): boolean {
     if (!mode) return false;
+    // ما حُذف (كتلة أو صف جدول) لا سطر له في النسخة المعروضة، فلا يُلتقط ما يحويه من كتلة
+    if (target.closest('.diff-removed')) return true;
     const el = target.closest<HTMLElement>('[data-line]');
-    if (!el || el.closest('.diff-removed')) return true;
+    if (!el) return true;
     const picked = el.classList.contains('diff-block') ? el.querySelector<HTMLElement>('[data-line]') : el;
     // سطر فارغ في ملف شيفرة: لا نص يُعلَّق عليه
     if (!picked || !(picked.textContent ?? '').trim()) return true;

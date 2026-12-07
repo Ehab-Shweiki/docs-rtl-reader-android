@@ -98,6 +98,12 @@ body {
 .diff-modified-split .diff-removed { background: var(--diff-removed-bg); }
 .diff-modified-split > div { padding-top: 2px; }
 .diff-block.diff-modified { border-inline-start-color: var(--diff-modified-line); }
+/* جدول معدَّل: الصف الذي لم يتغيّر بلا تلوين، والمعدَّل بشريط، والمحذوف والمضاف بخلفيتيهما */
+tr.diff-removed td, tr.diff-removed th { background: var(--diff-removed-bg); }
+tr.diff-added td, tr.diff-added th { background: var(--diff-added-bg); }
+tr.diff-removed > :first-child { border-inline-start: 3px solid var(--diff-removed-line); }
+tr.diff-added > :first-child { border-inline-start: 3px solid var(--diff-added-line); }
+tr.diff-mod > :first-child { border-inline-start: 3px solid var(--diff-modified-line); }
 ins.diff-ins { text-decoration: none; background: var(--diff-added-strong); border-radius: 2px; }
 del.diff-del { background: var(--diff-removed-strong); text-decoration: line-through; text-decoration-color: var(--diff-removed-line); border-radius: 2px; }
 pre ins.diff-ins, pre del.diff-del { display: inline; }
