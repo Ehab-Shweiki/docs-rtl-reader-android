@@ -8,6 +8,10 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ### Releases from the Actions tab
 
+- **Automatic**: a push to the default branch that changes `versionName` (and has no tag
+  yet) builds, tags and publishes the release with its notes and APK, with no click.
+  `tools/release-needed.sh` decides; a version that already has a tag is never replaced.
+
 - *Actions* -> *release* -> *Run workflow* with a version publishes it: the tag, the
   release page with its **notes** ([docs/releases/](docs/releases/README.md): what is
   new, how to install, what was not tried), the APK and its checksum. Pushing a tag
