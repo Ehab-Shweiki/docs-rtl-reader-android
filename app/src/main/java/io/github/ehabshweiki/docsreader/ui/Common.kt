@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
@@ -136,7 +138,13 @@ fun ScreenScaffold(
 private fun TitleDetails(title: String, subtitle: String?, details: List<Pair<String, String>>, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        // لمس رأس التوصيف يطويه، كما يفتحه لمس العنوان في الشاشة
+        title = {
+            Row(Modifier.fillMaxWidth().clickable(onClick = onDismiss), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.close))
+            }
+        },
         text = {
             SelectionContainer {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -153,25 +161,53 @@ private fun TitleDetails(title: String, subtitle: String?, details: List<Pair<St
 }
 
 /**
- * تفاصيل commit للعرض الكامل: معرّفه كاملاً ورسالته ومؤلفه ووقته، يسبقها [first] (المسار مثلاً).
+ * تفاصيل commit للعرض الكامل: معرّفه كاملاً ورسالته ومؤلفه ووقته، ورقمه التراكمي على الفرع [branch]،
+ * يسبقها [first] (المسار مثلاً). مع [compareRev] (مقارنة بين نسختين) يُذكر في أعلاها عدد الـ commits
+ * بينهما إن زاد عن صفر، ثم النسخة المقارَن بها.
  * تُقرأ من المستودع مرة لكل commit؛ بلا commit تبقى [first] وحدها.
  */
 @Composable
-fun commitDetails(vm: AppViewModel, repoId: String, rev: String?, first: List<Pair<String, String>> = emptyList()): List<Pair<String, String>> {
+fun commitDetails(
+    vm: AppViewModel,
+    repoId: String,
+    rev: String?,
+    first: List<Pair<String, String>> = emptyList(),
+    compareRev: String? = null,
+    branch: String? = null,
+): List<Pair<String, String>> {
     val commitLabel = stringResource(R.string.detail_commit)
     val messageLabel = stringResource(R.string.detail_message)
     val authorLabel = stringResource(R.string.detail_author)
     val dateLabel = stringResource(R.string.detail_date)
-    val info by produceState<CommitInfo?>(null, repoId, rev) {
-        value = if (rev == null) null else withContext(Dispatchers.IO) { vm.repos.get(repoId)?.commit(rev) }
+    val betweenLabel = stringResource(R.string.detail_between)
+    val comparedLabel = stringResource(R.string.detail_compared)
+    val numberLabel = stringResource(R.string.detail_number)
+    class Loaded(val info: CommitInfo?, val compared: CommitInfo?, val between: Int?, val number: Pair<Int, Int>?)
+    val loaded by produceState<Loaded?>(null, repoId, rev, compareRev, branch) {
+        value = if (rev == null) null else withContext(Dispatchers.IO) {
+            val git = vm.repos.get(repoId) ?: return@withContext null
+            Loaded(
+                git.commit(rev),
+                compareRev?.let { git.commit(it) },
+                compareRev?.let { git.commitsBetween(it, rev) },
+                // في استنساخ سطحي يبدأ العدّ من حدّه فيكون الرقم مضلِّلاً، فلا يُذكر
+                if (branch == null || git.isShallow) null else git.commitNumber(branch, rev),
+            )
+        }
     }
-    val c = info ?: return first
-    return first + listOf(
-        commitLabel to c.id,
-        messageLabel to c.fullMessage.trim(),
-        authorLabel to c.authorName,
-        dateLabel to java.text.DateFormat.getDateTimeInstance().format(java.util.Date(c.time * 1000)),
-    )
+    val l = loaded ?: return first
+    val c = l.info ?: return first
+    val out = ArrayList<Pair<String, String>>()
+    // أول سطر في التوصيف العام: كم commit بين الطرفين (لا يظهر إن لم يكن بينهما شيء)
+    l.between?.takeIf { it > 0 }?.let { out += betweenLabel to it.toString() }
+    out += first
+    l.compared?.let { out += comparedLabel to (it.shortId + "  " + it.shortMessage) }
+    out += commitLabel to c.id
+    l.number?.let { (n, total) -> out += numberLabel to stringResource(R.string.detail_number_value, n, total) }
+    out += messageLabel to c.fullMessage.trim()
+    out += authorLabel to c.authorName
+    out += dateLabel to java.text.DateFormat.getDateTimeInstance().format(java.util.Date(c.time * 1000))
+    return out
 }
 
 @Composable

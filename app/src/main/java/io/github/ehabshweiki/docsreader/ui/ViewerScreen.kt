@@ -12,7 +12,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.platform.LocalConfiguration
+import io.github.ehabshweiki.docsreader.core.FileChange
+import io.github.ehabshweiki.docsreader.core.FileFilters
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -228,10 +237,28 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         else -> joinParts(repo.name, rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', ""))
     }
 
+    // قائمة الملفات الجانبية: للمقارنة بين نسختين، وفي الشاشة الواسعة (لوح أو سطح مكتب) لا في الهاتف
+    val diffLoc = loc as? Location.Diff
+    val panelPossible = diffLoc?.baseRev != null && shown != null && LocalConfiguration.current.screenWidthDp >= 720
+    val panelOn = panelPossible && env.state.settings.sidePanel
+    val panelChanges by produceState<List<FileChange>?>(null, repo.id, diffLoc?.baseRev, shown?.commit, panelOn, env.state.settings.fileFilter, env.state.settings.customFilter) {
+        value = null
+        val base = diffLoc?.baseRev
+        val commit = shown?.commit
+        if (panelOn && base != null && commit != null) {
+            val s = env.state.settings
+            value = withContext(Dispatchers.IO) {
+                vm.repos.get(repo.id)?.changedFiles(base, commit, withStats = true)
+                    ?.filter { FileFilters.matches(s.fileFilter, s.customFilter, it.path) }
+            }
+        }
+    }
     val details = commitDetails(
         vm, repo.id, shown?.commit,
         listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to path) +
-            (if (loc is Location.Diff) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: shortSha(loc.baseRev).ifEmpty { "∅" })) else emptyList()),
+            (if (loc is Location.Diff && loc.baseRev == null) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: "∅")) else emptyList()),
+        compareRev = (loc as? Location.Diff)?.baseRev,
+        branch = repo.branch,
     )
     ScreenScaffold(
         title = baseName(path),
@@ -307,6 +334,12 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                 onClick = { menu = false; vm.navigate(Location.File(repo.id, path, loc.rev)) },
                             )
                             DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
+                            if (panelPossible) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (panelOn) R.string.hide_files_panel else R.string.show_files_panel)) },
+                                    onClick = { menu = false; vm.updateSettings { it.copy(sidePanel = !it.sidePanel) } },
+                                )
+                            }
                         }
                         else -> Unit
                     }
@@ -346,7 +379,19 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
         // العارض ولوحة التعليق يتقاسمان ما بقي من الشاشة. حين تضيق المساحة (لوحة المفاتيح ظاهرة)
         // تأخذ اللوحة ما تحتاجه كله: المهم حينها حقول الكتابة، ونص السطور معروض في اللوحة نفسها.
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+        if (panelOn && diffLoc != null) {
+            ChangedFilesPanel(
+                changes = panelChanges,
+                selected = path,
+                counts = env.state.settings.showLineCounts,
+                onOpen = { c -> vm.replace(diffLoc.copy(path = c.path, basePath = c.oldPath ?: c.path, deleted = c.newPath == null)) },
+                onHide = { vm.updateSettings { it.copy(sidePanel = false) } },
+                modifier = Modifier.width(300.dp).fillMaxHeight(),
+            )
+            VerticalDivider()
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val panelMax = if (maxHeight < 420.dp) maxHeight else 360.dp
             Column(Modifier.fillMaxSize()) {
                 key(env.tab.id) {
@@ -495,6 +540,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     
             }
         }
+        }
     }
 
     BackHandler(enabled = ui.commentMode || editing != null || replying != null || panelOpen) {
@@ -626,22 +672,53 @@ fun SectionHeader(text: String) {
 }
 
 @Composable
-fun CommitRow(fc: FileCommit, stats: Pair<Int, Int>? = null, onClick: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+fun CommitRow(
+    fc: FileCommit,
+    /** أعداد هذا الـ commit وحده. */
+    own: Pair<Int, Int>? = null,
+    /** الأعداد التراكمية بينه وبين مرجع (يسبقها Σ). */
+    cumulative: Pair<Int, Int>? = null,
+    isReference: Boolean = false,
+    /** رقمه تراكمياً على الفرع. */
+    number: Int? = null,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val c = fc.commit
     ListItem(
         headlineContent = { Text(c.shortMessage, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
-            // السطور المضافة والمحذوفة في أسفل الرسالة بجوار رقم الـ commit
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(joinParts(c.authorName, relativeTime(c.time * 1000), c.shortId), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
-                if (stats != null) LineCounts(stats.first, stats.second, Modifier.padding(start = 8.dp))
+            // السطور المضافة والمحذوفة في أسفل الرسالة بجوار رقم الـ commit، وتحتها التراكمية بسطر ثانٍ
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        joinParts(c.authorName, relativeTime(c.time * 1000), c.shortId + (number?.let { " #$it" } ?: "")),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (own != null) LineCounts(own.first, own.second, Modifier.padding(start = 8.dp))
+                }
+                if (cumulative != null || isReference) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
+                        if (isReference) {
+                            Text(stringResource(R.string.history_reference_tag), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (cumulative != null) LineCounts(cumulative.first, cumulative.second, Modifier.padding(start = 8.dp), prefix = "Σ")
+                    }
+                }
             }
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
     )
 }
 
-private fun copyText(context: Context, text: String) {
+fun copyText(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("path", text))
 }

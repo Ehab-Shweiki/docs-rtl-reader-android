@@ -243,3 +243,27 @@ are **not run** ([report](reports/2026-12-09-p3.11.md)).
 | MT-125 | Scroll a long history quickly | The counts appear as rows come into view; the list stays smooth | not run |
 | MT-126 | Tap the title of a file, a folder, a commit's changes, a history | A dialog with the title, the subtitle in full, the repository, the path, and for a commit its full id, message, author and date; the text can be selected and copied | not run |
 | MT-127 | The same on a narrow phone with a long file name and a long commit message, in Arabic and English | Nothing is cut in the dialog; it scrolls if long | not run |
+
+## Comparing commits, History options, the side list (P3.12)
+
+On a phone and on a wide screen (a tablet, or an emulator at 1280x800), with a repository of at
+least six commits that changed several files in several folders. The core part (commits between,
+cumulative counts, commit numbers) is a JVM test; the screens are **not run**
+([report](reports/2026-12-10-p3.12.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-128 | *History* of the repository -> long-press a commit -> *Compare with another commit…* | A banner "Choose the other commit to compare with <sha>" with *Cancel*; the first commit is tinted; Back also cancels | not run |
+| MT-129 | Tap another commit, older or newer | *Compare commits* opens: the changed files between them (older as the base whichever was picked first), with status, `+x −y` and the list/tree switch; the subtitle says "N commits between" when N > 0 and nothing when they are neighbours | not run |
+| MT-130 | There, tap the title | A panel with the commits-between count **first**, then the repository, "Compared with" (the older commit), the newer commit's id, its number on the branch, message, author, date | not run |
+| MT-131 | Tap the head of that panel (its title row) | It closes. It also closes by tapping outside, Back, or *Close* | not run |
+| MT-132 | In that comparison: *All files of this commit, with what changed marked* | The whole tree of the newer commit, marked against the older one | not run |
+| MT-133 | Changed files as a tree -> menu -> *Expand all*, then *Collapse all* | Every folder opens, then every folder folds | not run |
+| MT-134 | *History* of the repository: look at a row | Under the message: author, time, id and the commit number (`a1b2c3d #128`) on one line with `+x −y` at the end; below it `Σ +x −y` (cumulative against the latest commit). The newest row has no Σ line | not run |
+| MT-135 | Options button -> *Each commit only*, then *Cumulative only*, then back to *Each commit and cumulative* | One line of counts, then only the Σ line, then both; the choice stays after leaving the screen; *Commit number on the branch* off removes `#n` | not run |
+| MT-136 | Long-press a commit -> *Count changes from here (cumulative)* | That row is tagged *reference*; every other row's Σ is against it (older and newer rows alike); options -> *Cumulative counts against the latest commit* returns to the default | not run |
+| MT-137 | *History* of one file: the same, and tap a row | The counts are of that file; a tap opens the menu; the menu of a long press is the same, with *Compare with another commit…* and *Copy commit id* | not run |
+| MT-138 | A shallow clone (depth 50): *History* | No `#n` (the count would start at the shallow edge); counts as usual | not run |
+| MT-139 | On a wide screen open a changed file from a comparison | A side list of the changed files as a tree: A/M/D/R letters, `+x −y`, folders with totals; the open file is highlighted; a tap opens another file's comparison in place; *Expand all* / *Collapse all* work | not run |
+| MT-140 | Hide the list with its ✕, then show it from the viewer's menu; try on a phone | Hidden and shown, and kept after leaving; on a phone width there is no list and no menu item | not run |
+| MT-141 | The title panel of a commit | Its number on the branch ("#128 of 140") sits between the id and the message | not run |

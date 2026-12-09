@@ -8,6 +8,16 @@ sealed interface ChangeRow {
     data class Leaf(val change: FileChange, override val depth: Int) : ChangeRow
 }
 
+/** كل مجلدات الملفات المتغيرة (بمساراتها الكاملة)، لطيّ الكل. */
+fun changeFolders(changes: List<FileChange>): Set<String> {
+    val out = HashSet<String>()
+    for (c in changes) {
+        val parts = c.path.split('/')
+        for (i in 1 until parts.size) out += parts.take(i).joinToString("/")
+    }
+    return out
+}
+
 /** شجرة الملفات المتغيرة وحدها، بمجلداتها؛ ما طُوي من مجلدات لا تظهر أبناؤه. */
 fun changeRows(changes: List<FileChange>, collapsed: Set<String>): List<ChangeRow> {
     val sorted = changes.sortedBy { it.path.lowercase() }

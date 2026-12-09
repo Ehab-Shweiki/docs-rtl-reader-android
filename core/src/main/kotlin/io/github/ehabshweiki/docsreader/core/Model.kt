@@ -243,7 +243,17 @@ data class ViewSettings(
     val fileFilter: FileFilterMode = FileFilterMode.ALL,
     /** للتصفية المخصصة: امتدادات أو أنماط مفصولة بفواصل أو مسافات، مثل «md, txt, *.json». */
     val customFilter: String = "md",
+    /** أعداد السطور في History: لكل commit وحده، أو تراكمية مقارنةً بمرجع، أو كلاهما. */
+    val historyCounts: HistoryCounts = HistoryCounts.BOTH,
+    /** رقم الـ commit تراكمياً على الفرع بجانب معرّفه في History. */
+    val showCommitNumbers: Boolean = true,
+    /** قائمة ملفات المقارنة الجانبية في الشاشات الواسعة. */
+    val sidePanel: Boolean = true,
 )
+
+/** ما يُعرض من أعداد السطور تحت كل commit في History. */
+@Serializable
+enum class HistoryCounts { BOTH, COMMIT, CUMULATIVE }
 
 /** أي الملفات تظهر في الأشجار وقوائم التغييرات. */
 @Serializable

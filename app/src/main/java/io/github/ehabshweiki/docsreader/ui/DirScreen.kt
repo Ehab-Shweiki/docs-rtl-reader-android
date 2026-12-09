@@ -150,7 +150,9 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         details = commitDetails(
             vm, repo.id, data?.tip,
             listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to loc.path.ifEmpty { "/" }) +
-                (if (loc.mark) listOf(stringResource(R.string.detail_compared) to (loc.base?.let { shortSha(it) } ?: stringResource(R.string.commit_root))) else emptyList()),
+                (if (loc.mark && loc.base == null) listOf(stringResource(R.string.detail_compared) to stringResource(R.string.commit_root)) else emptyList()),
+            compareRev = if (loc.mark) loc.base else null,
+            branch = repo.branch,
         ),
         actions = {
             IconButton(onClick = { vm.fetch(repo.id) }, enabled = op == null) { Icon(Icons.Filled.Refresh, stringResource(R.string.update)) }

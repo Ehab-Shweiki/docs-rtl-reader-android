@@ -2,10 +2,13 @@
 
 package io.github.ehabshweiki.docsreader.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,16 +20,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,8 +58,11 @@ import io.github.ehabshweiki.docsreader.core.FileChange
 import io.github.ehabshweiki.docsreader.core.FileCommit
 import io.github.ehabshweiki.docsreader.core.FileFilterMode
 import io.github.ehabshweiki.docsreader.core.FileFilters
+import io.github.ehabshweiki.docsreader.core.HistoryCounts
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
+import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.changeFolders
 import io.github.ehabshweiki.docsreader.core.changeRows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,7 +72,6 @@ import kotlinx.coroutines.withContext
 fun HistoryScreen(env: ScreenEnv, loc: Location.History) {
     val vm = env.vm
     val repo = env.state.repo(loc.repoId) ?: return
-    val context = LocalContext.current
     data class Data(val commits: List<FileCommit>, val isDir: Boolean, val shallow: Boolean)
     val data by produceState<Data?>(null, loc, repo.branch, repo.lastFetchedAt) {
         value = withContext(Dispatchers.IO) {
@@ -70,54 +80,212 @@ fun HistoryScreen(env: ScreenEnv, loc: Location.History) {
             Data(git.fileHistory(rev, loc.path, 500), git.pathType(rev, loc.path) == PathType.DIR, git.isShallow)
         }
     }
-    ScreenScaffold(
+    HistoryView(
+        env, repo,
         title = stringResource(R.string.history) + ": " + baseName(loc.path),
         subtitle = joinParts(repo.name, loc.path),
+        details = listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to loc.path),
+        commits = data?.commits,
+        kind = if (data?.isDir == true) HistoryKind.DIR else HistoryKind.FILE,
+        scope = loc.path,
+        rev = loc.rev,
+        shallow = data?.shallow == true,
+    )
+}
+
+/** سجلّ commits المستودع: الضغط على أي commit يعرض الملفات التي غيّرها. */
+@Composable
+fun LogScreen(env: ScreenEnv, loc: Location.Log) {
+    val vm = env.vm
+    val repo = env.state.repo(loc.repoId) ?: return
+    data class Data(val commits: List<FileCommit>, val shallow: Boolean)
+    val data by produceState<Data?>(null, loc, repo.branch, repo.lastFetchedAt) {
+        value = withContext(Dispatchers.IO) {
+            val git = vm.repos.get(repo.id) ?: return@withContext Data(emptyList(), false)
+            Data(git.log(loc.rev ?: repo.branch, 1000).map { FileCommit(it, "") }, git.isShallow)
+        }
+    }
+    HistoryView(
+        env, repo,
+        title = stringResource(R.string.commits),
+        subtitle = joinParts(repo.name, loc.rev?.let { shortSha(it) } ?: repo.branch),
+        details = listOf(stringResource(R.string.detail_repo) to repo.name),
+        commits = data?.commits,
+        kind = HistoryKind.REPO,
+        scope = "",
+        rev = loc.rev,
+        shallow = data?.shallow == true,
+    )
+}
+
+private enum class HistoryKind { REPO, DIR, FILE }
+
+/**
+ * قائمة commits مشتركة بين سجلّ المستودع وسجلّ المجلد والملف:
+ * - لمسة على commit تفتح تغييراته (وفي سجلّ ملف تفتح قائمة خياراته)، ولمسة مطوّلة تفتح قائمته في كل الأحوال.
+ * - «مقارنة مع commit آخر» تنتظر لمسة على الآخر من القائمة نفسها، ثم تفتح كل ما بينهما.
+ * - تحت كل commit أعداد السطور: لكل commit وحده، وتراكمية بين هذا الـ commit والمرجع (الأحدث ما لم يُختر
+ *   غيره)، ومعها رقم الـ commit على الفرع. ما يظهر منها يضبطه زر الخيارات.
+ */
+@Composable
+private fun HistoryView(
+    env: ScreenEnv,
+    repo: RepoEntry,
+    title: String,
+    subtitle: String?,
+    details: List<Pair<String, String>>,
+    commits: List<FileCommit>?,
+    kind: HistoryKind,
+    scope: String,
+    rev: String?,
+    shallow: Boolean,
+) {
+    val vm = env.vm
+    val s = env.state.settings
+    val context = LocalContext.current
+    var pick by remember { mutableStateOf<FileCommit?>(null) }
+    var reference by remember { mutableStateOf<FileCommit?>(null) }
+    var menuOf by remember { mutableStateOf<String?>(null) }
+    var options by remember { mutableStateOf(false) }
+    val branchRev = rev ?: repo.branch
+    // الأرقام تُحسب مرة لكل فرع؛ وفي استنساخ سطحي يبدأ العدّ من حدّه فلا تُعرض
+    val numbers by produceState(emptyMap<String, Int>(), repo.id, branchRev, repo.lastFetchedAt, s.showCommitNumbers, shallow) {
+        value = if (!s.showCommitNumbers || shallow) emptyMap() else withContext(Dispatchers.IO) {
+            vm.repos.get(repo.id)?.commitNumbers(branchRev).orEmpty()
+        }
+    }
+    BackHandler(enabled = pick != null) { pick = null }
+
+    ScreenScaffold(
+        title = title,
+        subtitle = subtitle,
         canGoBack = env.tab.canGoBack,
         onBack = { vm.back() },
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
-        busy = data == null,
-        details = listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to loc.path),
-    ) {
-        val d = data ?: return@ScreenScaffold
-        LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
-            itemsIndexed(d.commits, key = { _, fc -> fc.commit.id }) { i, fc ->
-                var menu by remember { mutableStateOf(false) }
-                val previous = d.commits.getOrNull(i + 1)
-                Box {
-                    CommitRow(fc, commitCounts(env, repo.id, fc.commit, if (d.isDir) loc.path else fc.path)) {
-                        if (d.isDir) vm.navigate(Location.Changes(repo.id, fc.commit.parents.firstOrNull(), fc.commit.id, fc.commit.shortMessage))
-                        else menu = true
+        busy = commits == null,
+        details = details,
+        actions = {
+            Box {
+                IconButton(onClick = { options = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.history_options)) }
+                DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                    for ((mode, label) in listOf(
+                        HistoryCounts.BOTH to R.string.history_counts_both,
+                        HistoryCounts.COMMIT to R.string.history_counts_commit,
+                        HistoryCounts.CUMULATIVE to R.string.history_counts_cumulative,
+                    )) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            leadingIcon = { if (s.historyCounts == mode) Icon(Icons.Filled.Check, null) },
+                            onClick = { options = false; vm.updateSettings { it.copy(historyCounts = mode) } },
+                        )
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.view_version)) }, onClick = {
-                            menu = false
-                            vm.navigate(Location.File(repo.id, fc.path, fc.commit.id))
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.compare_previous)) }, onClick = {
-                            menu = false
-                            val parent = fc.commit.parents.firstOrNull()
-                            vm.navigate(
-                                Location.Diff(
-                                    repo.id, fc.path, fc.commit.id,
-                                    baseRev = parent,
-                                    basePath = previous?.path ?: fc.path,
-                                    baseLabel = parent?.let { shortSha(it) },
-                                ),
-                            )
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.compare_current)) }, onClick = {
-                            menu = false
-                            vm.navigate(Location.Diff(repo.id, loc.path, loc.rev, baseRev = fc.commit.id, basePath = fc.path, baseLabel = shortSha(fc.commit.id) + " " + fc.commit.shortMessage.take(40)))
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.view_changes)) }, onClick = {
-                            menu = false
-                            vm.navigate(Location.Changes(repo.id, fc.commit.parents.firstOrNull(), fc.commit.id, fc.commit.shortMessage))
-                        })
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.show_line_counts)) },
+                        leadingIcon = { if (s.showLineCounts) Icon(Icons.Filled.Check, null) },
+                        onClick = { options = false; vm.updateSettings { it.copy(showLineCounts = !it.showLineCounts) } },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.history_numbers)) },
+                        leadingIcon = { if (s.showCommitNumbers) Icon(Icons.Filled.Check, null) },
+                        onClick = { options = false; vm.updateSettings { it.copy(showCommitNumbers = !it.showCommitNumbers) } },
+                    )
+                    if (reference != null) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.history_reset_reference)) }, onClick = { options = false; reference = null })
                     }
                 }
-                if (previous != null && previous.path != fc.path) {
+            }
+        },
+    ) {
+        val list = commits ?: return@ScreenScaffold
+        pick?.let { first ->
+            Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.history_pick_banner, first.commit.shortId),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                    )
+                    TextButton(onClick = { pick = null }) { Text(stringResource(R.string.cancel)) }
+                }
+            }
+        }
+        // يفتح كل ما بين الـ commit الأول المختار والآخر، والأقدم منهما أصل المقارنة
+        fun finishPick(other: FileCommit) {
+            val first = pick ?: return
+            pick = null
+            if (first.commit.id == other.commit.id) return
+            val a = list.indexOfFirst { it.commit.id == first.commit.id }
+            val b = list.indexOfFirst { it.commit.id == other.commit.id }
+            val (older, newer) = if (a > b) first to other else other to first
+            vm.navigate(Location.Changes(repo.id, older.commit.id, newer.commit.id, context.getString(R.string.compare_commits_title)))
+        }
+        fun changesOf(fc: FileCommit) = vm.navigate(Location.Changes(repo.id, fc.commit.parents.firstOrNull(), fc.commit.id, fc.commit.shortMessage))
+        val refIndex = reference?.let { r -> list.indexOfFirst { it.commit.id == r.commit.id } }?.takeIf { it >= 0 } ?: 0
+        val ownOn = s.showLineCounts && s.historyCounts != HistoryCounts.CUMULATIVE
+        val cumulativeOn = s.showLineCounts && s.historyCounts != HistoryCounts.COMMIT
+        LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+            itemsIndexed(list, key = { _, fc -> fc.commit.id }) { i, fc ->
+                val previous = list.getOrNull(i + 1)
+                val ref = list.getOrNull(refIndex)
+                val path = when (kind) { HistoryKind.FILE -> fc.path; HistoryKind.DIR -> scope; HistoryKind.REPO -> null }
+                val own = commitCounts(env, repo.id, fc.commit, path, ownOn)
+                // التراكمي بين هذا الـ commit والمرجع: الأقدم منهما أصل والأحدث وجهة
+                val older = if (ref == null || i >= refIndex) fc else ref
+                val newer = if (ref == null || i >= refIndex) ref ?: fc else fc
+                val cumulative = rangeCounts(env, repo.id, older.commit.id, newer.commit.id, if (kind == HistoryKind.FILE) newer.path else path, cumulativeOn && i != refIndex)
+                Box {
+                    CommitRow(
+                        fc, own, cumulative,
+                        isReference = reference != null && i == refIndex,
+                        number = numbers[fc.commit.id],
+                        selected = pick?.commit?.id == fc.commit.id,
+                        onLongClick = { menuOf = fc.commit.id },
+                    ) {
+                        when {
+                            pick != null -> finishPick(fc)
+                            kind == HistoryKind.FILE -> menuOf = fc.commit.id
+                            else -> changesOf(fc)
+                        }
+                    }
+                    DropdownMenu(expanded = menuOf == fc.commit.id, onDismissRequest = { menuOf = null }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.history_compare_with)) }, onClick = { menuOf = null; pick = fc })
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.history_use_reference)) },
+                            onClick = { menuOf = null; reference = fc.takeIf { i != 0 } },
+                        )
+                        DropdownMenuItem(text = { Text(stringResource(R.string.view_changes)) }, onClick = { menuOf = null; changesOf(fc) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.browse_commit_tree)) }, onClick = {
+                            menuOf = null
+                            vm.navigate(Location.Dir(repo.id, "", fc.commit.id, mark = true, base = fc.commit.parents.firstOrNull()))
+                        })
+                        if (kind == HistoryKind.FILE) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.view_version)) }, onClick = {
+                                menuOf = null
+                                vm.navigate(Location.File(repo.id, fc.path, fc.commit.id))
+                            })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.compare_previous)) }, onClick = {
+                                menuOf = null
+                                val parent = fc.commit.parents.firstOrNull()
+                                vm.navigate(
+                                    Location.Diff(
+                                        repo.id, fc.path, fc.commit.id,
+                                        baseRev = parent,
+                                        basePath = previous?.path ?: fc.path,
+                                        baseLabel = parent?.let { shortSha(it) },
+                                    ),
+                                )
+                            })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.compare_current)) }, onClick = {
+                                menuOf = null
+                                vm.navigate(Location.Diff(repo.id, scope, rev, baseRev = fc.commit.id, basePath = fc.path, baseLabel = shortSha(fc.commit.id) + " " + fc.commit.shortMessage.take(40)))
+                            })
+                        }
+                        DropdownMenuItem(text = { Text(stringResource(R.string.copy_commit_id)) }, onClick = { menuOf = null; copyText(context, fc.commit.id) })
+                    }
+                }
+                if (kind == HistoryKind.FILE && previous != null && previous.path != fc.path) {
                     Text(
                         context.getString(R.string.renamed_from, previous.path),
                         style = MaterialTheme.typography.labelSmall,
@@ -126,19 +294,27 @@ fun HistoryScreen(env: ScreenEnv, loc: Location.History) {
                     )
                 }
             }
-            if (d.shallow) item { ShallowNote() }
+            if (shallow) item { ShallowNote() }
         }
     }
 }
 
 /** (المضاف، المحذوف) في commit، يُحسب حين يظهر صفّه فقط؛ null ما دام يُحسب أو إن أُخفيت الأعداد. */
 @Composable
-private fun commitCounts(env: ScreenEnv, repoId: String, c: CommitInfo, path: String?): Pair<Int, Int>? {
-    val on = env.state.settings.showLineCounts
-    val counts by produceState<Pair<Int, Int>?>(null, repoId, c.id, path, on) {
-        value = if (!on) null else withContext(Dispatchers.IO) { env.vm.repos.get(repoId)?.commitLineCounts(c, path) }
+private fun commitCounts(env: ScreenEnv, repoId: String, c: CommitInfo, path: String?, enabled: Boolean): Pair<Int, Int>? {
+    val counts by produceState<Pair<Int, Int>?>(null, repoId, c.id, path, enabled) {
+        value = if (!enabled) null else withContext(Dispatchers.IO) { env.vm.repos.get(repoId)?.commitLineCounts(c, path) }
     }
-    return if (on) counts else null
+    return if (enabled) counts else null
+}
+
+/** السطور المضافة والمحذوفة تراكمياً بين نسختين (الأقدم أصل)، بالطريقة نفسها. */
+@Composable
+private fun rangeCounts(env: ScreenEnv, repoId: String, older: String, newer: String, path: String?, enabled: Boolean): Pair<Int, Int>? {
+    val counts by produceState<Pair<Int, Int>?>(null, repoId, older, newer, path, enabled) {
+        value = if (!enabled || older == newer) null else withContext(Dispatchers.IO) { env.vm.repos.get(repoId)?.lineCountsBetween(older, newer, path) }
+    }
+    return if (enabled) counts else null
 }
 
 @Composable
@@ -149,40 +325,6 @@ private fun ShallowNote() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(16.dp),
     )
-}
-
-/** سجلّ commits المستودع: الضغط على أي commit يعرض الملفات التي غيّرها. */
-@Composable
-fun LogScreen(env: ScreenEnv, loc: Location.Log) {
-    val vm = env.vm
-    val repo = env.state.repo(loc.repoId) ?: return
-    data class Data(val commits: List<CommitInfo>, val shallow: Boolean)
-    val data by produceState<Data?>(null, loc, repo.branch, repo.lastFetchedAt) {
-        value = withContext(Dispatchers.IO) {
-            val git = vm.repos.get(repo.id) ?: return@withContext Data(emptyList(), false)
-            Data(git.log(loc.rev ?: repo.branch, 1000), git.isShallow)
-        }
-    }
-    ScreenScaffold(
-        title = stringResource(R.string.commits),
-        subtitle = joinParts(repo.name, loc.rev?.let { shortSha(it) } ?: repo.branch),
-        canGoBack = env.tab.canGoBack,
-        onBack = { vm.back() },
-        tabCount = env.tabCount,
-        onShowTabs = env.showTabs,
-        busy = data == null,
-        details = listOf(stringResource(R.string.detail_repo) to repo.name),
-    ) {
-        val d = data ?: return@ScreenScaffold
-        LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
-            itemsIndexed(d.commits, key = { _, c -> c.id }) { _, c ->
-                CommitRow(FileCommit(c, ""), commitCounts(env, repo.id, c, null)) {
-                    vm.navigate(Location.Changes(repo.id, c.parents.firstOrNull(), c.id, c.shortMessage))
-                }
-            }
-            if (d.shallow) item { ShallowNote() }
-        }
-    }
 }
 
 /** الملفات التي تغيّرت بين نسختين: قائمة أو شجرة، بأعداد السطور، وبتصفية تُحفظ في الإعدادات. */
@@ -199,10 +341,14 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
         changes?.filter { FileFilters.matches(s.fileFilter, s.customFilter, it.path) }
     }
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    // كم commit بين الطرفين (لا يظهر إن لم يكن بينهما شيء)
+    val between by produceState<Int?>(null, loc) {
+        value = loc.fromRev?.let { from -> withContext(Dispatchers.IO) { vm.repos.get(repo.id)?.commitsBetween(from, loc.toRev) } }
+    }
     val range = if (loc.fromRev == null) shortSha(loc.toRev) else "${shortSha(loc.fromRev)} → ${shortSha(loc.toRev)}"
     ScreenScaffold(
         title = loc.title ?: stringResource(R.string.view_changes),
-        subtitle = joinParts(repo.name, range),
+        subtitle = joinParts(repo.name, range, between?.takeIf { it > 0 }?.let { stringResource(R.string.commits_between_short, it) }),
         canGoBack = env.tab.canGoBack,
         onBack = { vm.back() },
         tabCount = env.tabCount,
@@ -210,9 +356,18 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
         busy = changes == null,
         details = commitDetails(
             vm, repo.id, loc.toRev,
-            listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_compared) to (loc.fromRev?.let { shortSha(it) } ?: stringResource(R.string.commit_root))),
+            listOf(stringResource(R.string.detail_repo) to repo.name) +
+                (if (loc.fromRev == null) listOf(stringResource(R.string.detail_compared) to stringResource(R.string.commit_root)) else emptyList()),
+            compareRev = loc.fromRev,
+            branch = repo.branch,
         ),
-        actions = { FilesOptions(env, withViewToggle = true, withCounts = true) },
+        actions = {
+            FilesOptions(
+                env, withViewToggle = true, withCounts = true,
+                onExpandAll = { collapsed = emptySet() },
+                onCollapseAll = { collapsed = changeFolders(changes.orEmpty()) },
+            )
+        },
     ) {
         val all = changes ?: return@ScreenScaffold
         val list = shown.orEmpty()

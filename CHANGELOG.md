@@ -21,6 +21,26 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.12 Comparing commits, History options, a side list
+
+- **Compare any two commits** from *History*: long-press a commit -> *Compare with another commit…*,
+  then tap the other one in the same list. It opens the changed files between them with status,
+  line counts and the list/tree switch (and, from there, the whole tree marked). The older one is
+  the base whichever was picked first. When commits lie between them, the subtitle and the top of
+  the title panel say how many.
+- **Long-press menu** on every commit of *History*: compare with another commit, count changes
+  from here, the commit's changes, its whole tree, view this version / compare with previous /
+  compare with current (for a file), copy the commit id.
+- **Cumulative counts**: under each commit, its own `+x −y` and below it `Σ +x −y` against a
+  reference (the latest commit, or the one chosen with *Count changes from here*). The options
+  button shows both (default), one of them, or neither, and the commit number.
+- **Commit number on the branch** (`#128`, the oldest is 1) beside the id in *History* and in the
+  title panel. Not shown in a shallow clone.
+- **A side list of the changed files** beside a comparison on wide screens (a tablet; later
+  Windows): a tree with A/M/D/R status, line counts and totals per folder, *Expand all* /
+  *Collapse all*, hide and show. *Expand all* / *Collapse all* are also in the changed-files menu.
+- The title panel closes by tapping its head, as well as by tapping outside, Back, or *Close*.
+
 ### P3.11 Commit tree, History counts, full titles
 
 - In a commit's whole tree (*All files of this commit*), a file marked added, modified

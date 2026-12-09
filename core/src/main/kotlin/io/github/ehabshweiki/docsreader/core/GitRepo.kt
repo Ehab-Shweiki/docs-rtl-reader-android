@@ -11,6 +11,7 @@ import org.eclipse.jgit.lib.ObjectId
 import org.eclipse.jgit.lib.ProgressMonitor
 import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.revwalk.RevCommit
+import org.eclipse.jgit.revwalk.RevSort
 import org.eclipse.jgit.revwalk.RevTree
 import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder
@@ -352,8 +353,15 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
      * [path] يحصرها في ملف (مساره في ذلك الـ commit) أو في مجلد؛ null لكل الملفات النصية.
      * null إن لم يكن في المحسوب ملف نصي (ثنائي، أو لم يمسّ commit الملف).
      */
-    fun commitLineCounts(commit: CommitInfo, path: String? = null): Pair<Int, Int>? {
-        val changes = changedFiles(commit.parents.firstOrNull(), commit.id, withStats = true)
+    fun commitLineCounts(commit: CommitInfo, path: String? = null): Pair<Int, Int>? =
+        lineCountsBetween(commit.parents.firstOrNull(), commit.id, path)
+
+    /**
+     * السطور المضافة والمحذوفة بين نسختين اعتباطيتين (تراكمياً: سطر عُدّل مرتين يُعدّ مرة واحدة،
+     * لا مجموع ما في كل commit بينهما). المعاني كما في [commitLineCounts].
+     */
+    fun lineCountsBetween(oldRev: String?, newRev: String, path: String? = null): Pair<Int, Int>? {
+        val changes = changedFiles(oldRev, newRev, withStats = true)
             .filter { path == null || it.path == path || it.newPath == path || it.path.startsWith("$path/") }
         val counted = changes.filter { it.added != null }
         if (counted.isEmpty()) return null
@@ -381,6 +389,60 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
                 return out
             }
         }
+    }
+
+    /**
+     * عدد الـ commits **بين** نسختين دون الطرفين، أيّهما الأقدم؛ 0 للمتجاورتين أو المتطابقتين.
+     * null إن لم تكن إحداهما سلفاً للأخرى (فرعان متباعدان: لا «بين» لهما) أو لم تُوجد إحداهما.
+     */
+    fun commitsBetween(a: String, b: String): Int? {
+        val ida = resolveCommit(a) ?: return null
+        val idb = resolveCommit(b) ?: return null
+        if (ida == idb) return 0
+        val (older, newer) = RevWalk(repository).use { rw ->
+            val ca = rw.parseCommit(ida)
+            val cb = rw.parseCommit(idb)
+            when {
+                rw.isMergedInto(ca, cb) -> ida to idb
+                rw.isMergedInto(cb, ca) -> idb to ida
+                else -> return null
+            }
+        }
+        RevWalk(repository).use { rw ->
+            rw.markStart(rw.parseCommit(newer))
+            rw.markUninteresting(rw.parseCommit(older))
+            // الأحدث نفسه يُعدّ، ولا يُعدّ الأقدم (مستبعَد)
+            return rw.count() - 1
+        }
+    }
+
+    @Volatile
+    private var numbers: Pair<ObjectId, Map<String, Int>>? = null
+
+    /**
+     * رقم كل commit تراكمياً على الفرع المعروض: الأقدم 1 والأحدث عدد كل الـ commits فيه، بترتيب git
+     * الطوبولوجي. لتاريخ خطي هو عدد ما قبله وإياه. في استنساخ سطحي (isShallow) لا معنى له.
+     */
+    fun commitNumbers(rev: String): Map<String, Int> {
+        val tip = resolveCommit(rev) ?: return emptyMap()
+        numbers?.takeIf { it.first == tip }?.let { return it.second }
+        val map = HashMap<String, Int>()
+        RevWalk(repository).use { rw ->
+            rw.sort(RevSort.TOPO)
+            rw.sort(RevSort.REVERSE, true)
+            rw.markStart(rw.parseCommit(tip))
+            var n = 0
+            for (c in rw) map[c.name] = ++n
+        }
+        numbers = tip to map
+        return map
+    }
+
+    /** (رقم الـ commit، عدد كل الـ commits) على الفرع الذي رأسه [tip]؛ null إن لم يكن عليه. */
+    fun commitNumber(tip: String, id: String): Pair<Int, Int>? {
+        val all = commitNumbers(tip)
+        val full = resolveCommit(id)?.name ?: return null
+        return all[full]?.let { it to all.size }
     }
 
     /** الـ commit الأب الأول، أو null للـ commit الجذري. */

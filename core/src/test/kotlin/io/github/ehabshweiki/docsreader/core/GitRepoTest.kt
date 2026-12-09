@@ -200,6 +200,39 @@ class GitRepoTest {
     }
 
     @Test
+    fun commitsBetweenCumulativeCountsAndBranchNumbers() {
+        write("a.md", "one\ntwo\nthree\n")
+        val c1 = commit("c1")
+        write("a.md", "one\nTWO\nthree\n")     // +1 -1
+        val c2 = commit("c2")
+        write("a.md", "one\nTWO!\nthree\n")    // +1 -1 على السطر نفسه
+        val c3 = commit("c3")
+        write("b.md", "x\ny\n")                // +2
+        val c4 = commit("c4")
+
+        cloneIt().use { repo ->
+            assertEquals("two commits lie between c1 and c4", 2, repo.commitsBetween(c1, c4))
+            assertEquals("the order does not matter", 2, repo.commitsBetween(c4, c1))
+            assertEquals("neighbours have none between", 0, repo.commitsBetween(c3, c4))
+            assertEquals("the same commit", 0, repo.commitsBetween(c2, c2))
+            assertNull("an unknown commit", repo.commitsBetween(c1, "0".repeat(40)))
+
+            // تراكمي: السطر الذي عُدّل مرتين يُعدّ مرة، فليس هو مجموع ما في كل commit
+            assertEquals(1 to 1, repo.lineCountsBetween(c1, c3))
+            assertEquals(3 to 1, repo.lineCountsBetween(c1, c4))
+            assertEquals("a file only", 1 to 1, repo.lineCountsBetween(c1, c4, "a.md"))
+            assertEquals("the sum of the commits' own counts would be 2 -2",
+                2 to 2, listOf(c2, c3).map { repo.commitLineCounts(repo.commit(it)!!, "a.md")!! }.let { l -> l.sumOf { it.first } to l.sumOf { it.second } })
+
+            // رقم الـ commit على الفرع: الأقدم 1
+            assertEquals(1 to 4, repo.commitNumber("main", c1))
+            assertEquals(4 to 4, repo.commitNumber("main", c4))
+            assertEquals(3 to 4, repo.commitNumber(c4, c3))
+            assertNull("a commit that is not on that branch", repo.commitNumber(c2, c4))
+        }
+    }
+
+    @Test
     fun allFilesOfACommitIncludingFolders() {
         write("README.md", "r\n")
         write("docs/a.md", "a\n")
