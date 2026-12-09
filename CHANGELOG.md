@@ -21,6 +21,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.11 Commit tree, History counts, full titles
+
+- In a commit's whole tree (*All files of this commit*), a file marked added, modified
+  or renamed opens as a **comparison with the previous commit**. *View this version* in its
+  menu opens it without the comparison. A file with no mark opens plainly.
+- *History* (of the repository, a folder or a file) shows `+x −y` under each commit's
+  message beside the author, the time and the commit id; for a file, its own counts. The
+  same setting hides them.
+- **Tapping a screen's title** shows it whole, with the repository, the path and, for a
+  commit, its full id, message, author and date; the text can be copied.
+
 ### P3.10 Comments in groups
 
 - **Send all** puts the review comments of one branch and commit into **one review** on

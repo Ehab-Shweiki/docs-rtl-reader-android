@@ -65,6 +65,8 @@ private data class DirRow(
     val files: Int = 0,
     val added: Int? = null,
     val removed: Int? = null,
+    /** الاسم السابق لملف أُعيدت تسميته: بدايته في المقارنة. */
+    val oldPath: String? = null,
 )
 
 private class DirData(val rows: List<DirRow>, val tip: String?, val totals: Pair<Int, Int>?, val changedFiles: Int)
@@ -108,7 +110,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                     }
                     EntryKind.FILE, EntryKind.SYMLINK -> {
                         if (filtering && !matches(e.path)) continue
-                        rows += DirRow(e.name, e.path, e.kind, change = byPath[e.path]?.kind, added = byPath[e.path]?.added, removed = byPath[e.path]?.removed)
+                        rows += DirRow(e.name, e.path, e.kind, change = byPath[e.path]?.kind, added = byPath[e.path]?.added, removed = byPath[e.path]?.removed, oldPath = byPath[e.path]?.oldPath)
                     }
                     EntryKind.SUBMODULE -> if (!filtering) rows += DirRow(e.name, e.path, e.kind)
                 }
@@ -145,6 +147,11 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         busy = op?.kind == OpKind.FETCH || data == null,
+        details = commitDetails(
+            vm, repo.id, data?.tip,
+            listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to loc.path.ifEmpty { "/" }) +
+                (if (loc.mark) listOf(stringResource(R.string.detail_compared) to (loc.base?.let { shortSha(it) } ?: stringResource(R.string.commit_root))) else emptyList()),
+        ),
         actions = {
             IconButton(onClick = { vm.fetch(repo.id) }, enabled = op == null) { Icon(Icons.Filled.Refresh, stringResource(R.string.update)) }
             IconButton(onClick = {
@@ -200,6 +207,12 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                             deleted = true,
                         )
                         e.kind == EntryKind.DIR -> loc.copy(path = e.path)
+                        // في شجرة commit: الملف الذي تغيّر يُفتح مقارنةً مباشرة بما قبله؛ وبلا مقارنة من «عرض هذه النسخة»
+                        (e.kind == EntryKind.FILE || e.kind == EntryKind.SYMLINK) && loc.mark && e.change != null -> Location.Diff(
+                            repo.id, e.path, loc.rev,
+                            baseRev = loc.base, basePath = e.oldPath ?: e.path,
+                            baseLabel = loc.base?.let { shortSha(it) } ?: context.getString(R.string.commit_root),
+                        )
                         e.kind == EntryKind.FILE || e.kind == EntryKind.SYMLINK -> Location.File(repo.id, e.path, loc.rev)
                         else -> null
                     }

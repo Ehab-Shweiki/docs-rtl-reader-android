@@ -227,3 +227,19 @@ fake GitHub in the JVM tests; the real GitHub and these screens are **not run**
 | MT-118 | Write three comments on a branch with an open pull request, then *Send all* | One message: "3 comments sent as one review on pull request N"; on GitHub one review with three comments and one notification | not run |
 | MT-119 | *Send all* with a mix: two review comments, one reply, one comment made as an issue | The two review comments go as one review; the reply and the issue are sent on their own in the same action | not run |
 | MT-120 | *Send all* when one of the lines is no longer in the pull request's diff | The group is refused whole by GitHub; the comments are then sent one by one and the one that cannot be placed keeps its refusal | not run |
+
+## Opening from a commit, counts in History, full titles (P3.11)
+
+On a phone or emulator with a repository that has a few commits (one changing a file, one
+adding, one deleting, one renaming). The core part (the counts) is a JVM test; the screens
+are **not run** ([report](reports/2026-12-09-p3.11.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-121 | *History* -> a commit -> *All files of this commit* -> tap a file marked *modified* | The file opens as a **comparison with the previous commit** ("Compared with <sha>"), with the changes marked | not run |
+| MT-122 | There, tap a file marked *added*; a file that was renamed; a file with no mark | The added one shows all as added; the renamed one is compared with its old name; the unmarked one opens plainly, with no comparison | not run |
+| MT-123 | In that comparison: menu -> *View this version* | The file of that commit opens with no comparison; back returns to the comparison | not run |
+| MT-124 | *History* of the repository and of one file | Under each commit's message, beside the author, time and id: `+x −y` (the file's own counts in a file's history, the commit's totals in the repository's); none for a picture; hidden when *Show added and removed lines* is off | not run |
+| MT-125 | Scroll a long history quickly | The counts appear as rows come into view; the list stays smooth | not run |
+| MT-126 | Tap the title of a file, a folder, a commit's changes, a history | A dialog with the title, the subtitle in full, the repository, the path, and for a commit its full id, message, author and date; the text can be selected and copied | not run |
+| MT-127 | The same on a narrow phone with a long file name and a long commit message, in Arabic and English | Nothing is cut in the dialog; it scrolls if long | not run |

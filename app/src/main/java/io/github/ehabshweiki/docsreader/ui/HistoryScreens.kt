@@ -78,6 +78,7 @@ fun HistoryScreen(env: ScreenEnv, loc: Location.History) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         busy = data == null,
+        details = listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to loc.path),
     ) {
         val d = data ?: return@ScreenScaffold
         LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
@@ -85,7 +86,7 @@ fun HistoryScreen(env: ScreenEnv, loc: Location.History) {
                 var menu by remember { mutableStateOf(false) }
                 val previous = d.commits.getOrNull(i + 1)
                 Box {
-                    CommitRow(fc) {
+                    CommitRow(fc, commitCounts(env, repo.id, fc.commit, if (d.isDir) loc.path else fc.path)) {
                         if (d.isDir) vm.navigate(Location.Changes(repo.id, fc.commit.parents.firstOrNull(), fc.commit.id, fc.commit.shortMessage))
                         else menu = true
                     }
@@ -130,6 +131,16 @@ fun HistoryScreen(env: ScreenEnv, loc: Location.History) {
     }
 }
 
+/** (المضاف، المحذوف) في commit، يُحسب حين يظهر صفّه فقط؛ null ما دام يُحسب أو إن أُخفيت الأعداد. */
+@Composable
+private fun commitCounts(env: ScreenEnv, repoId: String, c: CommitInfo, path: String?): Pair<Int, Int>? {
+    val on = env.state.settings.showLineCounts
+    val counts by produceState<Pair<Int, Int>?>(null, repoId, c.id, path, on) {
+        value = if (!on) null else withContext(Dispatchers.IO) { env.vm.repos.get(repoId)?.commitLineCounts(c, path) }
+    }
+    return if (on) counts else null
+}
+
 @Composable
 private fun ShallowNote() {
     Text(
@@ -160,11 +171,12 @@ fun LogScreen(env: ScreenEnv, loc: Location.Log) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         busy = data == null,
+        details = listOf(stringResource(R.string.detail_repo) to repo.name),
     ) {
         val d = data ?: return@ScreenScaffold
         LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
             itemsIndexed(d.commits, key = { _, c -> c.id }) { _, c ->
-                CommitRow(FileCommit(c, "")) {
+                CommitRow(FileCommit(c, ""), commitCounts(env, repo.id, c, null)) {
                     vm.navigate(Location.Changes(repo.id, c.parents.firstOrNull(), c.id, c.shortMessage))
                 }
             }
@@ -196,6 +208,10 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         busy = changes == null,
+        details = commitDetails(
+            vm, repo.id, loc.toRev,
+            listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_compared) to (loc.fromRev?.let { shortSha(it) } ?: stringResource(R.string.commit_root))),
+        ),
         actions = { FilesOptions(env, withViewToggle = true, withCounts = true) },
     ) {
         val all = changes ?: return@ScreenScaffold

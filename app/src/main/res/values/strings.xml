@@ -64,6 +64,13 @@
     <string name="branches">Branches</string>
     <string name="file_history">File history</string>
     <string name="view_version">View this version</string>
+    <string name="detail_path">Path</string>
+    <string name="detail_repo">Repository</string>
+    <string name="detail_commit">Commit</string>
+    <string name="detail_message">Message</string>
+    <string name="detail_author">Author</string>
+    <string name="detail_date">Date</string>
+    <string name="detail_compared">Compared with</string>
     <string name="compare_previous">Compare with previous</string>
     <string name="compare_current">Compare with current</string>
     <string name="view_changes">Changed files</string>

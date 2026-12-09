@@ -347,6 +347,19 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
         }
     }
 
+    /**
+     * السطور التي أضافها [commit] وحذفها، مقارنةً بأبيه الأول (أو بلا أصل للجذري).
+     * [path] يحصرها في ملف (مساره في ذلك الـ commit) أو في مجلد؛ null لكل الملفات النصية.
+     * null إن لم يكن في المحسوب ملف نصي (ثنائي، أو لم يمسّ commit الملف).
+     */
+    fun commitLineCounts(commit: CommitInfo, path: String? = null): Pair<Int, Int>? {
+        val changes = changedFiles(commit.parents.firstOrNull(), commit.id, withStats = true)
+            .filter { path == null || it.path == path || it.newPath == path || it.path.startsWith("$path/") }
+        val counted = changes.filter { it.added != null }
+        if (counted.isEmpty()) return null
+        return counted.sumOf { it.added!! } to counted.sumOf { it.removed!! }
+    }
+
     /** (المضاف، المحذوف) من السطور في ملف واحد؛ null للملف الثنائي. */
     private fun lineCounts(df: DiffFormatter, e: DiffEntry): Pair<Int, Int>? = try {
         val header = df.toFileHeader(e)

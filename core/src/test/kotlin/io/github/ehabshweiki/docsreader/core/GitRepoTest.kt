@@ -178,6 +178,28 @@ class GitRepoTest {
     }
 
     @Test
+    fun lineCountsOfACommitAndOfOneFileInIt() {
+        write("docs/a.md", "one\ntwo\nthree\n")
+        write("img.png", "\u0000\u0001binary")
+        val first = commit("first")
+        write("docs/a.md", "one\nTWO\nthree\nfour\n")   // +2 -1
+        write("docs/new.md", "n1\nn2\nn3\n")             // +3
+        write("img.png", "\u0000\u0002binary!")           // ثنائي: لا يُعدّ
+        val second = commit("second")
+
+        cloneIt().use { repo ->
+            val c2 = repo.commit(second)!!
+            assertEquals("all text files of the commit", 5 to 1, repo.commitLineCounts(c2))
+            assertEquals("one file", 2 to 1, repo.commitLineCounts(c2, "docs/a.md"))
+            assertEquals(3 to 0, repo.commitLineCounts(c2, "docs/new.md"))
+            assertNull("a binary file has no counts", repo.commitLineCounts(c2, "img.png"))
+            assertNull("a file the commit did not touch", repo.commitLineCounts(c2, "nothing.md"))
+            // commit جذري: كل ما فيه مضاف
+            assertEquals(3 to 0, repo.commitLineCounts(repo.commit(first)!!, "docs/a.md"))
+        }
+    }
+
+    @Test
     fun allFilesOfACommitIncludingFolders() {
         write("README.md", "r\n")
         write("docs/a.md", "a\n")

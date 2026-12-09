@@ -228,9 +228,15 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         else -> joinParts(repo.name, rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', ""))
     }
 
+    val details = commitDetails(
+        vm, repo.id, shown?.commit,
+        listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to path) +
+            (if (loc is Location.Diff) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: shortSha(loc.baseRev).ifEmpty { "∅" })) else emptyList()),
+    )
     ScreenScaffold(
         title = baseName(path),
         subtitle = subtitle,
+        details = details,
         canGoBack = env.tab.canGoBack,
         onBack = { vm.back() },
         tabCount = env.tabCount,
@@ -620,13 +626,15 @@ fun SectionHeader(text: String) {
 }
 
 @Composable
-fun CommitRow(fc: FileCommit, onClick: () -> Unit) {
+fun CommitRow(fc: FileCommit, stats: Pair<Int, Int>? = null, onClick: () -> Unit) {
     val c = fc.commit
     ListItem(
         headlineContent = { Text(c.shortMessage, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
-            Column {
-                Text(joinParts(c.authorName, relativeTime(c.time * 1000), c.shortId), style = MaterialTheme.typography.bodySmall)
+            // السطور المضافة والمحذوفة في أسفل الرسالة بجوار رقم الـ commit
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(joinParts(c.authorName, relativeTime(c.time * 1000), c.shortId), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
+                if (stats != null) LineCounts(stats.first, stats.second, Modifier.padding(start = 8.dp))
             }
         },
         modifier = Modifier.clickable(onClick = onClick),

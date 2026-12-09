@@ -64,6 +64,13 @@
     <string name="branches">الفروع</string>
     <string name="file_history">سجلّ الملف</string>
     <string name="view_version">عرض هذه النسخة</string>
+    <string name="detail_path">المسار</string>
+    <string name="detail_repo">المستودع</string>
+    <string name="detail_commit">الـ commit</string>
+    <string name="detail_message">الرسالة</string>
+    <string name="detail_author">المؤلف</string>
+    <string name="detail_date">التاريخ</string>
+    <string name="detail_compared">المقارنة مع</string>
     <string name="compare_previous">مقارنة مع السابقة</string>
     <string name="compare_current">مقارنة مع الحالية</string>
     <string name="view_changes">الملفات المتغيّرة</string>

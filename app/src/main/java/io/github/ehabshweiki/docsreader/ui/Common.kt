@@ -4,6 +4,21 @@ package io.github.ehabshweiki.docsreader.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import io.github.ehabshweiki.docsreader.AppViewModel
+import io.github.ehabshweiki.docsreader.core.CommitInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -75,14 +90,18 @@ fun ScreenScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     /** المحتوى يتقلّص فوق لوحة المفاتيح (لشاشة فيها حقول كتابة أسفلها). */
     avoidKeyboard: Boolean = false,
+    /** ما يُعرض كاملاً عند لمس العنوان (عنوانه مقصوص في هاتف ضيّق): اسم → قيمة، كالمسار والـ commit ورسالته. */
+    details: List<Pair<String, String>> = emptyList(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    var showDetails by remember { mutableStateOf(false) }
+    if (showDetails) TitleDetails(title, subtitle, details) { showDetails = false }
     Scaffold(
         topBar = {
             Column {
                 TopAppBar(
                     title = {
-                        Column {
+                        Column(Modifier.clickable { showDetails = true }) {
                             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                             if (!subtitle.isNullOrEmpty()) {
                                 Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -110,6 +129,49 @@ fun ScreenScaffold(
         // الحواف التي أخذها الهيكل تُحسب مستهلَكة، فلا يضيف imePadding ارتفاع شريط التنقل مرة ثانية
         Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().then(if (avoidKeyboard) Modifier.imePadding() else Modifier), content = content)
     }
+}
+
+/** العنوان والعنوان الفرعي كاملين، ثم التفاصيل؛ النص قابل للتحديد والنسخ. */
+@Composable
+private fun TitleDetails(title: String, subtitle: String?, details: List<Pair<String, String>>, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        text = {
+            SelectionContainer {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+                    for ((name, value) in details) {
+                        Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
+                        Text(value, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+/**
+ * تفاصيل commit للعرض الكامل: معرّفه كاملاً ورسالته ومؤلفه ووقته، يسبقها [first] (المسار مثلاً).
+ * تُقرأ من المستودع مرة لكل commit؛ بلا commit تبقى [first] وحدها.
+ */
+@Composable
+fun commitDetails(vm: AppViewModel, repoId: String, rev: String?, first: List<Pair<String, String>> = emptyList()): List<Pair<String, String>> {
+    val commitLabel = stringResource(R.string.detail_commit)
+    val messageLabel = stringResource(R.string.detail_message)
+    val authorLabel = stringResource(R.string.detail_author)
+    val dateLabel = stringResource(R.string.detail_date)
+    val info by produceState<CommitInfo?>(null, repoId, rev) {
+        value = if (rev == null) null else withContext(Dispatchers.IO) { vm.repos.get(repoId)?.commit(rev) }
+    }
+    val c = info ?: return first
+    return first + listOf(
+        commitLabel to c.id,
+        messageLabel to c.fullMessage.trim(),
+        authorLabel to c.authorName,
+        dateLabel to java.text.DateFormat.getDateTimeInstance().format(java.util.Date(c.time * 1000)),
+    )
 }
 
 @Composable
