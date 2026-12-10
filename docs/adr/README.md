@@ -13,6 +13,8 @@
 | [0004](0004-github-token-auth.md) | GitHub access with a personal access token, encrypted with the Android Keystore | accepted; [0006](0006-github-app-sign-in.md) adds a first way before it |
 | [0005](0005-comment-targets.md) | A comment goes to GitHub as a pull request review comment, a commit comment or an issue | accepted |
 | [0006](0006-github-app-sign-in.md) | Sign in with a GitHub App over the device flow: no secret in the app, short-lived tokens, only the installed repositories; the pasted token stays as the second way | accepted |
+| [0007](0007-windows-desktop-is-a-target.md) | Windows desktop is a target: from phase 4 on, logic goes in `core`, platform services sit behind interfaces, every touch action has a mouse and keyboard way | accepted |
+| [0008](0008-application-id.md) | The application id and package `io.github.ehabshweiki.docsreader`: the owner's GitHub account name, not the repository's; what changing it costs | accepted |
 
 Template: context (what forced a choice), decision, consequences, alternatives that
 were weighed.

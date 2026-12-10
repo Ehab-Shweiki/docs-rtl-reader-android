@@ -2,12 +2,39 @@
 
 # Phase 4: polish
 
-> Status: ⬜ planned. The steps are a first list; they are detailed when phase 3 ends.
+> Status: 🔄 started on 2026-12-10 at the owner's request, while the owner's run of phase 3
+> on a device and on the real GitHub is still to come. Every step is built to the rules of
+> [ADR-0007](../adr/0007-windows-desktop-is-a-target.md): the app is meant to move to
+> Windows desktop later ([phase 5](phase-5-desktop.md)).
 
-| Step | What |
-| --- | --- |
-| P4.1 | Update repositories in the background on a schedule, with a notification that lists what changed |
-| P4.2 | Search: file names and text inside a repository |
-| P4.3 | KaTeX for formulas and Mermaid for diagrams in the viewer |
-| P4.4 | Side-by-side diff on wide screens |
-| P4.5 | Carry the viewer-core fixes made here back to the VS Code extension |
+Legend: ✅ done · 🔄 in progress · ⬜ planned
+
+| Step | What | Status |
+| --- | --- | --- |
+| <a id="p46"></a>**P4.6** | Sort the repositories on the home screen by date added, last opened or name, in either direction; `lastOpenedAt` recorded when a repository is opened. The order is `RepoSorting` in `core` | ⬜ |
+| <a id="p42"></a>**P4.2** | Search for a file or a folder by name inside the open path, at the open commit, also while a comparison is marked (deleted files too). The search is `PathSearch` in `core`; Enter opens the first result, Escape closes | ⬜ |
+| <a id="p47"></a>**P4.7** | A long press on a part of the path copies the path **up to that part**, not what follows; on desktop the same action is bound to a right click. The text is chosen by `PathParts` in `core` | ⬜ |
+| <a id="p48"></a>**P4.8** | Search for text inside the files of the open path at the open commit; each result shows its line and opens the file at it. The search is in `core` | ⬜ |
+| P4.1 | Update repositories in the background on a schedule, with a notification that lists what changed. *What changed since the last check* is decided in `core`; only the schedule and the notification are Android's | ⬜ |
+| P4.3 | KaTeX for formulas and Mermaid for diagrams in the viewer (the viewer bundle, free of Android) | ⬜ |
+| P4.4 | Side-by-side diff on wide screens (a desktop window is one) | ⬜ |
+| P4.5 | Carry the viewer-core fixes made here back to the VS Code extension | ⬜ |
+
+## Exit criteria
+
+- The steps above done, each with its records. ⬜
+- Version 0.3.0 published. ⬜
+
+## Plan changes
+
+| Date | Change | Why |
+| --- | --- | --- |
+| 2026-12-10 | P4.2 narrowed to names of files and folders in the open path, and split: the text inside files is P4.8 | the owner asked for a search for a file or a folder inside the open path at any open commit, also while comparing, and to continue with the suggested step (search) |
+| 2026-12-10 | P4.6 (sorting) and P4.7 (copying a path) added; they are built before the steps that were listed first | the owner asked for them |
+| 2026-12-10 | Phase started before phase 3's last exit criterion; every step follows ADR-0007 | the owner asked to continue, and said the app is meant to move to Windows desktop |
+
+<a id="log"></a>
+## Log
+
+| Commit | Date | Step | What it delivered |
+| --- | --- | --- | --- |

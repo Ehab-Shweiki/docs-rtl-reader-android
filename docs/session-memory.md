@@ -134,4 +134,10 @@
   `docs/releases/<version>.md`, and the owner runs the *release* workflow
   ([docs/releases/README.md](releases/README.md)). Events made with the workflow's own
   token start no other workflow, so the tag it creates does not run a second build.
-
+- **Windows desktop is a target** (owner, 2026-12-10): build each step so the move is
+  cheap, by the rules of [ADR-0007](adr/0007-windows-desktop-is-a-target.md): logic in
+  `core`, interfaces for platform services, a mouse and keyboard way for every touch
+  action, and a *Desktop* line in each report.
+- **APK files made in a session go to the owner in the chat** (owner, 2026-12-10, "attach
+  the apk files here too if you made them"): build the signed release, check its
+  signature and send it with `SendUserFile`.

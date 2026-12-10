@@ -18,11 +18,12 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | **1** | Reader: clone and update, file tree, Markdown with RTL, links and back, tabs | ✅ | 0.1.0 | same |
 | **2** | Compare: file history, rendered diff with any commit, "since last read", code view and code diff | ✅ | 0.1.0 | same |
 | **3** | Review: GitHub account, private repositories, comments sent to GitHub, existing comments, offline queue | 🔄 | 0.2.0 | [phase-3-review](phase-3-review.md) |
-| **4** | Polish: background updates with notifications, search, KaTeX and Mermaid, side-by-side diff on tablets | ⬜ | 0.3.0 | [phase-4-polish](phase-4-polish.md) |
+| **4** | Polish: sorting, search, copying a path, background updates with notifications, KaTeX and Mermaid, side-by-side diff on tablets | 🔄 | 0.3.0 | [phase-4-polish](phase-4-polish.md) |
+| **5** | Windows desktop: the app on a desktop, over the same `core` and viewer ([ADR-0007](../adr/0007-windows-desktop-is-a-target.md)) | ⬜ | | [phase-5-desktop](phase-5-desktop.md) |
 
 ```mermaid
 flowchart LR
-  P0["0 Foundation"] --> P1["1 Reader"] --> P2["2 Compare"] --> P3["3 Review<br/>GitHub comments"] --> P4["4 Polish"]
+  P0["0 Foundation"] --> P1["1 Reader"] --> P2["2 Compare"] --> P3["3 Review<br/>GitHub comments"] --> P4["4 Polish"] --> P5["5 Windows desktop"]
 ```
 
 ## How the plan changes

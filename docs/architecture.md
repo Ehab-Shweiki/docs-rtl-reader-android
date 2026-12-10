@@ -52,6 +52,14 @@ flowchart LR
   AU -- "https" --> LOGIN[(github.com/login)]
 ```
 
+## Rules for new code
+
+Windows desktop is a target ([ADR-0007](adr/0007-windows-desktop-is-a-target.md)), so a
+new step puts its logic in `core` (pure, tested on the JVM, no `android.*`), reaches
+the phone's services through small interfaces, gives every touch action a mouse and
+keyboard way, and keeps the viewer free of Android. A step's test report says in a
+*Desktop* line what is in `core` and what is Android only.
+
 ## The links between the parts
 
 | From -> to | Contract | Where |
