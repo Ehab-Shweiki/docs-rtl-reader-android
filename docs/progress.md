@@ -17,7 +17,7 @@
 | Current step | phase 4 at the owner's request: P4.6 (sorting), P4.2 (search by name), P4.7 (copy a path) and P4.8 (search text) are built; of phase 4 what is left is P4.1, P4.3, P4.4 and P4.5; what is left of phase 3 is the owner's run on a device and the real GitHub |
 | Next | the owner's run on a device and the real GitHub; phase 4 has started at the owner's request, built to the rules of [ADR-0007](adr/0007-windows-desktop-is-a-target.md) (Windows desktop is a target, [phase 5](roadmap/phase-5-desktop.md)); a next version when the owner decides (a commit that raises `versionName` publishes it) |
 | Branch | `claude/android-docs-review-app-o86ym0` (no pull request opened; the owner has not asked for one) |
-| CI | green on `302d2e9` |
+| CI | green on `9df30c2` (P4.7); P4.8 `a25cc40` and the commit after it not read yet |
 
 ## What works today
 

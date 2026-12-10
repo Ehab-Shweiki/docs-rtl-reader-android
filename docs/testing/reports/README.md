@@ -8,7 +8,7 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-10 | P4.8 | 40 pass (not changed) | 119 pass (7 new) | not run (no emulator) | MT-185 - MT-195 **not run**: no emulator in this session | [P4.8](2026-12-10-p4.8.md) |
+| `a25cc40` | 2026-12-10 | P4.8 | 40 pass (not changed) | 119 pass (7 new) | not run (no emulator) | MT-185 - MT-195 **not run**: no emulator in this session | [P4.8](2026-12-10-p4.8.md) |
 | `9df30c2` | 2026-12-10 | P4.7 | 40 pass (not changed) | 112 pass (4 new) | not run (no emulator) | MT-179 - MT-184 **not run**: no emulator in this session | [P4.7](2026-12-10-p4.7.md) |
 | `bc28ac4` | 2026-12-10 | P4.2 | 40 pass (not changed) | 108 pass (8 new) | not run (no emulator) | MT-169 - MT-178 **not run**: no emulator in this session | [P4.2](2026-12-10-p4.2.md) |
 | `784313c` | 2026-12-10 | P4.6 | 40 pass (not changed) | 100 pass (6 new) | not run (no emulator) | MT-163 - MT-168 **not run**: no emulator in this session | [P4.6](2026-12-10-p4.6.md) |
