@@ -80,6 +80,22 @@ data class RemoteThread(val comments: List<RemoteComment>) {
     }
 }
 
+/**
+ * ما أرسله المستخدم من التطبيق، للتعرّف عليه حين يُقرأ من GitHub: ما كُتب في التطبيق يبقى بهيئته
+ * (لون نوعه، بلا @) وما كتبه غيره أو كتبه المستخدم نفسه على GitHub يُعرض بهيئة GitHub (شارة بنفسجية بـ @)،
+ * ليُعرف من أين جاء كل تعليق. المطابقة بنوع التعليق ومعرّفه عند GitHub.
+ */
+class SentIndex(mine: Collection<Comment>) {
+    private val byRemote: Map<Pair<CommentTarget, Long>, Comment> = mine.mapNotNull { c ->
+        val sent = c.sent ?: return@mapNotNull null
+        val id = sent.remoteId ?: return@mapNotNull null
+        (sent.target to id) to c
+    }.toMap()
+
+    /** تعليق المستخدم الذي صار [c] على GitHub؛ null إن لم يُكتب في التطبيق. */
+    fun of(c: RemoteComment): Comment? = byRemote[c.target to c.id]
+}
+
 /** نقاش وموضعه في النسخة المعروضة من الملف، والموضع الأصلي الذي عُثر عليه منه. */
 data class RemoteMark(val thread: RemoteThread, val range: LineRange, val anchor: Anchor)
 

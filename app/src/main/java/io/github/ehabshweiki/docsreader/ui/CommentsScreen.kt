@@ -40,6 +40,7 @@ import io.github.ehabshweiki.docsreader.core.CommentText
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RemoteThread
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.SentIndex
 
 /** تعليقات مستودع: ما كتبه المستخدم، ثم النقاشات التي قُرئت من GitHub. */
 private class RepoComments(val repo: RepoEntry, val mine: List<Comment>, val threads: List<RemoteThread>)
@@ -179,6 +180,7 @@ fun CommentsScreen(env: ScreenEnv) {
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                         )
                     }
+                    val sentIndex = SentIndex(comments)
                     items(group.threads, key = { "t:${repo.id}:${it.root.target}:${it.id}" }) { t ->
                         val last = t.comments.last()
                         val (type, text) = CommentText.parse(last.body)
@@ -187,7 +189,12 @@ fun CommentsScreen(env: ScreenEnv) {
                         // الـ Issue عنوانه أولاً ما دام لا ردّ بعده؛ ومع ردود يُعرض آخرها
                         val headline = if (last === t.root) t.root.title?.takeIf { it.isNotBlank() } ?: text else text
                         ListItem(
-                            overlineContent = { RemoteMeta(last, type, if (replies > 0) repliesLabel else null) },
+                            overlineContent = {
+                                // آخر ما كُتب في النقاش: من التطبيق بلون نوعه بلا @، وإلا من GitHub بشارته بـ @
+                                val origin = sentIndex.of(last)
+                                if (origin != null) CommentMeta(origin, commentStatus(origin, origin.id in sending, sendable), if (replies > 0) repliesLabel else null)
+                                else RemoteMeta(last, type, if (replies > 0) repliesLabel else null)
+                            },
                             headlineContent = { Text(headline, maxLines = 3, overflow = TextOverflow.Ellipsis) },
                             supportingContent = {
                                 // ما بلا موضع في ملف (تعليق على الـ commit كله، أو في محادثة Pull Request بلا رابط سطر): يُذكر أصله ويُفتح على GitHub.

@@ -422,10 +422,9 @@ class CommentActions(
     val onOpen: (Comment) -> Unit,
 )
 
+/** ما كتبه المستخدم في تعليقه: جملته وعناصره ونصه واقتراحه وسبب رفضه. */
 @Composable
-private fun LocalComment(c: Comment, extra: String?, sending: Set<String>, sendable: Boolean, actions: CommentActions) {
-    val busy = c.id in sending
-    CommentMeta(c, commentStatus(c, busy, sendable), extra)
+private fun LocalContent(c: Comment) {
     c.sentence?.let { Column(Modifier.padding(top = 6.dp, end = 8.dp)) { Quote("«$it»", maxLines = 2) } }
     if (c.more.isNotEmpty()) {
         Text(
@@ -443,6 +442,13 @@ private fun LocalComment(c: Comment, extra: String?, sending: Set<String>, senda
     c.failure?.let {
         Text(failureText(it, c.replyTo != null), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
     }
+}
+
+@Composable
+private fun LocalComment(c: Comment, extra: String?, sending: Set<String>, sendable: Boolean, actions: CommentActions) {
+    val busy = c.id in sending
+    CommentMeta(c, commentStatus(c, busy, sendable), extra)
+    LocalContent(c)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = { actions.onDelete(c) }, enabled = !busy) { Text(stringResource(R.string.delete)) }
         if (c.isSent) {
@@ -462,6 +468,8 @@ private fun LocalComment(c: Comment, extra: String?, sending: Set<String>, senda
 fun CommentList(
     threads: List<RemoteMark>,
     repliesOf: (RemoteMark) -> List<Comment>,
+    /** تعليق المستخدم الذي صار هذا التعليق على GitHub، إن كُتب في التطبيق: يُعرض بهيئته لا بهيئة GitHub. */
+    originOf: (RemoteComment) -> Comment?,
     comments: List<Comment>,
     rangeOf: (Comment) -> LineRange,
     maxHeight: Dp,
@@ -494,13 +502,20 @@ fun CommentList(
                     mark.thread.comments.forEachIndexed { n, c ->
                         // الردود مزاحة قليلاً عن أول تعليق
                         Column(Modifier.padding(start = if (n == 0) 0.dp else 12.dp, top = if (n == 0) 0.dp else 10.dp)) {
-                            val (type, text) = CommentText.parse(c.body)
-                            RemoteMeta(c, type)
-                            // عنوان الـ Issue إن لم يكن نصه يبدأ به (ما أرسله التطبيق عنوانه أول سطر منه)
-                            c.title?.takeIf { it.isNotBlank() && !text.contains(it.trimEnd('…')) }?.let {
-                                Text(it, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
+                            val origin = originOf(c)
+                            if (origin != null) {
+                                // كتبه المستخدم في التطبيق: لون نوعه وحالته، بلا @ (الشارة البنفسجية بـ @ لما كُتب على GitHub)
+                                CommentMeta(origin, commentStatus(origin, origin.id in sending, sendable))
+                                LocalContent(origin)
+                            } else {
+                                val (type, text) = CommentText.parse(c.body)
+                                RemoteMeta(c, type)
+                                // عنوان الـ Issue إن لم يكن نصه يبدأ به (ما أرسله التطبيق عنوانه أول سطر منه)
+                                c.title?.takeIf { it.isNotBlank() && !text.contains(it.trimEnd('…')) }?.let {
+                                    Text(it, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
+                                }
+                                Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
                             }
-                            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
                         }
                     }
                     for (mine in repliesOf(mark)) {

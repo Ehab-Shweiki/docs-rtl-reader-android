@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.Comment
+import io.github.ehabshweiki.docsreader.core.SentIndex
 import io.github.ehabshweiki.docsreader.core.Part
 import io.github.ehabshweiki.docsreader.core.CommentMark
 import io.github.ehabshweiki.docsreader.core.CommentTarget
@@ -156,6 +157,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     val allRemote by vm.remoteComments.collectAsStateWithLifecycle()
     val sending by vm.sending.collectAsStateWithLifecycle()
     val fileRemote = remember(allRemote, repo.id, path) { allRemote[repo.id].orEmpty().filter { it.path == path } }
+    // ما أرسله المستخدم من التطبيق ثم قُرئ من GitHub: يبقى بهيئته (لون نوعه، بلا @)، وما كتبه غيره بهيئة GitHub
+    val sentIndex = remember(allComments, repo.id) { SentIndex(allComments.filter { it.repoId == repo.id }) }
     // تعليق أرسله المستخدم ثم قُرئ من GitHub: يُعرض مرة واحدة، في نقاشه
     val fileComments = remember(allComments, fileRemote, repo.id, path) {
         val onGitHub: Set<Pair<CommentTarget, Long?>> = fileRemote.map { it.target to it.id }.toSet()
@@ -205,7 +208,11 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         marks = placed
         outdated = (mine.size - placed.size) + (fileRemote.map { it.thread }.toSet().size - placedRemote.size)
         val all = JSONArray()
-        for (m in placedRemote) all.put(JSONObject().put("id", "r${m.thread.id}").put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", "remote"))
+        for (m in placedRemote) {
+            // نقاش بدأه المستخدم من التطبيق يأخذ لون نوع تعليقه؛ ونقاش بدأه غيره (أو بدأه هو على GitHub) بنفسجي
+            val type = sentIndex.of(m.thread.root)?.takeIf { it.replyTo == null }?.type?.name?.lowercase() ?: "remote"
+            all.put(JSONObject().put("id", "r${m.thread.id}").put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", type))
+        }
         for (m in placed + placedParts) {
             if (m.comment.replyTo?.id in threads) continue
             all.put(JSONObject().put("id", m.comment.id).put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", m.comment.type.name.lowercase()))
@@ -468,6 +475,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                     panelOpen -> CommentList(
                         threads = tappedThreads,
                         repliesOf = { mark -> fileComments.filter { it.replyTo?.id == mark.thread.id } },
+                        originOf = sentIndex::of,
                         comments = tapped,
                         rangeOf = ::shownRange,
                         maxHeight = panelMax,

@@ -286,3 +286,17 @@ JVM test against the fake GitHub; the screens and the real GitHub are **not run*
 | MT-148 | An issue with no link, one whose link has no line (`.../blob/main/file.md`), and one linking a file of another repository | None of the three is listed or counted | not run |
 | MT-149 | A repository with Issues turned off in its settings: *Update* | The review comments and the conversation are still read; the summary says "Issues that link a line: ؟"; no error message | not run |
 | MT-150 | On a commit's page on github.com write a comment on the commit as a whole (not on a line), *Update*, open *Comments* | The screen opens (before this step a whole-commit comment broke it) and lists the comment as "Whole commit a1b2c3d"; a tap opens it on GitHub | not run |
+
+## What the app wrote keeps its own look (P3.14)
+
+With the app signed in and a repository on GitHub. The matching of what was sent with what is
+read back is a JVM test; the screens are **not run** ([report](reports/2026-12-10-p3.14.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-151 | Write a comment in the app, send it (as a review comment, a commit comment or an issue), *Update*, open the file | The mark on its lines has the **colour of its type** (not purple); in the panel it has the type chip, "issue #N" (or the review / commit label), and **no `@name`** | not run |
+| MT-152 | On github.com answer that comment from another account, *Update*, tap the mark | The first comment keeps its type colour and no `@`; the answer under it has the **purple badge with `@name`** | not run |
+| MT-153 | On github.com write a comment or an issue **with the same account** the app uses, *Update* | It is purple with `@your-name`: it was not written in the app | not run |
+| MT-154 | *Comments*: a thread whose last comment came from the app, and one whose last came from GitHub | The first shows the type chip (no `@`), the second the purple badge with `@name` | not run |
+| MT-155 | Reply from the app under a GitHub thread, send it, *Update* | Your reply shows as "Reply to @name" with its status, not as `@you` from GitHub | not run |
+

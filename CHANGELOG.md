@@ -21,6 +21,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.14 What the app wrote keeps its own look
+
+- A comment written in the app and sent to GitHub (a review comment, a commit comment or an
+  issue) is still drawn **as the app's comment** after it is read back: its mark has the colour
+  of its type, the panel shows its type chip and where it went ("issue #N"), and there is no
+  `@name`. The purple badge with `@name` is for what was **written on GitHub**, including by the
+  same account, so the two can be told apart. Answers from others stay purple under it; the
+  *Comments* line follows the last comment of the thread in the same way.
+
 ### P3.13 Issues that link a line, the pull request's conversation
 
 - *Update* now also reads, from GitHub, **issues whose text links a line of a file** of the

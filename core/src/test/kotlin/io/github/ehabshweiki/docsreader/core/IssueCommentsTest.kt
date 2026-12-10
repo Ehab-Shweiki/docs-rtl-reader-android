@@ -334,6 +334,36 @@ class IssueCommentsTest {
     }
 
     @Test
+    fun whatTheAppSentIsRecognisedWhenItIsReadBack() {
+        assumeTrue("needs git", FakeGitHub.gitAvailable())
+        // مسألة أرسلها التطبيق، وأخرى كتبها المستخدم نفسه على github.com بالحساب نفسه
+        val asIssue = mine("سؤالي")
+        val sent = CommentSender(api(), remote).send(asIssue)
+        val onSite = fake.addIssue(repo, 30, "كتبتُها هناك", link(head, "L7"), login = "octo")
+        // ورددتُ أنا من التطبيق على نقاش زميل، وردّ الزميل من بعدي
+        val theirs = fake.addIssue(repo, 31, "من الزميل", link(head, "L8"), login = "reviewer")
+        val answer = CommentSender(api(), remote).send(mine("ردّي", ReplyTo(id = theirs, issue = 31, author = "reviewer")).copy(id = "c2"))
+        fake.addIssueComment(repo, 31, "وهذا ردّ الزميل", login = "reviewer", at = "2026-02-01T00:00:00Z")
+
+        val sentMine = asIssue.copy(sent = sent)
+        val answerMine = mine("ردّي", ReplyTo(id = theirs, issue = 31)).copy(id = "c2", sent = answer)
+        val unsent = mine("لم يُرسل بعد").copy(id = "c3")
+        val index = SentIndex(listOf(sentMine, answerMine, unsent))
+        val list = fetcher().issues()
+
+        assertEquals("what the app sent keeps the app's form", "c1", index.of(list.first { it.id == sent.remoteId })?.id)
+        assertEquals("a reply sent from the app too", "c2", index.of(list.first { it.id == answer.remoteId })?.id)
+        // ما كُتب على github.com بالحساب نفسه أو كتبه غيره: بهيئة GitHub، فيُعرف من أين جاء
+        assertNull(index.of(list.first { it.id == onSite }))
+        assertNull(index.of(list.first { it.id == theirs }))
+        assertNull(index.of(list.first { it.author == "reviewer" && it.replyTo == theirs }))
+        // المعرّف نفسه لنوع آخر ليس هو (تسلسلات المعرّفات مختلفة عند GitHub)
+        assertNull(index.of(list.first { it.id == sent.remoteId }.copy(target = CommentTarget.REVIEW)))
+        // وما لم يُرسل لا يُطابق شيئاً
+        assertNull(SentIndex(listOf(unsent)).of(list.first()))
+    }
+
+    @Test
     fun aCommentWithoutLinesHasNoPlaceInAFile() {
         val whole = RemoteComment(id = 1, target = CommentTarget.COMMIT, path = "", anchor = Anchor("a".repeat(40), 0, 0), author = "x", body = "b", createdAt = 1, url = "u")
         assertFalse(whole.onFile)
