@@ -5,7 +5,9 @@ package io.github.ehabshweiki.docsreader.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,14 +54,18 @@ import io.github.ehabshweiki.docsreader.OpKind
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.ChangeKind
 import io.github.ehabshweiki.docsreader.core.EntryKind
+import io.github.ehabshweiki.docsreader.core.FileChange
 import io.github.ehabshweiki.docsreader.core.FileFilterMode
 import io.github.ehabshweiki.docsreader.core.FileFilters
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.PathFound
+import io.github.ehabshweiki.docsreader.core.PathSearch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** صف في قائمة مجلد: ما فيه، وعلامة تغييره إن كانت الشجرة معلَّمة. ما حُذف يُعرض شبحاً (ghost) في مجلده. */
-private data class DirRow(
+internal data class DirRow(
     val name: String,
     val path: String,
     val kind: EntryKind,
@@ -70,6 +80,12 @@ private data class DirRow(
 )
 
 private class DirData(val rows: List<DirRow>, val tip: String?, val totals: Pair<Int, Int>?, val changedFiles: Int)
+
+/** ما يُبحث فيه تحت المسار المفتوح: أسماء ملفات النسخة، وما حُذف في المقارنة، وتغييراتها لتلوين النتائج. */
+private class SearchIndex(val files: List<String>, val deleted: List<String>, val changes: List<FileChange>)
+
+/** نتائج البحث صفوفاً كصفوف الشجرة (بعلاماتها وأعدادها)، و[total] عدد المطابقات كلها. */
+internal class SearchResult(val rows: List<DirRow>, val total: Int)
 
 @Composable
 fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
@@ -135,6 +151,40 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         }
     }
 
+    // البحث بالاسم: يُغلق عند الانتقال إلى موضع آخر (مجلد من نتيجة مثلاً)
+    var searching by remember(loc) { mutableStateOf(false) }
+    var query by rememberSaveable(loc) { mutableStateOf("") }
+    BackHandler(enabled = searching) { searching = false }
+
+    val index by produceState<SearchIndex?>(null, searching, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
+        if (!searching) {
+            value = null
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            val git = vm.repos.get(repo.id) ?: return@withContext SearchIndex(emptyList(), emptyList(), emptyList())
+            val matches = { p: String -> FileFilters.matches(s.fileFilter, s.customFilter, p) }
+            val changes = if (loc.mark) git.changedFiles(loc.base, rev, withStats = true).filter { matches(it.path) } else emptyList()
+            SearchIndex(
+                git.allFiles(rev).filter(matches),
+                changes.filter { it.kind == ChangeKind.DELETED }.map { it.path },
+                changes,
+            )
+        }
+    }
+    val result by produceState<SearchResult?>(null, index, query) {
+        val ix = index
+        if (ix == null || query.isBlank()) {
+            value = null
+            return@produceState
+        }
+        delay(150) // ينتظر انقطاع الكتابة قبل أن يبحث
+        value = withContext(Dispatchers.Default) {
+            val found = PathSearch.find(ix.files, ix.deleted, loc.path, query)
+            SearchResult(searchRows(found, ix), found.total)
+        }
+    }
+
     val tipLabel = data?.tip?.let { shortSha(it) }
     ScreenScaffold(
         title = if (loc.path.isEmpty()) repo.name else baseName(loc.path),
@@ -155,6 +205,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             branch = repo.branch,
         ),
         actions = {
+            IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, stringResource(R.string.search_names)) }
             IconButton(onClick = { vm.fetch(repo.id) }, enabled = op == null) { Icon(Icons.Filled.Refresh, stringResource(R.string.update)) }
             IconButton(onClick = {
                 vm.navigate(if (loc.path.isEmpty()) Location.Log(repo.id, loc.rev) else Location.History(repo.id, loc.path, loc.rev))
@@ -167,7 +218,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
     ) {
         Breadcrumbs(repo.name, loc.path) { path -> vm.navigate(loc.copy(path = path)) }
         HorizontalDivider()
-        if (loc.path.isEmpty() && loc.rev == null) {
+        if (loc.path.isEmpty() && loc.rev == null && !searching) {
             repo.lastUpdate?.takeIf { it.changedFiles > 0 && it.branch == repo.branch }?.let { u ->
                 TextButton(
                     onClick = { vm.navigate(Location.Changes(repo.id, u.fromRev, u.toRev, repo.name)) },
@@ -193,76 +244,33 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             )
             if (s.showLineCounts) d.totals?.let { LineCounts(it.first, it.second, Modifier.padding(horizontal = 16.dp)) }
         }
+        val rootLabel = stringResource(R.string.commit_root)
+        val openRow: (DirRow, Boolean) -> Unit = { e, newTab ->
+            rowTarget(repo.id, loc, e, rootLabel)?.let { vm.navigate(it, newTab = newTab, background = newTab) }
+        }
+        val prefix = if (loc.path.isEmpty()) "" else loc.path + "/"
         when {
+            searching -> DirSearchPane(
+                scope = loc.path.ifEmpty { repo.name },
+                query = query,
+                onQuery = { query = it },
+                onClose = { searching = false },
+                loading = index == null || (query.isNotBlank() && result == null),
+                result = result,
+                filterOn = s.fileFilter != FileFilterMode.ALL,
+                onOpenFirst = { result?.rows?.firstOrNull()?.let { openRow(it, false) } },
+            ) { e ->
+                // أين يقع داخل المسار المفتوح: مجلده، إن لم يكن في المجلد المفتوح نفسه
+                val parent = e.path.removePrefix(prefix).substringBeforeLast('/', "").ifEmpty { null }
+                DirRowItem(e, loc.mark, s.showLineCounts, parent, openRow)
+            }
             d == null -> Unit
             d.rows.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(stringResource(if (s.fileFilter != FileFilterMode.ALL) R.string.filter_none else R.string.empty_dir))
             }
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
                 items(d.rows, key = { (if (it.ghost) "g:" else "") + it.path }) { e ->
-                    val target: Location? = when {
-                        e.ghost && e.kind == EntryKind.DIR -> Location.Dir(repo.id, e.path, loc.base)
-                        e.ghost -> Location.Diff(
-                            repo.id, e.path, loc.rev,
-                            baseRev = loc.base, basePath = e.path,
-                            baseLabel = loc.base?.let { shortSha(it) } ?: context.getString(R.string.commit_root),
-                            deleted = true,
-                        )
-                        e.kind == EntryKind.DIR -> loc.copy(path = e.path)
-                        // في شجرة commit: الملف الذي تغيّر يُفتح مقارنةً مباشرة بما قبله؛ وبلا مقارنة من «عرض هذه النسخة»
-                        (e.kind == EntryKind.FILE || e.kind == EntryKind.SYMLINK) && loc.mark && e.change != null -> Location.Diff(
-                            repo.id, e.path, loc.rev,
-                            baseRev = loc.base, basePath = e.oldPath ?: e.path,
-                            baseLabel = loc.base?.let { shortSha(it) } ?: context.getString(R.string.commit_root),
-                        )
-                        e.kind == EntryKind.FILE || e.kind == EntryKind.SYMLINK -> Location.File(repo.id, e.path, loc.rev)
-                        else -> null
-                    }
-                    val color = when (e.change) {
-                        ChangeKind.ADDED, ChangeKind.COPIED -> AddedColor
-                        ChangeKind.DELETED -> RemovedColor
-                        ChangeKind.MODIFIED, ChangeKind.RENAMED -> ModifiedColor
-                        null -> if (e.kind == EntryKind.DIR && e.files > 0) ModifiedColor else null
-                    }
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                e.name,
-                                fontWeight = if (e.name.startsWith("README", ignoreCase = true)) FontWeight.SemiBold else null,
-                                textDecoration = if (e.ghost) TextDecoration.LineThrough else null,
-                                color = if (e.ghost) RemovedColor else Color.Unspecified,
-                            )
-                        },
-                        supportingContent = when {
-                            e.kind == EntryKind.SUBMODULE -> ({ Text(stringResource(R.string.submodule)) })
-                            e.kind == EntryKind.DIR && e.files > 0 -> ({ Text(stringResource(R.string.dir_changed_files, e.files), style = MaterialTheme.typography.bodySmall) })
-                            e.change != null -> ({
-                                Text(
-                                    stringResource(when (e.change) {
-                                        ChangeKind.ADDED, ChangeKind.COPIED -> R.string.added
-                                        ChangeKind.DELETED -> R.string.removed
-                                        else -> R.string.modified
-                                    }),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = color ?: Color.Unspecified,
-                                )
-                            })
-                            else -> null
-                        },
-                        leadingContent = {
-                            Icon(
-                                entryIcon(e.name, e.kind),
-                                null,
-                                tint = color ?: if (e.kind == EntryKind.DIR) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        trailingContent = if (loc.mark && s.showLineCounts && (e.added != null)) ({ LineCounts(e.added, e.removed) }) else null,
-                        modifier = Modifier.combinedClickable(
-                            enabled = target != null,
-                            onClick = { target?.let { vm.navigate(it) } },
-                            onLongClick = { target?.let { vm.navigate(it, newTab = true, background = true) } },
-                        ),
-                    )
+                    DirRowItem(e, loc.mark, s.showLineCounts, null, openRow)
                 }
             }
         }
@@ -271,6 +279,100 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         BranchDialog(env, repo, onDismiss = { branchDialog = false }) { b ->
             vm.switchBranch(repo.id, b)
             branchDialog = false
+        }
+    }
+}
+
+/** الموضع الذي يفتحه صف: يتبع القواعد نفسها في الشجرة وفي نتائج البحث. */
+private fun rowTarget(repoId: String, loc: Location.Dir, e: DirRow, rootLabel: String): Location? {
+    val baseLabel = loc.base?.let { shortSha(it) } ?: rootLabel
+    return when {
+        e.ghost && e.kind == EntryKind.DIR -> Location.Dir(repoId, e.path, loc.base)
+        e.ghost -> Location.Diff(repoId, e.path, loc.rev, baseRev = loc.base, basePath = e.path, baseLabel = baseLabel, deleted = true)
+        e.kind == EntryKind.DIR -> loc.copy(path = e.path)
+        // في شجرة commit: الملف الذي تغيّر يُفتح مقارنةً مباشرة بما قبله؛ وبلا مقارنة من «عرض هذه النسخة»
+        (e.kind == EntryKind.FILE || e.kind == EntryKind.SYMLINK) && loc.mark && e.change != null ->
+            Location.Diff(repoId, e.path, loc.rev, baseRev = loc.base, basePath = e.oldPath ?: e.path, baseLabel = baseLabel)
+        e.kind == EntryKind.FILE || e.kind == EntryKind.SYMLINK -> Location.File(repoId, e.path, loc.rev)
+        else -> null
+    }
+}
+
+/** صف في الشجرة أو في نتائج البحث. [parent]: مجلده داخل المسار المفتوح، يُعرض في النتائج وحدها. */
+@Composable
+internal fun DirRowItem(e: DirRow, mark: Boolean, showCounts: Boolean, parent: String?, open: (DirRow, newTab: Boolean) -> Unit) {
+    val color = when (e.change) {
+        ChangeKind.ADDED, ChangeKind.COPIED -> AddedColor
+        ChangeKind.DELETED -> RemovedColor
+        ChangeKind.MODIFIED, ChangeKind.RENAMED -> ModifiedColor
+        null -> if (e.kind == EntryKind.DIR && e.files > 0) ModifiedColor else null
+    }
+    val status: (@Composable () -> Unit)? = when {
+        e.kind == EntryKind.SUBMODULE -> ({ Text(stringResource(R.string.submodule)) })
+        e.kind == EntryKind.DIR && e.files > 0 -> ({ Text(stringResource(R.string.dir_changed_files, e.files), style = MaterialTheme.typography.bodySmall) })
+        e.change != null -> ({
+            Text(
+                stringResource(when (e.change) {
+                    ChangeKind.ADDED, ChangeKind.COPIED -> R.string.added
+                    ChangeKind.DELETED -> R.string.removed
+                    else -> R.string.modified
+                }),
+                style = MaterialTheme.typography.bodySmall,
+                color = color ?: Color.Unspecified,
+            )
+        })
+        else -> null
+    }
+    ListItem(
+        headlineContent = {
+            Text(
+                e.name,
+                fontWeight = if (e.name.startsWith("README", ignoreCase = true)) FontWeight.SemiBold else null,
+                textDecoration = if (e.ghost) TextDecoration.LineThrough else null,
+                color = if (e.ghost) RemovedColor else Color.Unspecified,
+            )
+        },
+        supportingContent = if (parent == null && status == null) null else ({
+            Column {
+                if (parent != null) {
+                    Text(
+                        parent,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                status?.invoke()
+            }
+        }),
+        leadingContent = {
+            Icon(
+                entryIcon(e.name, e.kind),
+                null,
+                tint = color ?: if (e.kind == EntryKind.DIR) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = if (mark && showCounts && (e.added != null)) ({ LineCounts(e.added, e.removed) }) else null,
+        modifier = Modifier.combinedClickable(
+            enabled = e.kind != EntryKind.SUBMODULE,
+            onClick = { open(e, false) },
+            onLongClick = { open(e, true) },
+        ),
+    )
+}
+
+/** يحوّل نتائج البحث إلى صفوف كصفوف الشجرة، بعلامات التغيير وأعداده إن كانت المقارنة معلَّمة. */
+private fun searchRows(found: PathFound, ix: SearchIndex): List<DirRow> {
+    val byPath = ix.changes.associateBy { it.path }
+    return found.hits.map { h ->
+        if (h.isDir) {
+            val inside = ix.changes.filter { it.path.startsWith(h.path + "/") }
+            val t = totals(inside)
+            DirRow(h.name, h.path, EntryKind.DIR, if (h.deleted) ChangeKind.DELETED else null, ghost = h.deleted, files = inside.size, added = t?.first, removed = t?.second)
+        } else {
+            val c = byPath[h.path]
+            DirRow(h.name, h.path, EntryKind.FILE, c?.kind, ghost = h.deleted, added = c?.added, removed = c?.removed, oldPath = c?.oldPath)
         }
     }
 }

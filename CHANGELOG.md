@@ -9,6 +9,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.2 Search for a file or a folder by name
+
+- A **magnifier** in a folder's bar opens a search over the names of the files and folders **under the
+  open path**, at the open commit, and also in a **comparison**: a file that changed shows its colour
+  and opens as a comparison, a file deleted since the base is struck through and opens its deleted
+  comparison. Words are all required, in any letter case; a word with `/` is matched against the path.
+  The best match comes first. Enter opens the first result and Escape closes the search. The file
+  filter is respected, and a line says when it is on.
+
 ### P4.6 Sorting the repositories
 
 - A **sort button** on the home screen (shown with two or more repositories) orders the list by

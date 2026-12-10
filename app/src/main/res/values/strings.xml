@@ -119,6 +119,15 @@
     <string name="highlight_words">Highlight words</string>
     <string name="margin_bars_only">Margin bars only</string>
     <string name="copy_path">Copy path</string>
+    <string name="search_names">Search by name</string>
+    <string name="search_in">Searching in</string>
+    <string name="search_hint">Type part of a file or folder name. Every word must match; a word with / matches the path.</string>
+    <string name="search_none">Nothing here is named like that.</string>
+    <string name="search_count">%1$d results</string>
+    <string name="search_count_limited">Showing %1$d of %2$d results. Type more to narrow them.</string>
+    <string name="search_filter_on">The file filter is on: the files it hides are not searched.</string>
+    <string name="close_search">Close search</string>
+    <string name="clear_text">Clear</string>
     <string name="share_link">Share link</string>
     <string name="path_copied">Path copied</string>
     <string name="link_not_found">Not found in this version: %1$s</string>

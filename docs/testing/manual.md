@@ -329,3 +329,21 @@ With at least two repositories added. The order and the opening time are `core` 
 | MT-166 | Choose *Last opened*, open the second repository, press back until the home screen | The second repository is now first (latest opening first); the button's arrow points down | not run |
 | MT-167 | Choose *Date added* | The oldest added is first, as the list always was; close and reopen the app: the choice and its direction are kept | not run |
 | MT-168 | Update the app over an older installation that has repositories | They keep their order (date added, oldest first); a repository never opened sorts by its adding time under *Last opened* | not run |
+
+## Searching by name (P4.2)
+
+In a folder of a repository with nested folders. The search itself is `core` tests (8,
+[report](reports/2026-12-10-p4.2.md)); the screen is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-169 | Open a folder, tap the magnifier in the bar | A field takes the focus with the keyboard, a line "Searching in <the open path>", and a hint about how words match | not run |
+| MT-170 | Type part of a file name in any letter case | After a short pause the files and folders whose **name** has it are listed, the best match first (the exact name, then names that start with it); a result inside a subfolder shows its folder under the name; a line counts the results | not run |
+| MT-171 | Type two words; then a word with a slash such as `adr/00` | Both words must be in the name; the word with a slash is matched against the path under the open folder | not run |
+| MT-172 | Tap a file result, press back; tap a folder result; long-press a result | The file opens; back returns to the folder with the search closed; the folder opens in the same tab; a long press opens a background tab | not run |
+| MT-173 | Open a **commit's tree** (from History) or a marked comparison, search a name | The search is at that commit; a changed file shows its colour and "modified" and opens as a comparison; a file deleted since the base is struck through in red and opens its deleted comparison; a folder shows "N files changed here" | not run |
+| MT-174 | Search inside a subfolder | Only what is under it is found (a sibling folder with the same prefix is not); the open folder itself is not a result | not run |
+| MT-175 | Set the file filter to Markdown only, search for a name of another kind | A line says the filter is on; the hidden files are not found | not run |
+| MT-176 | With a hardware keyboard press Enter, then Escape; on the screen keyboard use its search key; press the system back while searching | Enter and the search key open the first result; Escape and back close the search first (a second back leaves the screen); the ✕ clears the text, and closes when it is empty | not run |
+| MT-177 | Search an Arabic file name | It is found; the path under it stays left to right | not run |
+| MT-178 | Search in a large repository (thousands of files) | The first results come after a short wait with a progress bar; typing more does not freeze the screen | not run |

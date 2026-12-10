@@ -119,6 +119,15 @@
     <string name="highlight_words">إبراز الكلمات</string>
     <string name="margin_bars_only">أشرطة الهامش فقط</string>
     <string name="copy_path">نسخ المسار</string>
+    <string name="search_names">بحث بالاسم</string>
+    <string name="search_in">البحث في</string>
+    <string name="search_hint">اكتب جزءاً من اسم ملف أو مجلد. يجب أن تطابق كل الكلمات، والكلمة التي فيها / تُطابَق على المسار.</string>
+    <string name="search_none">لا شيء هنا بهذا الاسم.</string>
+    <string name="search_count">%1$d نتيجة</string>
+    <string name="search_count_limited">تُعرض %1$d من %2$d نتيجة. اكتب أكثر لتضييقها.</string>
+    <string name="search_filter_on">تصفية الملفات مفعّلة: لا يُبحث في الملفات التي تخفيها.</string>
+    <string name="close_search">إغلاق البحث</string>
+    <string name="clear_text">مسح</string>
     <string name="share_link">مشاركة الرابط</string>
     <string name="path_copied">نُسخ المسار</string>
     <string name="link_not_found">غير موجود في هذه النسخة: %1$s</string>

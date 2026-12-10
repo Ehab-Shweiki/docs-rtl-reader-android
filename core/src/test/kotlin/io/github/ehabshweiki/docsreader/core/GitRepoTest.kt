@@ -244,4 +244,34 @@ class GitRepoTest {
             assertTrue(repo.allFiles("nope").isEmpty())
         }
     }
+    @Test
+    fun searchByNameAtAnOldCommitAndWhileComparing() {
+        write("README.md", "r\n")
+        write("docs/guide.md", "g\n")
+        write("docs/old/gone.md", "x\n")
+        val c1 = commit("one")
+        File(upstreamDir, "docs/old/gone.md").delete()
+        File(upstreamDir, "docs/old").delete()
+        write("docs/guide.md", "g2\n")
+        write("docs/new.md", "n\n")
+        val c2 = commit("two")
+        cloneIt().use { repo ->
+            // عند commit قديم: الملف المحذوف لاحقاً موجود
+            assertEquals(listOf("docs/old/gone.md"), PathSearch.find(repo.allFiles(c1), emptyList(), "docs", "gone").hits.map { it.path })
+            // عند الحديث بلا مقارنة: لا أثر له
+            assertEquals(0, PathSearch.find(repo.allFiles(c2), emptyList(), "docs", "gone").total)
+            // أثناء المقارنة: يُعثر على المحذوف شبحاً وعلى مجلده، وعلى المضاف، ولا يُعثر على غيرهما
+            val changes = repo.changedFiles(c1, c2)
+            val deleted = changes.filter { it.kind == ChangeKind.DELETED }.map { it.path }
+            val hits = PathSearch.find(repo.allFiles(c2), deleted, "docs", "o")
+            assertEquals(
+                listOf(PathHit("docs/old", isDir = true, deleted = true), PathHit("docs/old/gone.md", isDir = false, deleted = true)),
+                hits.hits.filter { it.deleted },
+            )
+            assertEquals(listOf("docs/new.md"), PathSearch.find(repo.allFiles(c2), deleted, "docs", "new").hits.map { it.path })
+            // المسار المفتوح يحدّ البحث: من الجذر يُعثر على README، ومن docs لا
+            assertEquals(listOf("README.md"), PathSearch.find(repo.allFiles(c2), deleted, "", "readme").hits.map { it.path })
+            assertEquals(0, PathSearch.find(repo.allFiles(c2), deleted, "docs", "readme").total)
+        }
+    }
 }
