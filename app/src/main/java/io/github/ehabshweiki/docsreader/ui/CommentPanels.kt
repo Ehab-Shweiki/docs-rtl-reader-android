@@ -209,6 +209,10 @@ fun CommentComposer(
     onAddElement: (() -> Unit)? = null,
     /** العارض ينتظر لمسة على عنصر جديد. */
     waitingElement: Boolean = false,
+    /** يزيل العنصر الأول (الذي سطوره في الرأس) من التعليق؛ يُعرض حين يكون معه عناصر أخرى. */
+    onRemoveSelection: (() -> Unit)? = null,
+    /** يتراجع عن «أضف عنصراً» وهو منتظر: يعود آخر ما أُضيف هو المختار الجاري. */
+    onUndoAdd: (() -> Unit)? = null,
     /** ما حدّده المستخدم من نص داخل العناصر المختارة. */
     selectedText: String = "",
     onCancel: () -> Unit,
@@ -248,9 +252,17 @@ fun CommentComposer(
                 }
             }
           Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            Quote(preview, maxLines = 2)
+            if (onRemoveSelection != null && elements.isNotEmpty()) {
+                // أكثر من عنصر: لكل منها زر إزالة، ومنها الأول
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Quote(preview, maxLines = 2) }
+                    IconButton(onClick = onRemoveSelection) { Icon(Icons.Filled.Close, stringResource(R.string.comment_remove_element)) }
+                }
+            } else {
+                Quote(preview, maxLines = 2)
+            }
             if (!reply) {
-                Elements(draft, elements, onRemoveElement, onAddElement, waitingElement, selectedText)
+                Elements(draft, elements, onRemoveElement, onAddElement, waitingElement, onUndoAdd, selectedText)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (type in CommentType.entries) {
                         FilterChip(
@@ -295,6 +307,7 @@ private fun Elements(
     onRemove: ((Int) -> Unit)?,
     onAdd: (() -> Unit)?,
     waiting: Boolean,
+    onUndoAdd: (() -> Unit)?,
     selectedText: String,
 ) {
     elements.forEachIndexed { i, part ->
@@ -308,12 +321,16 @@ private fun Elements(
                 Quote(part.quote.lineSequence().filter { it.isNotBlank() }.joinToString("\n"), maxLines = 1)
             }
             if (onRemove != null) {
-                IconButton(onClick = { onRemove(i) }) { Icon(Icons.Filled.Remove, stringResource(R.string.comment_remove_element)) }
+                IconButton(onClick = { onRemove(i) }) { Icon(Icons.Filled.Close, stringResource(R.string.comment_remove_element)) }
             }
         }
     }
     if (waiting) {
-        Text(stringResource(R.string.comment_adding_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Text(stringResource(R.string.comment_adding_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            // الرجوع عن «أضف عنصراً»: آخر ما أُضيف يعود هو المختار الجاري
+            if (onUndoAdd != null) TextButton(onClick = onUndoAdd) { Text(stringResource(R.string.comment_adding_undo)) }
+        }
     } else if (onAdd != null) {
         TextButton(onClick = onAdd) {
             Icon(Icons.Filled.Add, null, Modifier.size(18.dp))

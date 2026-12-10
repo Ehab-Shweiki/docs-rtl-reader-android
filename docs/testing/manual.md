@@ -300,3 +300,19 @@ read back is a JVM test; the screens are **not run** ([report](reports/2026-12-1
 | MT-154 | *Comments*: a thread whose last comment came from the app, and one whose last came from GitHub | The first shows the type chip (no `@`), the second the purple badge with `@name` | not run |
 | MT-155 | Reply from the app under a GitHub thread, send it, *Update* | Your reply shows as "Reply to @name" with its status, not as `@you` from GitHub | not run |
 
+## Taking back an element added to the same comment (P3.15)
+
+In a Markdown file with at least three paragraphs, in comment mode. The viewer page side is a
+browser check (20 checks, one new); the panels and the message are **not run**
+([report](reports/2026-12-10-p3.15.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-156 | Pick a paragraph, *Add another element*, tap a second paragraph | The panel lists the second under the first with a **✕** at its end | not run |
+| MT-157 | Tap that ✕ | The element leaves the list and its colour leaves the page; the first stays selected and can be extended and shrunk | not run |
+| MT-158 | With two elements look at the first one's preview | It has a ✕ too; tapping it leaves the other as the comment's only element | not run |
+| MT-159 | Pick a paragraph, *Add another element*, then *Undo adding* beside the hint "Tap another element" | The paragraph is again the one being picked (the + and − buttons work on it), and the hint is gone | not run |
+| MT-160 | Remove the only element, or remove the element being picked while another is kept | Nothing left: the "pick a block" hint returns. Another kept: it becomes the one being picked, the app waits for nothing | not run |
+| MT-161 | Open a saved comment -> *Edit* -> *Add another element*, tap a paragraph, *Add to the comment* | A message "Added to the comment" with *Undo*; *Undo* returns the comment to what it was (its second mark leaves the page) | not run |
+| MT-162 | The same, then edit the comment and tap *Undo* on the old message | Nothing changes: the comment was edited since | not run |
+

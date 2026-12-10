@@ -157,6 +157,51 @@ await check('several elements can be picked for one comment, and one is dropped 
   assert.deepEqual(await selected(), []);
 });
 
+await check('an element added for the same comment can be removed, and adding can be undone', async () => {
+  const picked = async () => (await selected()).slice().sort();
+  await clear();
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  // الفقرة ثم بند: يُزال الأخير بسطوره كما أُبلغ بها التطبيق، فيبقى الأول وحده
+  await tapText('الفقرة الأولى');
+  await page.evaluate(() => window.viewer.addSelection());
+  await tapText('بند أول');
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7, extras: [{ line: 9, lineEnd: 9 }] });
+  await page.evaluate(() => window.viewer.removeElement(9, 9));
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
+  assert.deepEqual(await picked(), ['P:5']);
+  // «أضف عنصراً» ثم تراجع: الفقرة تعود هي المختارة الجارية، وتُوسَّع كما كانت
+  await page.evaluate(() => window.viewer.addSelection());
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7, adding: true });
+  await page.evaluate(() => window.viewer.undoAdd());
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
+  await page.evaluate(() => window.viewer.extendSelection(1));
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 9 });
+  await page.evaluate(() => window.viewer.extendSelection(-1));
+  // التراجع بلا إضافة منتظرة لا يفعل شيئاً
+  const before = await page.evaluate(() => window.__msgs.length);
+  await page.evaluate(() => window.viewer.undoAdd());
+  assert.equal(await page.evaluate(() => window.__msgs.length), before);
+  // الفقرة (أُضيفت) والبند الجاري: إزالة الأول بسطوره تُبقي البند وحده
+  await page.evaluate(() => window.viewer.addSelection());
+  await tapText('بند أول');
+  await page.evaluate(() => window.viewer.removeElement(6, 7));
+  assert.deepEqual(await last('select'), { type: 'select', line: 9, lineEnd: 9 });
+  assert.deepEqual(await picked(), ['LI:8']);
+  // إزالة الجاري وفي التعليق عنصر آخر: يعود الآخر هو الجاري، فلا ينتظر التطبيق شيئاً
+  await page.evaluate(() => window.viewer.addSelection());
+  await tapText('الفقرة الأولى');
+  await page.evaluate(() => window.viewer.removeElement(6, 7));
+  assert.deepEqual(await last('select'), { type: 'select', line: 9, lineEnd: 9 });
+  // سطور لا تطابق شيئاً مختاراً لا تغيّر شيئاً
+  const count = await page.evaluate(() => window.__msgs.length);
+  await page.evaluate(() => window.viewer.removeElement(40, 41));
+  assert.equal(await page.evaluate(() => window.__msgs.length), count);
+  // العنصر الوحيد: إزالته تُفرغ الاختيار
+  await page.evaluate(() => window.viewer.removeElement(9, 9));
+  assert.deepEqual(await last('select'), { type: 'select', line: 0, lineEnd: 0 });
+  assert.deepEqual(await selected(), []);
+});
+
 await check('the text the user selects inside a picked element is reported', async () => {
   await tapText('الفقرة الأولى');
   await page.evaluate(() => {

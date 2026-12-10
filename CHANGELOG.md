@@ -21,6 +21,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.15 Taking back an element added to a comment
+
+- In the panel of a **new comment**, each element added with *Add another element* has a **✕**
+  that removes it, and when there are several the first one has it too. Until now an element
+  added by mistake could only be dropped by cancelling the whole comment.
+- While the app waits for another element, *Undo adding* beside the hint makes the last
+  added element the one being picked again.
+- Adding an element to a **saved** comment shows "Added to the comment" with *Undo*, which
+  returns the comment to what it was (if it has not been edited since).
+
 ### P3.14 What the app wrote keeps its own look
 
 - A comment written in the app and sent to GitHub (a review comment, a commit comment or an

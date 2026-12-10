@@ -31,6 +31,7 @@ import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.Reachable
+import io.github.ehabshweiki.docsreader.core.Part
 import io.github.ehabshweiki.docsreader.core.RemoteComment
 import io.github.ehabshweiki.docsreader.core.RemoteIdentity
 import io.github.ehabshweiki.docsreader.core.RemoteMark
@@ -710,6 +711,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _comments.update { list -> if (isNew) list + comment else list.map { if (it.id == comment.id) comment else it } }
         val text = str(if (isNew) R.string.comment_saved else R.string.comment_updated)
         if (canSend(comment.repoId) && !comment.queued) message(text, str(R.string.send)) { sendComments(listOf(comment.id)) } else message(text)
+    }
+
+    /**
+     * يضيف عنصراً إلى تعليق محفوظ. الرسالة تعرض «تراجع» تعيد التعليق كما كان، ما دام لم يُعدَّل بعدها:
+     * عنصر أُضيف بلمسة خطأ لا يحتاج فتح التعليق وإزالته.
+     */
+    fun addElement(id: String, part: Part) {
+        val before = _comments.value.firstOrNull { it.id == id } ?: return
+        val after = before.copy(more = before.more + part, updatedAt = System.currentTimeMillis())
+        _comments.update { list -> list.map { if (it.id == id) after else it } }
+        message(str(R.string.comment_element_added), str(R.string.undo)) {
+            _comments.update { list -> list.map { if (it.id == id && it == after) before else it } }
+        }
     }
 
     /** يحذف التعليق من الجهاز. ما أُرسل منه يبقى على GitHub. */

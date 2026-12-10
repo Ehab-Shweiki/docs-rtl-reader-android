@@ -231,12 +231,14 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
 
     // نصوص العناصر الأخرى المختارة للتعليق الجديد
-    val quotedExtras by produceState(emptyList<Part>(), shown?.commit, ui.extras) {
+    // كل عنصر مع سطوره كما أبلغ بها العارض (تُحذف الأسطر الفارغة من طرفيها في Part): بها يُزال من العارض
+    val quotedExtraPairs by produceState(emptyList<Pair<LineRange, Part>>(), shown?.commit, ui.extras) {
         val spec = shown
         value = if (spec == null) emptyList() else ui.extras.mapNotNull { r ->
-            vm.quoteLines(repo.id, path, spec.commit, r)?.let { (range, text) -> Part(range.line, range.lineEnd, text) }
+            vm.quoteLines(repo.id, path, spec.commit, r)?.let { (range, text) -> r to Part(range.line, range.lineEnd, text) }
         }
     }
+    val quotedExtras = quotedExtraPairs.map { it.second }
 
     val subtitle = when (loc) {
         is Location.Diff -> stringResource(R.string.compare_with_label, loc.baseLabel ?: shortSha(loc.baseRev).ifEmpty { "∅" })
@@ -502,9 +504,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             onAdd = {
                                 val range = quoted?.range ?: return@AddElementPanel
                                 val text = quoted?.text ?: return@AddElementPanel
-                                if (target != null) {
-                                    vm.saveComment(target.copy(more = target.more + Part(range.line, range.lineEnd, text), updatedAt = System.currentTimeMillis()))
-                                }
+                                // الرسالة تعرض «تراجع» إن كان العنصر لمسة خطأ
+                                if (target != null) vm.addElement(target.id, Part(range.line, range.lineEnd, text))
                                 webView.setCommentMode(false)
                                 addingTo = null
                             },
@@ -518,6 +519,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         onExtend = { webView.extendSelection(it) },
                         maxHeight = panelMax,
                         elements = quotedExtras,
+                        // كل عنصر يُزال بزره، وما أُضيف خطأً يُتراجع عنه (لا لمسة خفية في العارض وحدها)
+                        onRemoveElement = { i -> quotedExtraPairs.getOrNull(i)?.let { webView.removeElement(it.first) } },
+                        onRemoveSelection = { selection?.let { webView.removeElement(it) } },
+                        onUndoAdd = { webView.undoAdd() },
                         onAddElement = if (quoted?.range != null) ({ webView.addSelection() }) else null,
                         waitingElement = ui.adding,
                         selectedText = ui.selectedText,

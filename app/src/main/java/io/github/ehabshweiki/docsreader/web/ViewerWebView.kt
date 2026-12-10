@@ -264,6 +264,12 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
     /** يُبقي ما اختير ويطلب عنصراً آخر للتعليق نفسه. */
     fun addSelection() = call("addSelection()")
 
+    /** يتراجع عن «أضف عنصراً»: آخر عنصر أُضيف يعود هو المختار الجاري. */
+    fun undoAdd() = call("undoAdd()")
+
+    /** يزيل من التعليق عنصراً (الجاري اختياره أو أحد الأخرى) بسطوره كما أبلغ بها العارض. */
+    fun removeElement(range: LineRange) = call("removeElement(${range.line}, ${range.lineEnd})")
+
     /** علامات التعليقات على المعروض: [{id, line, lineEnd, type}]. */
     fun setComments(marks: JSONArray) = call("setComments($marks)")
 

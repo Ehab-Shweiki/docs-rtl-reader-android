@@ -76,6 +76,43 @@ export function createComments(content: HTMLElement, post: Post) {
     showSelection();
   }
 
+  /**
+   * يتراجع عن «إضافة عنصر»: آخر عنصر أُضيف يعود هو المختار الجاري، فيُوسَّع أو يُقلَّص كما كان.
+   * يعمل ما دام التطبيق ينتظر عنصراً جديداً فقط.
+   */
+  function undoAdd(): void {
+    if (anchor) return;
+    const last = extras.pop();
+    if (!last) return;
+    anchor = last;
+    ends = [last.end];
+    showSelection();
+  }
+
+  /**
+   * يزيل من التعليق عنصراً بسطوره كما أبلغ بها التطبيق ([line] من 1 و[lineEnd] داخلة): أحد العناصر الأخرى،
+   * أو الجاري اختياره. إزالة الجاري تجعل آخر ما أُضيف هو الجاري فلا يبقى التطبيق منتظراً؛
+   * ولا يبقى شيء مختاراً إن كان العنصر الوحيد. سطور لا تطابق عنصراً مختاراً لا تفعل شيئاً.
+   */
+  function removeElement(line: number, lineEnd: number): void {
+    const start = line - 1;
+    const i = extras.findIndex((b) => b.start === start && b.end === lineEnd);
+    if (i >= 0) {
+      extras.splice(i, 1);
+    } else if (anchor && anchor.start === start && ends[ends.length - 1] === lineEnd) {
+      anchor = undefined;
+      ends = [];
+      const last = extras.pop();
+      if (last) {
+        anchor = last;
+        ends = [last.end];
+      }
+    } else {
+      return;
+    }
+    showSelection();
+  }
+
   /** النص الذي حدّده المستخدم بإصبعه داخل العناصر المختارة: يُعلَّق عليه وحده إن شاء. */
   let lastText = '';
   function reportText(): void {
@@ -230,5 +267,5 @@ export function createComments(content: HTMLElement, post: Post) {
     if (anchor) keepSelectionVisible();
   });
 
-  return { tap, tapBadge, extendSelection, addSelection, clearSelection, setMode, setComments, setSource, reset, get mode() { return mode; } };
+  return { tap, tapBadge, extendSelection, addSelection, undoAdd, removeElement, clearSelection, setMode, setComments, setSource, reset, get mode() { return mode; } };
 }

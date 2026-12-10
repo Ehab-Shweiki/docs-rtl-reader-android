@@ -198,6 +198,7 @@
     <string name="comment_adding_to_hint">Tap an element to add it to the comment</string>
     <string name="comment_add_to">Add to the comment</string>
     <string name="comment_also_on">Also on: %1$s</string>
+    <string name="comment_adding_undo">Undo adding</string>
     <string name="comment_remove_element">Remove this element</string>
     <string name="comment_sentence_use">Comment on the selected sentence only</string>
     <string name="comment_sentence_hint">Select a sentence inside the element to comment on it alone</string>
@@ -213,6 +214,7 @@
     <string name="send_as_issue">Send as an issue</string>
     <string name="open_on_github">Open on GitHub</string>
     <string name="comment_saved">Comment saved on this device</string>
+    <string name="comment_element_added">Added to the comment</string>
     <string name="comment_updated">Comment updated</string>
     <string name="comment_deleted">Comment deleted</string>
     <string name="comment_removed_sent">Removed from this device. It stays on GitHub.</string>

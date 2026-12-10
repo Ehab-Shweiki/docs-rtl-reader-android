@@ -380,6 +380,8 @@ const api = {
   setComments: comments.setComments,
   extendSelection: comments.extendSelection,
   addSelection: comments.addSelection,
+  undoAdd: comments.undoAdd,
+  removeElement: comments.removeElement,
   clearSelection: comments.clearSelection,
   scrollY: () => Math.round(window.scrollY),
   // للاختبار والتشخيص
