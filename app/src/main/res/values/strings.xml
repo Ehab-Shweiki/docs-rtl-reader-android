@@ -13,9 +13,12 @@
     <string name="open">Open</string>
     <string name="update">Update</string>
     <string name="update_all">Update all</string>
-    <string name="read_summary_pull">Read from GitHub: pull request #%1$d with %2$d review comments, and %3$s commit comments.</string>
-    <string name="read_summary_no_pull">Read from GitHub: %1$s commit comments, and no open pull request for the branch %2$s.</string>
+    <string name="read_summary_pull">Read from GitHub: pull request #%1$d with %2$d review comments and %3$s conversation comments.</string>
+    <string name="read_summary_no_pull">Read from GitHub: no open pull request for the branch %1$s.</string>
+    <string name="read_summary_other">Commit comments: %1$s. Issues that link a line: %2$s.</string>
     <string name="on_whole_commit">Whole commit %1$s</string>
+    <string name="comment_pull_conversation">pull request #%1$d conversation</string>
+    <string name="issue_closed">closed</string>
     <string name="file_options">Files: view and filter</string>
     <string name="show_as_list">Show as a list</string>
     <string name="show_as_tree">Show as a tree</string>

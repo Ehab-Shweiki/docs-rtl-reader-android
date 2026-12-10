@@ -202,8 +202,12 @@ class CommentSender(private val api: GitHubApi, private val remote: RemoteIdenti
     /** الردّ لا يتحوّل إلى Issue: إن لم يعد نقاشه موجوداً فذلك رفض يُعرض للمستخدم. */
     private fun reply(c: Comment, to: ReplyTo, now: Long): Sent {
         val pull = to.pull
+        val issue = to.issue
         val (target, posted) = if (pull != null) {
             CommentTarget.REVIEW to api.replyToReviewComment(remote, pull, to.id, CommentText.reply(c))
+        } else if (issue != null) {
+            // Issue أو محادثة Pull Request العامة: الردّ تعليق جديد على الرقم نفسه
+            CommentTarget.ISSUE to api.createIssueComment(remote, issue, CommentText.reply(c))
         } else {
             // تعليقات الـ commit بلا نقاشات: الردّ تعليق جديد على السطر نفسه
             CommentTarget.COMMIT to (commitComment(c) ?: throw GitHubException(GitHubErrorKind.NOT_FOUND, "The commented line is no longer on GitHub", 404))

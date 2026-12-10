@@ -91,7 +91,6 @@ import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.RemoteMark
-import io.github.ehabshweiki.docsreader.core.ReplyTo
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.web.ViewerRequests
@@ -454,14 +453,13 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         replyTo = answered.thread.comments.last().author,
                         onCancel = { replying = null },
                         onSave = {
-                            val root = answered.thread.root
                             // الردّ يُربط بالموضع الذي عُثر على النقاش منه: به يُرسَل الردّ على تعليق commit
                             vm.saveComment(
                                 Comment(
                                     id = vm.newCommentId(), repoId = repo.id, path = path, commit = answered.anchor.commit,
                                     line = answered.anchor.line, lineEnd = answered.anchor.lineEnd, type = CommentType.NOTE,
                                     body = draft.body.trim(), quote = "", createdAt = System.currentTimeMillis(),
-                                    replyTo = ReplyTo(answered.thread.id, root.pull, answered.thread.comments.last().author),
+                                    replyTo = answered.thread.replyTo(),
                                 ),
                             )
                             replying = null

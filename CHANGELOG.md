@@ -21,6 +21,25 @@ in progress are grouped by [step](docs/roadmap/README.md).
 - `build.yml` only builds and tests now; it no longer attaches files on a tag.
 - Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
 
+### P3.13 Issues that link a line, the pull request's conversation
+
+- *Update* now also reads, from GitHub, **issues whose text links a line of a file** of the
+  repository (the link the app writes into an issue, or one copied from github.com with *Copy
+  permalink*), open or closed, with the comments under them. The issue is marked on its lines
+  like any discussion: its **title**, who wrote it, its text, and the comments as replies. An
+  issue with no link to a line is not read.
+- *Update* also reads the **general comments of the branch's pull request** (its
+  *Conversation* tab). A comment with a link to a line is drawn on that line; the others are
+  listed in *Comments* as "pull request #N conversation" and open on GitHub.
+- **Reply** works on both: a reply to an issue, or to a conversation comment, is posted as a
+  new comment on that number (GitHub has no nested replies there).
+- *Comments* says how many conversation comments and issues were read; a count that could not
+  be read (for example Issues turned off in the repository) shows `؟`, and the review comments
+  are still read.
+- An issue the app sent is shown once, not as yours and again as GitHub's.
+- Fixed: a comment on a **whole commit** (no file, no line) made the *Comments* screen fail
+  when it built a line range of `0-0`.
+
 ### P3.12 Comparing commits, History options, a side list
 
 - **Compare any two commits** from *History*: long-press a commit -> *Compare with another commit…*,

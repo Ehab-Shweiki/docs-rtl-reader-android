@@ -12,9 +12,12 @@
     <string name="ok">موافق</string>
     <string name="open">فتح</string>
     <string name="update">تحديث</string>
-    <string name="read_summary_pull">قُرئ من GitHub: طلب السحب %1$d وفيه %2$d تعليق مراجعة، و%3$s تعليق على الـ commits.</string>
-    <string name="read_summary_no_pull">قُرئ من GitHub: %1$s تعليق على الـ commits، ولا طلب سحب مفتوح للفرع %2$s</string>
+    <string name="read_summary_pull">قُرئ من GitHub: طلب السحب %1$d وفيه %2$d تعليق مراجعة و%3$s تعليق في المحادثة.</string>
+    <string name="read_summary_no_pull">قُرئ من GitHub: لا طلب سحب مفتوح للفرع %1$s.</string>
+    <string name="read_summary_other">التعليقات على الـ commits: %1$s. الـ Issues المربوطة بسطر: %2$s.</string>
     <string name="on_whole_commit">على الـ commit كله %1$s</string>
+    <string name="comment_pull_conversation">محادثة Pull Request رقم %1$d</string>
+    <string name="issue_closed">مغلق</string>
     <string name="file_options">الملفات: العرض والتصفية</string>
     <string name="show_as_list">عرض كقائمة</string>
     <string name="show_as_tree">عرض كشجرة</string>

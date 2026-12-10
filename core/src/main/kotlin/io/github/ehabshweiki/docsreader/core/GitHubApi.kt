@@ -90,6 +90,24 @@ data class PullRef(val number: Int, val url: String)
 /** ما أنشأه GitHub: رابطه، ورقمه (Pull Request أو Issue)، ومعرّفه. */
 data class Posted(val url: String, val number: Int? = null, val id: Long? = null)
 
+/** Issue كما يعيده GitHub (بلا الـ Pull Requests التي يعيدها المسار نفسه). */
+data class RawIssue(
+    /** المعرّف العام، وهو ما يعيده GitHub عند إنشاء الـ Issue: به يُطابَق ما أرسله المستخدم. */
+    val id: Long,
+    val number: Int,
+    val title: String,
+    val body: String,
+    val author: String,
+    val createdAt: Long,
+    val url: String,
+    val closed: Boolean,
+    /** عدد التعليقات عليه: ما لا تعليق عليه لا يُطلب تعليقاته. */
+    val comments: Int,
+)
+
+/** تعليق على Issue أو على محادثة Pull Request. */
+data class RawIssueComment(val id: Long, val author: String, val body: String, val createdAt: Long, val url: String)
+
 /** تعليق على commit كما يعيده GitHub: موضعه رقم في diff الـ commit ([position]). */
 data class RawCommitComment(
     val id: Long,
@@ -337,6 +355,42 @@ class GitHubApi(
         val payload = buildJsonObject { put("body", body) }
         return posted(call("POST", "${repo.apiPath}/pulls/$pull/comments/$comment/replies", payload), pull)
     }
+
+    /**
+     * الـ Issues في المستودع، الأحدث تحديثاً أولاً، مفتوحها ومغلقها. الـ Pull Requests تعيدها واجهة GitHub
+     * في القائمة نفسها فتُستبعد هنا: تعليقاتها العامة تُقرأ بـ [issueComments].
+     */
+    fun issues(repo: RemoteIdentity): List<RawIssue> =
+        pages("${repo.apiPath}/issues?state=all&sort=updated&direction=desc").mapNotNull { o ->
+            if (o["pull_request"] != null) return@mapNotNull null
+            RawIssue(
+                id = o.long("id") ?: return@mapNotNull null,
+                number = o.int("number") ?: return@mapNotNull null,
+                title = o.string("title").orEmpty(),
+                body = o.string("body").orEmpty(),
+                author = (o["user"] as? JsonObject)?.string("login").orEmpty(),
+                createdAt = o.string("created_at")?.let(::parseTime) ?: 0,
+                url = o.string("html_url").orEmpty(),
+                closed = o.string("state") == "closed",
+                comments = o.int("comments") ?: 0,
+            )
+        }
+
+    /** تعليقات Issue، أو المحادثة العامة لـ Pull Request (GitHub يرقّمها بالرقم نفسه). غير تعليقات المراجعة على السطور. */
+    fun issueComments(repo: RemoteIdentity, number: Int): List<RawIssueComment> =
+        pages("${repo.apiPath}/issues/$number/comments").mapNotNull { o ->
+            RawIssueComment(
+                id = o.long("id") ?: return@mapNotNull null,
+                author = (o["user"] as? JsonObject)?.string("login").orEmpty(),
+                body = o.string("body").orEmpty(),
+                createdAt = o.string("created_at")?.let(::parseTime) ?: 0,
+                url = o.string("html_url").orEmpty(),
+            )
+        }
+
+    /** تعليق جديد على Issue أو على محادثة Pull Request. */
+    fun createIssueComment(repo: RemoteIdentity, number: Int, body: String): Posted =
+        posted(call("POST", "${repo.apiPath}/issues/$number/comments", buildJsonObject { put("body", body) }), number)
 
     /** التعليقات على commit. */
     fun commitComments(repo: RemoteIdentity, sha: String): List<RawCommitComment> =

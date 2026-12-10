@@ -14,13 +14,14 @@ data class Anchor(val commit: String, val line: Int, val lineEnd: Int) {
 }
 
 /**
- * تعليق قُرئ من GitHub: تعليق مراجعة على Pull Request، أو تعليق على commit.
+ * تعليق قُرئ من GitHub: تعليق مراجعة على Pull Request، أو تعليق على commit، أو Issue (وتعليقاته) ربط بسطر في ملف،
+ * أو تعليق في المحادثة العامة لـ Pull Request.
  * يُحفظ على الجهاز ليُقرأ بلا اتصال، ويُستبدل كله عند كل تحديث للمستودع.
  */
 @Serializable
 data class RemoteComment(
     val id: Long,
-    /** REVIEW أو COMMIT. الـ Issues لا تُعرض في مواضعها. */
+    /** REVIEW أو COMMIT أو ISSUE (Issue ربط بسطر في ملف، أو تعليق عام على Pull Request). */
     val target: CommentTarget,
     val path: String,
     /** السطور كما كانت حين كُتب التعليق. */
@@ -31,16 +32,25 @@ data class RemoteComment(
     val body: String,
     val createdAt: Long,
     val url: String,
-    /** رقم الـ Pull Request لتعليق المراجعة. */
+    /** رقم الـ Pull Request لتعليق المراجعة، أو لتعليق في محادثته العامة. */
     val pull: Int? = null,
-    /** لردّ في نقاش مراجعة: معرّف أول تعليق فيه. */
+    /** لردّ في نقاش مراجعة أو Issue: معرّف أول تعليق فيه. */
     val replyTo: Long? = null,
+    /** رقم الـ Issue الذي ينتمي إليه التعليق (الـ Issue نفسه وتعليقاته). */
+    val issue: Int? = null,
+    /** عنوان الـ Issue، في أول تعليق من نقاشه. */
+    val title: String? = null,
+    /** الـ Issue مغلق. */
+    val closed: Boolean = false,
 ) {
     /** معرّف النقاش: أول تعليق فيه. */
     val thread: Long get() = replyTo ?: id
 
-    /** المواضع التي يُجرَّب رسمه عليها، بالترتيب. */
-    val anchors: List<Anchor> get() = listOfNotNull(anchor, current)
+    /** له موضع في ملف: مسار وسطر. تعليق على الـ commit كله أو على محادثة الـ Pull Request بلا رابط سطر لا موضع له. */
+    val onFile: Boolean get() = path.isNotEmpty() && anchor.line >= 1
+
+    /** المواضع التي يُجرَّب رسمه عليها، بالترتيب. ما بلا سطر (تعليق على الـ commit أو الـ Pull Request كله) لا موضع له. */
+    val anchors: List<Anchor> get() = listOfNotNull(anchor, current).filter { it.line >= 1 }
 }
 
 /** نقاش: تعليق والردود عليه، الأقدم أولاً. تعليق على commit نقاش من تعليق واحد. */
@@ -48,11 +58,24 @@ data class RemoteThread(val comments: List<RemoteComment>) {
     val root: RemoteComment get() = comments.first()
     val id: Long get() = root.thread
 
+    /**
+     * ما يلزم للردّ على هذا النقاش: ردّ في مراجعة، أو تعليق على الـ Issue، أو تعليق جديد في محادثة الـ Pull Request،
+     * أو (لتعليق commit) تعليق جديد على السطر نفسه.
+     */
+    fun replyTo(): ReplyTo = ReplyTo(
+        id = id,
+        pull = root.pull.takeIf { root.target == CommentTarget.REVIEW },
+        author = comments.last().author,
+        // محادثة الـ Pull Request تُرسَل تعليقاً على رقمه كما يُرسَل تعليق الـ Issue
+        issue = if (root.target == CommentTarget.ISSUE) root.issue ?: root.pull else null,
+    )
+
     companion object {
         /** يجمع التعليقات في نقاشات، بترتيب أول تعليق في كل منها. ردّ حُذف أصله يبدأ نقاشه. */
         fun of(comments: List<RemoteComment>): List<RemoteThread> =
             comments.sortedWith(compareBy({ it.createdAt }, { it.id }))
-                .groupBy { it.thread }
+                // معرّفات الأنواع من تسلسلات مختلفة عند GitHub: لا يُدمج نقاشان من نوعين لتشابه رقميهما
+                .groupBy { it.target to it.thread }
                 .values.map { list -> RemoteThread(list.sortedBy { if (it.replyTo == null) 0 else 1 }) }
     }
 }
@@ -86,8 +109,34 @@ class RemoteCommentStore(private val file: File) {
     }
 }
 
-/** نتيجة قراءة المراجعة: رقم الـ Pull Request المفتوح للفرع (null إن لم يكن له واحد) وتعليقاته. */
-data class ReviewRead(val pull: Int?, val comments: List<RemoteComment>)
+/**
+ * نتيجة قراءة المراجعة: رقم الـ Pull Request المفتوح للفرع (null إن لم يكن له واحد) وتعليقات مراجعته،
+ * وتعليقات محادثته العامة؛ [conversation] null إن تعذّرت قراءتها، فيبقى ما حُفظ منها.
+ */
+data class ReviewRead(val pull: Int?, val comments: List<RemoteComment>, val conversation: List<RemoteComment>? = emptyList())
+
+/** رابط ثابت لسطور من ملف في المستودع: ما يكتبه التطبيق في الـ Issue، وما ينسخه المستخدم من GitHub. */
+data class FileLink(val ref: String, val path: String, val range: LineRange)
+
+object FileLinks {
+    /**
+     * أول رابط في [text] إلى سطر أو سطور من ملف في مستودع [remote] (الخادم والمالك والاسم بلا مراعاة حالة الأحرف).
+     * بلا سطر (blob/main/file.md) لا يُعدّ: لا موضع له في الملف. المرجع commit (7–40 خانة سداسية عشرية) أو فرع بلا شرطة مائلة.
+     */
+    fun find(remote: RemoteIdentity, text: String): FileLink? {
+        val base = "https?://" + Regex.escape(remote.host) + "/" + Regex.escape(remote.owner) + "/" + Regex.escape(remote.name) + "/blob/"
+        val regex = Regex(base + """([^/\s?#)>\]]+)/([^\s?#)>\]]+)(?:\?[^\s#)>\]]*)?#L(\d+)(?:C\d+)?(?:-L(\d+)(?:C\d+)?)?""", RegexOption.IGNORE_CASE)
+        for (m in regex.findAll(text)) {
+            val first = m.groupValues[3].toIntOrNull() ?: continue
+            val last = m.groupValues[4].toIntOrNull() ?: first
+            val range = runCatching { LineRange(minOf(first, last), maxOf(first, last)) }.getOrNull() ?: continue
+            if (range.line < 1) continue
+            val path = m.groupValues[2].split('/').joinToString("/") { runCatching { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrDefault(it) }
+            return FileLink(m.groupValues[1], path, range)
+        }
+        return null
+    }
+}
 
 /** يقرأ من GitHub التعليقات التي تُعرض في مواضعها. يرمي [GitHubException] إن رفض GitHub أو انقطع الاتصال. */
 class CommentFetcher(private val api: GitHubApi, private val remote: RemoteIdentity) {
@@ -97,7 +146,53 @@ class CommentFetcher(private val api: GitHubApi, private val remote: RemoteIdent
     /** كـ [review] مع رقم الـ Pull Request، ليُقال للمستخدم ماذا قُرئ بالضبط. */
     fun readReview(branch: String): ReviewRead {
         val pull = api.openPull(remote, branch) ?: return ReviewRead(null, emptyList())
-        return ReviewRead(pull.number, api.reviewComments(remote, pull.number))
+        val review = api.reviewComments(remote, pull.number)
+        // فشل المحادثة العامة لا يُسقط المراجعة، إلا إن كان الرمز نفسه مرفوضاً
+        val conversation = try {
+            conversation(pull.number)
+        } catch (e: GitHubException) {
+            if (e.kind == GitHubErrorKind.UNAUTHORIZED) throw e else null
+        }
+        return ReviewRead(pull.number, review, conversation)
+    }
+
+    /**
+     * المحادثة العامة لـ Pull Request: كل تعليق نقاش قائم بذاته (لا ترتيب ردود فيها عند GitHub).
+     * ما فيه رابط ثابت لسطر من ملف يُرسم في موضعه، وغيره بمسار فارغ يُعرض في قائمة التعليقات ويُفتح على GitHub.
+     */
+    fun conversation(pull: Int): List<RemoteComment> = api.issueComments(remote, pull).map { c ->
+        val link = FileLinks.find(remote, c.body)
+        RemoteComment(
+            id = c.id, target = CommentTarget.ISSUE, path = link?.path.orEmpty(),
+            anchor = Anchor(link?.ref.orEmpty(), link?.range?.line ?: 0, link?.range?.lineEnd ?: 0),
+            author = c.author, body = c.body, createdAt = c.createdAt, url = c.url, pull = pull,
+        )
+    }
+
+    /**
+     * الـ Issues التي ربطت سطراً في ملف من هذا المستودع (برابط ثابت في نصها)، وتعليقاتها. يُرسم الـ Issue في موضع السطر،
+     * وردوده في نقاشه. معرّف أول تعليق هو معرّف الـ Issue العام، وهو ما أعاده GitHub عند إرساله من التطبيق.
+     * ما بلا رابط إلى سطر لا يُقرأ: ليس تعليقاً على ملف.
+     */
+    fun issues(): List<RemoteComment> {
+        val out = ArrayList<RemoteComment>()
+        for (issue in api.issues(remote)) {
+            val link = FileLinks.find(remote, issue.body) ?: continue
+            val anchor = Anchor(link.ref, link.range.line, link.range.lineEnd)
+            out += RemoteComment(
+                id = issue.id, target = CommentTarget.ISSUE, path = link.path, anchor = anchor, author = issue.author, body = issue.body,
+                createdAt = issue.createdAt, url = issue.url, issue = issue.number, title = issue.title, closed = issue.closed,
+            )
+            if (issue.comments > 0) {
+                api.issueComments(remote, issue.number).mapTo(out) { c ->
+                    RemoteComment(
+                        id = c.id, target = CommentTarget.ISSUE, path = link.path, anchor = anchor, author = c.author, body = c.body,
+                        createdAt = c.createdAt, url = c.url, replyTo = issue.id, issue = issue.number, closed = issue.closed,
+                    )
+                }
+            }
+        }
+        return out
     }
 
     /**

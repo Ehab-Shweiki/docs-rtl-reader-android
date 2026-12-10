@@ -378,6 +378,7 @@ fun CommentMeta(comment: Comment, status: String, extra: String? = null) {
 /** صاحب تعليق من GitHub ووقته، ونوعه إن بدأ نصه ببادئة من بادئاتنا. */
 @Composable
 fun RemoteMeta(c: RemoteComment, type: CommentType?, extra: String? = null) {
+    val closed = if (c.closed) stringResource(R.string.issue_closed) else null
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             mention(c.author),
@@ -394,7 +395,7 @@ fun RemoteMeta(c: RemoteComment, type: CommentType?, extra: String? = null) {
             )
         }
         Text(
-            joinParts(extra, relativeTime(c.createdAt)),
+            joinParts(extra, closed, relativeTime(c.createdAt)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -404,10 +405,14 @@ fun RemoteMeta(c: RemoteComment, type: CommentType?, extra: String? = null) {
     }
 }
 
-/** «تعليق مراجعة على Pull Request رقم 7» أو «تعليق على الـ commit». */
+/** «تعليق مراجعة على Pull Request رقم 7» أو «تعليق على الـ commit» أو «Issue رقم 20» أو «محادثة Pull Request رقم 7». */
 @Composable
-fun remoteWhere(c: RemoteComment): String =
-    stringResource(if (c.target == CommentTarget.REVIEW) R.string.comment_sent_review else R.string.comment_sent_commit, c.pull ?: 0)
+fun remoteWhere(c: RemoteComment): String = when {
+    c.target == CommentTarget.REVIEW -> stringResource(R.string.comment_sent_review, c.pull ?: 0)
+    c.target == CommentTarget.ISSUE && c.issue != null -> stringResource(R.string.comment_sent_issue, c.issue ?: 0)
+    c.target == CommentTarget.ISSUE -> stringResource(R.string.comment_pull_conversation, c.pull ?: 0)
+    else -> stringResource(R.string.comment_sent_commit)
+}
 
 /** ما يُفعل بتعليقات المستخدم من لوحة الكتلة. */
 class CommentActions(
@@ -491,6 +496,10 @@ fun CommentList(
                         Column(Modifier.padding(start = if (n == 0) 0.dp else 12.dp, top = if (n == 0) 0.dp else 10.dp)) {
                             val (type, text) = CommentText.parse(c.body)
                             RemoteMeta(c, type)
+                            // عنوان الـ Issue إن لم يكن نصه يبدأ به (ما أرسله التطبيق عنوانه أول سطر منه)
+                            c.title?.takeIf { it.isNotBlank() && !text.contains(it.trimEnd('…')) }?.let {
+                                Text(it, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
+                            }
                             Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
                         }
                     }

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.Comment
+import io.github.ehabshweiki.docsreader.core.CommentTarget
 import io.github.ehabshweiki.docsreader.core.CommentText
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RemoteThread
@@ -110,10 +111,17 @@ fun CommentsScreen(env: ScreenEnv) {
                 item(key = "repo:${repo.id}") {
                     SectionHeader(repo.name)
                     summaries[repo.id]?.let { r ->
-                        val commitsText = r.commitComments?.toString() ?: "؟"
+                        // ما تعذّرت قراءته يُكتب «؟»: لا يُظنّ أن لا شيء هناك
+                        val unknown = "؟"
                         Text(
-                            if (r.pull != null) stringResource(R.string.read_summary_pull, r.pull, r.reviewComments, commitsText)
-                            else stringResource(R.string.read_summary_no_pull, commitsText, r.branch),
+                            if (r.pull != null) stringResource(R.string.read_summary_pull, r.pull, r.reviewComments, r.conversation?.toString() ?: unknown)
+                            else stringResource(R.string.read_summary_no_pull, r.branch),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        Text(
+                            stringResource(R.string.read_summary_other, r.commitComments?.toString() ?: unknown, r.issues?.toString() ?: unknown),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -176,13 +184,19 @@ fun CommentsScreen(env: ScreenEnv) {
                         val (type, text) = CommentText.parse(last.body)
                         val replies = t.comments.size - 1
                         val repliesLabel = stringResource(R.string.replies_count, replies)
-                        val range = linesLabel(t.root.anchor.range)
+                        // الـ Issue عنوانه أولاً ما دام لا ردّ بعده؛ ومع ردود يُعرض آخرها
+                        val headline = if (last === t.root) t.root.title?.takeIf { it.isNotBlank() } ?: text else text
                         ListItem(
                             overlineContent = { RemoteMeta(last, type, if (replies > 0) repliesLabel else null) },
-                            headlineContent = { Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                            headlineContent = { Text(headline, maxLines = 3, overflow = TextOverflow.Ellipsis) },
                             supportingContent = {
-                                // تعليق على الـ commit كله لا على ملف: يُذكر الـ commit ويُفتح على GitHub
-                                val where = if (t.root.path.isEmpty()) stringResource(R.string.on_whole_commit, t.root.anchor.commit.take(7)) else joinParts(t.root.path, range)
+                                // ما بلا موضع في ملف (تعليق على الـ commit كله، أو في محادثة Pull Request بلا رابط سطر): يُذكر أصله ويُفتح على GitHub.
+                                // النطاق يُبنى لما له موضع فقط: 0-0 ليس نطاقاً
+                                val where = when {
+                                    t.root.onFile -> joinParts(t.root.path, linesLabel(t.root.anchor.range), if (t.root.target == CommentTarget.ISSUE) remoteWhere(t.root) else null)
+                                    t.root.target == CommentTarget.COMMIT -> stringResource(R.string.on_whole_commit, t.root.anchor.commit.take(7))
+                                    else -> remoteWhere(t.root)
+                                }
                                 Text(where, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             modifier = Modifier.clickable { vm.openThread(repo.id, t) },

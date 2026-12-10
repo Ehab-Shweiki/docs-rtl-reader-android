@@ -54,9 +54,11 @@ data class SendFailure(
 data class ReplyTo(
     /** معرّف أول تعليق في النقاش عند GitHub. */
     val id: Long,
-    /** رقم الـ Pull Request لنقاش مراجعة؛ null لتعليق على commit. */
+    /** رقم الـ Pull Request لنقاش مراجعة؛ null لغيره. */
     val pull: Int? = null,
     val author: String = "",
+    /** رقم الـ Issue (أو الـ Pull Request لمحادثته العامة) لردّ يُرسَل تعليقاً عليه؛ null لغيره. */
+    val issue: Int? = null,
 )
 
 /**

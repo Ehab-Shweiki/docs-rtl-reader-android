@@ -267,3 +267,22 @@ cumulative counts, commit numbers) is a JVM test; the screens are **not run**
 | MT-139 | On a wide screen open a changed file from a comparison | A side list of the changed files as a tree: A/M/D/R letters, `+x −y`, folders with totals; the open file is highlighted; a tap opens another file's comparison in place; *Expand all* / *Collapse all* work | not run |
 | MT-140 | Hide the list with its ✕, then show it from the viewer's menu; try on a phone | Hidden and shown, and kept after leaving; on a phone width there is no list and no menu item | not run |
 | MT-141 | The title panel of a commit | Its number on the branch ("#128 of 140") sits between the id and the message | not run |
+
+## Issues that link a line, the pull request's conversation (P3.13)
+
+With a repository on github.com that has an open pull request for the branch shown in the
+app, and the app signed in. The core part (reading, anchoring, the replies, the refusals) is a
+JVM test against the fake GitHub; the screens and the real GitHub are **not run**
+([report](reports/2026-12-10-p3.13.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-142 | On github.com open a file at a line, *Copy permalink*, and write a new issue whose text holds that link. In the app, *Update* the repository | The message "New comments on GitHub in <repo>: 1"; *Comments* says "Issues that link a line: 1" under the repository, and lists the issue under *On GitHub* with its **title**, the file and line, and "issue #N" | not run |
+| MT-143 | Tap that entry, then tap the purple mark on the line | The file opens on those lines; the panel shows the issue's title, who wrote it and when, its text, and the comments under it as replies. A closed issue says "closed" | not run |
+| MT-144 | In the app write a comment, send it as an issue (*Send as an issue*), then *Update* | The comment is shown once, not once as yours and again as GitHub's; a comment another person adds to that issue shows as its reply after the next update | not run |
+| MT-145 | Under an issue's discussion tap *Reply*, write, save, send | The text is a comment on the issue on github.com, under it; after an update it is in the discussion and not twice | not run |
+| MT-146 | On the pull request's *Conversation* tab (not on a line) write a comment. *Update* | *Comments* says how many conversation comments were read; the comment is listed under *On GitHub* as "pull request #N conversation"; a tap opens it on GitHub | not run |
+| MT-147 | Write a conversation comment that holds a permalink to a line, *Update*, open that file; then *Reply* under it | The comment is marked on that line (the others are not); the reply is a **new comment** in the conversation (GitHub has no replies there) | not run |
+| MT-148 | An issue with no link, one whose link has no line (`.../blob/main/file.md`), and one linking a file of another repository | None of the three is listed or counted | not run |
+| MT-149 | A repository with Issues turned off in its settings: *Update* | The review comments and the conversation are still read; the summary says "Issues that link a line: ؟"; no error message | not run |
+| MT-150 | On a commit's page on github.com write a comment on the commit as a whole (not on a line), *Update*, open *Comments* | The screen opens (before this step a whole-commit comment broke it) and lists the comment as "Whole commit a1b2c3d"; a tap opens it on GitHub | not run |

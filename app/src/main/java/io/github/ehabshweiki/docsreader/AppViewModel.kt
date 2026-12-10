@@ -37,6 +37,7 @@ import io.github.ehabshweiki.docsreader.core.RemoteMark
 import io.github.ehabshweiki.docsreader.core.RemotePlacement
 import io.github.ehabshweiki.docsreader.core.RemoteThread
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.ReviewRead
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.core.TokenSet
@@ -71,7 +72,17 @@ enum class OpKind { CLONE, FETCH }
  * نتيجة آخر قراءة لتعليقات GitHub: الـ Pull Request المفتوح للفرع (null إن لم يكن له) وعدد تعليقات المراجعة،
  * وعدد تعليقات الـ commits (null إن فشلت قراءتها).
  */
-data class ReadSummary(val branch: String, val pull: Int?, val reviewComments: Int, val commitComments: Int?, val at: Long)
+data class ReadSummary(
+    val branch: String,
+    val pull: Int?,
+    val reviewComments: Int,
+    val commitComments: Int?,
+    val at: Long,
+    /** تعليقات المحادثة العامة للـ Pull Request؛ null إن تعذّرت قراءتها. */
+    val conversation: Int? = null,
+    /** الـ Issues المربوطة بسطر؛ null إن تعذّرت قراءتها (مثلاً الـ Issues مطفأة في المستودع). */
+    val issues: Int? = null,
+)
 
 data class Operation(val kind: OpKind, val progress: Progress = Progress(), val reporter: ProgressReporter? = null)
 
@@ -858,8 +869,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * يقرأ من GitHub تعليقات المراجعة على الـ Pull Request المفتوح لفرع المستودع، وتعليقات الـ commits
-     * التي علّق عليها المستخدم (ليرى الردود). يُستدعى بعد كل تحديث للمستودع وبعد تسجيل الدخول.
+     * يقرأ من GitHub تعليقات المراجعة على الـ Pull Request المفتوح لفرع المستودع ومحادثته العامة، وتعليقات الـ commits،
+     * والـ Issues التي ربطت سطراً في ملف. يُستدعى بعد كل تحديث للمستودع وبعد تسجيل الدخول.
      */
     private fun readComments(repoId: String) {
         val entry = repoEntry(repoId) ?: return
@@ -869,34 +880,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.IO) {
                 withGitHub { api ->
                     val fetcher = CommentFetcher(api, remote)
-                    // تعليقات الـ commits كلها (لا ما علّق عليه المستخدم وحده)؛ فشلها لا يُسقط قراءة المراجعة
-                    fetcher.readReview(entry.branch) to runCatching { fetcher.commits() }
+                    // الـ commits والـ Issues لا يُسقطان قراءة المراجعة: كل منهما قد يُرفض وحده (Issues مطفأة، صلاحية ناقصة)
+                    Read(fetcher.readReview(entry.branch), runCatching { fetcher.commits() }, runCatching { fetcher.issues() })
                 }
             } ?: return@launch
-            result.onSuccess { (review, commits) ->
+            result.onSuccess { (review, commits, issues) ->
                 // بُدّل الفرع أثناء القراءة: ما وصل يخص الفرع السابق
                 if (repoEntry(repoId)?.branch != entry.branch) return@onSuccess
                 val known = _remote.value[repoId].orEmpty().map { it.target to it.id }.toSet()
                 replaceRemote(repoId, { it.target == CommentTarget.REVIEW }, review.comments)
+                // محادثة الـ Pull Request: تُستبدل إن قُرئت (ولو فارغة، فلا يبقى ما حُذف)، وإلا يبقى المحفوظ
+                review.conversation?.let { list -> replaceRemote(repoId, { c -> c.target == CommentTarget.ISSUE && c.issue == null }, list) }
                 commits.onSuccess { list ->
                     commitsRead.removeAll { it.startsWith("$repoId ") }
                     list.forEach { commitsRead.add("$repoId ${it.anchor.commit}") }
                     replaceRemote(repoId, { it.target == CommentTarget.COMMIT }, list)
                 }
+                issues.onSuccess { list -> replaceRemote(repoId, { c -> c.target == CommentTarget.ISSUE && c.issue != null }, list) }
                 val commitList = commits.getOrNull()
+                val issueList = issues.getOrNull()
                 _readSummary.update {
-                    it + (repoId to ReadSummary(entry.branch, review.pull, review.comments.size, commitList?.size, System.currentTimeMillis()))
+                    it + (
+                        repoId to ReadSummary(
+                            entry.branch, review.pull, review.comments.size, commitList?.size, System.currentTimeMillis(),
+                            conversation = review.conversation?.size, issues = issueList?.count { c -> c.replyTo == null },
+                        )
+                        )
                 }
-                val fresh = (review.comments + commitList.orEmpty()).count { (it.target to it.id) !in known && it.author != login }
+                val all = review.comments + review.conversation.orEmpty() + commitList.orEmpty() + issueList.orEmpty()
+                val fresh = all.count { (it.target to it.id) !in known && it.author != login }
                 if (fresh > 0) {
                     message(str(R.string.comments_new_on_github, entry.name, fresh), str(R.string.show)) {
                         if (activeTab?.location != Location.Comments) navigate(Location.Comments)
                     }
                 }
                 commits.exceptionOrNull()?.let { reportCommentsReadFailure(it) }
+                issues.exceptionOrNull()?.let { reportCommentsReadFailure(it) }
             }.onFailure { reportCommentsReadFailure(it) }
         }
     }
+
+    /** ما قرأته جولة واحدة من GitHub. */
+    private data class Read(val review: ReviewRead, val commits: Result<List<RemoteComment>>, val issues: Result<List<RemoteComment>>)
 
     private fun reportCommentsReadFailure(e: Throwable) {
         val github = e as? GitHubException
@@ -939,8 +964,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openThread(repoId: String, thread: RemoteThread) {
         val entry = repoEntry(repoId) ?: return
         val root = thread.root
-        // تعليق على الـ commit كله: لا ملف يُفتح، فيُفتح على GitHub
-        if (root.path.isEmpty()) return openUrl(root.url)
+        // تعليق على الـ commit كله أو في محادثة Pull Request بلا رابط سطر: لا ملف يُفتح، فيُفتح على GitHub
+        if (!root.onFile) return openUrl(root.url)
         viewModelScope.launch {
             val target = withContext(Dispatchers.IO) {
                 val git = repos.get(entry.id) ?: return@withContext null

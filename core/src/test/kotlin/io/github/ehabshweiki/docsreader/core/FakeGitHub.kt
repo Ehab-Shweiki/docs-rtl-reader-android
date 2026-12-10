@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -52,7 +53,7 @@ class FakeGitHub(
     val denied = ConcurrentHashMap<String, Set<String>>()
 
     /** Pull Request مفتوح: فرعه [head] وهدفه [base]، في المستودع [repo] (owner/name). */
-    class Pull(val repo: String, val number: Int, val head: String, val base: String)
+    class Pull(val repo: String, val number: Int, val head: String, val base: String, val body: String = "")
 
     /** ما أنشأه التطبيق: review أو commit أو issue، مع ما أُرسل فيه. */
     class Created(val kind: String, val repo: String, val body: JsonObject, val url: String) {
@@ -76,6 +77,36 @@ class FakeGitHub(
      */
     val reviewComments = CopyOnWriteArrayList<JsonObject>()
     val commitComments = CopyOnWriteArrayList<JsonObject>()
+
+    /** الـ Issues (ما أنشأه التطبيق وما يضيفه الاختبار)، والتعليقات عليها وعلى محادثات الـ Pull Requests (_repo و_issue). */
+    val issues = CopyOnWriteArrayList<JsonObject>()
+    val issueComments = CopyOnWriteArrayList<JsonObject>()
+
+    /** يضيف Issue «على GitHub» كأن شخصاً كتبه، ويعيد معرّفه العام. */
+    fun addIssue(repo: String, number: Int, title: String, body: String, login: String = "ana", closed: Boolean = false, at: String = "2026-01-02T03:04:05Z"): Long {
+        val id = ids.incrementAndGet()
+        issues += buildJsonObject {
+            put("_repo", repo); put("id", id); put("number", number); put("title", title); put("body", body)
+            put("state", if (closed) "closed" else "open")
+            put("html_url", "http://fake/$repo/issues/$number")
+            putJsonObject("user") { put("login", login) }
+            put("created_at", at)
+        }
+        return id
+    }
+
+    /** يضيف تعليقاً على Issue أو على محادثة Pull Request «على GitHub»، ويعيد معرّفه. */
+    fun addIssueComment(repo: String, number: Int, body: String, login: String = "bob", at: String = "2026-01-03T03:04:05Z"): Long {
+        val id = ids.incrementAndGet()
+        val kind = if (pulls.any { it.repo == repo && it.number == number }) "pull" else "issues"
+        issueComments += buildJsonObject {
+            put("_repo", repo); put("_issue", "$number"); put("id", id); put("body", body)
+            put("html_url", "http://fake/$repo/$kind/$number#issuecomment-$id")
+            putJsonObject("user") { put("login", login) }
+            put("created_at", at)
+        }
+        return id
+    }
 
     private val ids = AtomicLong(1000)
 
@@ -486,6 +517,42 @@ class FakeGitHub(
             val stored = JsonObject(root.filterKeys { it !in setOf("id", "body", "user", "created_at", "html_url") } + ("in_reply_to_id" to root["id"]!!))
             return created("reply", sent, "$web/pull/$number#discussion_r$id", store = reviewComments, stored = stored)
         }
+        if (rest == "issues" && method == "GET") {
+            if (repo in issuesDisabled) return ex.reply(410, """{"message":"Issues are disabled for this repo","documentation_url":"https://docs.github.com/v3/issues/"}""")
+            if (!allowed("issues", "read")) return
+            fun count(number: Int) = issueComments.count { it.text("_repo") == repo && it.text("_issue") == "$number" }
+            // كما يفعل GitHub: الـ Pull Requests في قائمة الـ Issues نفسها، بالمفتاح pull_request
+            val own = issues.filter { it.text("_repo") == repo }.map { o -> JsonObject(o + ("comments" to JsonPrimitive(count((o["number"] as JsonPrimitive).int)))) }
+            val prs = pulls.filter { it.repo == repo }.map { p ->
+                buildJsonObject {
+                    put("id", 900000L + p.number); put("number", p.number); put("title", "Pull ${p.number}"); put("body", p.body); put("state", "open")
+                    put("html_url", "$web/pull/${p.number}"); put("comments", count(p.number)); put("created_at", "2026-01-01T00:00:00Z")
+                    putJsonObject("user") { put("login", "ana") }
+                    putJsonObject("pull_request") { put("url", "$web/pull/${p.number}") }
+                }
+            }
+            return list((own + prs).sortedByDescending { (it["number"] as JsonPrimitive).int })
+        }
+        ISSUE_COMMENTS.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            val number = m.groupValues[1].toInt()
+            val isPull = pulls.any { it.repo == repo && it.number == number }
+            if (!isPull && repo in issuesDisabled) return ex.reply(410, """{"message":"Issues are disabled for this repo"}""")
+            if (!allowed(if (isPull) "pull_requests" else "issues", "read")) return
+            if (!isPull && issues.none { it.text("_repo") == repo && it.text("number") == "$number" }) return ex.reply(404, NOT_FOUND)
+            return list(issueComments.filter { it.text("_repo") == repo && it.text("_issue") == "$number" })
+        }
+        ISSUE_COMMENTS.matchEntire(rest)?.takeIf { method == "POST" }?.let { m ->
+            val number = m.groupValues[1].toInt()
+            val isPull = pulls.any { it.repo == repo && it.number == number }
+            if (!isPull && repo in issuesDisabled) return ex.reply(410, """{"message":"Issues are disabled for this repo"}""")
+            if (!allowed(if (isPull) "pull_requests" else "issues", "write")) return
+            if (!isPull && issues.none { it.text("_repo") == repo && it.text("number") == "$number" }) return ex.reply(404, NOT_FOUND)
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            if (sent.text("body").isNullOrBlank()) return invalid("IssueComment", "body", "body is required")
+            val id = ids.get() + 1
+            val stored = buildJsonObject { put("_repo", repo); put("_issue", "$number") }
+            return created(if (isPull) "conversation" else "issue-comment", sent, "$web/${if (isPull) "pull" else "issues"}/$number#issuecomment-$id", number, store = issueComments, stored = stored)
+        }
         if (rest == "comments" && method == "GET") {
             if (!allowed("contents", "read")) return
             return list(commitComments.filter { it.text("_repo") == repo })
@@ -643,8 +710,11 @@ class FakeGitHub(
                 if (!allowed("issues", "write")) return
                 val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
                 if ((sent["title"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) return invalid("Issue", "title", "title is required")
-                val number = created.count { it.kind == "issue" && it.repo == repo } + 1
-                created("issue", sent, "$web/issues/$number", number)
+                val number = (issues.filter { it.text("_repo") == repo }.maxOfOrNull { (it["number"] as JsonPrimitive).int } ?: 0) + 1
+                val stored = buildJsonObject {
+                    put("_repo", repo); put("title", sent["title"] ?: JsonPrimitive("")); put("state", "open")
+                }
+                created("issue", sent, "$web/issues/$number", number, store = issues, stored = stored)
             }
             else -> ex.reply(404, NOT_FOUND)
         }
@@ -750,6 +820,7 @@ class FakeGitHub(
         private val PULL_REVIEWS = Regex("""^pulls/(\d+)/reviews$""")
         private val PULL_REVIEW_COMMENTS = Regex("""^pulls/(\d+)/reviews/(\d+)/comments$""")
         private val PULL_REPLIES = Regex("""^pulls/(\d+)/comments/(\d+)/replies$""")
+        private val ISSUE_COMMENTS = Regex("""^issues/(\d+)/comments$""")
         private val COMMIT_COMMENTS = Regex("""^commits/([0-9a-f]+)/comments$""")
         private val COMMIT = Regex("""^commits/([0-9a-f]+)$""")
         private const val LETTERS = "BCDFGHJKLMNPQRSTVWXZ"

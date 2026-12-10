@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-10 | P3.12 | 40 pass (not changed) | 74 pass (1 new) | not run (no emulator) | MT-128 - MT-141 **not run**: no emulator in this session | [P3.12](2026-12-10-p3.12.md) |
+| this commit | 2026-12-10 | P3.13 | 40 pass (not changed) | 93 pass (19 new) | not run (no emulator) | MT-142 - MT-150 **not run**: no emulator in this session | [P3.13](2026-12-10-p3.13.md) |
+| `b191127` | 2026-12-10 | P3.12 | 40 pass (not changed) | 74 pass (1 new) | not run (no emulator) | MT-128 - MT-141 **not run**: no emulator in this session | [P3.12](2026-12-10-p3.12.md) |
 | `128b358` | 2026-12-09 | P3.11 | 40 pass (not changed) | 73 pass (1 new) | not run (no emulator) | MT-121 - MT-127 **not run**: no emulator in this session | [P3.11](2026-12-09-p3.11.md) |
 | `faf6556` | 2026-12-07 | P3.10 | 40 pass (not changed); 19 browser checks | 72 pass (3 new) | not run (no emulator) | MT-112 - MT-120 **not run**: no emulator in this session | [P3.10](2026-12-07-p3.10.md) |
 | `6e14452` | 2026-12-07 | P3.9 | 40 pass (7 new); 17 browser checks | 69 pass (not changed) | not run (no emulator) | MT-106 - MT-111 **not run**: no emulator in this session | [P3.9](2026-12-07-p3.9.md) |
