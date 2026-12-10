@@ -4,6 +4,20 @@ Changes that a user or a developer of the app can notice, newest first. The form
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); entries of a version
 in progress are grouped by [step](docs/roadmap/README.md).
 
+## [Unreleased] - phase 4: polish
+
+Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
+move to Windows desktop.
+
+### P4.6 Sorting the repositories
+
+- A **sort button** on the home screen (shown with two or more repositories) orders the list by
+  *Date added*, *Last opened* or *Name*. Choosing the current one again reverses it; an arrow shows
+  the direction. The choice is kept. *Date added*, oldest first, is the order the list always had, so
+  nothing changes until it is chosen.
+- A repository counts as opened when a tab shows one of its pages; one never opened sorts by the
+  time it was added.
+
 ## [0.2.1] - 2026-12-10, phase 3: after the first runs on a phone
 
 Published by the release workflow when the commit that raised `versionName` reached the

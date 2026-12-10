@@ -316,3 +316,16 @@ browser check (20 checks, one new); the panels and the message are **not run**
 | MT-161 | Open a saved comment -> *Edit* -> *Add another element*, tap a paragraph, *Add to the comment* | A message "Added to the comment" with *Undo*; *Undo* returns the comment to what it was (its second mark leaves the page) | not run |
 | MT-162 | The same, then edit the comment and tap *Undo* on the old message | Nothing changes: the comment was edited since | not run |
 
+## Sorting the repositories (P4.6)
+
+With at least two repositories added. The order and the opening time are `core` tests
+(6, [report](reports/2026-12-10-p4.6.md)); the menu and the list are **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-163 | Open the home screen with two or more repositories | A sort button (three lines) sits in the top bar beside *Update all*; with one repository it is hidden | not run |
+| MT-164 | Tap it | A menu with *Date added*, *Last opened*, *Name*; the current one is bold with an arrow (up: ascending) | not run |
+| MT-165 | Choose *Name* | The list is A to Z ignoring case; choose *Name* again: the arrow turns down and the list is Z to A | not run |
+| MT-166 | Choose *Last opened*, open the second repository, press back until the home screen | The second repository is now first (latest opening first); the button's arrow points down | not run |
+| MT-167 | Choose *Date added* | The oldest added is first, as the list always was; close and reopen the app: the choice and its direction are kept | not run |
+| MT-168 | Update the app over an older installation that has repositories | They keep their order (date added, oldest first); a repository never opened sorts by its adding time under *Last opened* | not run |

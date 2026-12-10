@@ -11,7 +11,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Step | What | Status |
 | --- | --- | --- |
-| <a id="p46"></a>**P4.6** | Sort the repositories on the home screen by date added, last opened or name, in either direction; `lastOpenedAt` recorded when a repository is opened. The order is `RepoSorting` in `core` | ⬜ |
+| <a id="p46"></a>**P4.6** | Sort the repositories on the home screen by date added, last opened or name, in either direction; `lastOpenedAt` recorded when a repository is opened. The order is `RepoSorting` in `core` | ✅ |
 | <a id="p42"></a>**P4.2** | Search for a file or a folder by name inside the open path, at the open commit, also while a comparison is marked (deleted files too). The search is `PathSearch` in `core`; Enter opens the first result, Escape closes | ⬜ |
 | <a id="p47"></a>**P4.7** | A long press on a part of the path copies the path **up to that part**, not what follows; on desktop the same action is bound to a right click. The text is chosen by `PathParts` in `core` | ⬜ |
 | <a id="p48"></a>**P4.8** | Search for text inside the files of the open path at the open commit; each result shows its line and opens the file at it. The search is in `core` | ⬜ |
@@ -38,3 +38,4 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
+| this commit | 2026-12-10 | P4.6 | `RepoSort` and `RepoSorting` (order and its natural direction), `RepoEntry.lastOpenedAt`, `ViewSettings.repoSort` and `repoSortAscending` in `core`; `markOpened` in the view model (tab navigation, back, forward, tab switch) and `chooseRepoSort`; the sort button and menu on the home screen |

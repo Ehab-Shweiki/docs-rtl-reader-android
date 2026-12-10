@@ -13,6 +13,12 @@
     <string name="open">Open</string>
     <string name="update">Update</string>
     <string name="update_all">Update all</string>
+    <string name="sort_repos">Sort repositories</string>
+    <string name="sort_added">Date added</string>
+    <string name="sort_opened">Last opened</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_ascending">Ascending: oldest or first letter first. Tap again to reverse</string>
+    <string name="sort_descending">Descending: newest or last letter first. Tap again to reverse</string>
     <string name="read_summary_pull">Read from GitHub: pull request #%1$d with %2$d review comments and %3$s conversation comments.</string>
     <string name="read_summary_no_pull">Read from GitHub: no open pull request for the branch %1$s.</string>
     <string name="read_summary_other">Commit comments: %1$s. Issues that link a line: %2$s.</string>

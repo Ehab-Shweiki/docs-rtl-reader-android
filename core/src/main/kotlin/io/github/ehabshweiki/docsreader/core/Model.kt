@@ -214,6 +214,8 @@ data class RepoEntry(
     val lastFetchedAt: Long? = null,
     val lastUpdate: UpdateRecord? = null,
     val remote: RemoteIdentity? = null,
+    /** آخر مرة فتح المستخدم فيها هذا المستودع (تبويب أو تنقل)؛ null قبل أن يُفتح أول مرة. */
+    val lastOpenedAt: Long? = null,
 )
 
 /** آخر نسخة قرأ المستخدم فيها ملفاً: لعرض «ما تغيّر منذ آخر قراءة». */
@@ -249,6 +251,9 @@ data class ViewSettings(
     val showCommitNumbers: Boolean = true,
     /** قائمة ملفات المقارنة الجانبية في الشاشات الواسعة. */
     val sidePanel: Boolean = true,
+    /** ترتيب المستودعات في الصفحة الرئيسية، واتجاهه (تصاعدي بمفتاح الترتيب نفسه). */
+    val repoSort: RepoSort = RepoSort.ADDED,
+    val repoSortAscending: Boolean = true,
 )
 
 /** ما يُعرض من أعداد السطور تحت كل commit في History. */

@@ -36,6 +36,12 @@
     <string name="comments_sent_review">أُرسل %1$d تعليقاً مراجعةً واحدة على طلب السحب %2$d</string>
     <string name="refresh_repo">تحديث من الخادم</string>
     <string name="update_all">تحديث الكل</string>
+    <string name="sort_repos">ترتيب المستودعات</string>
+    <string name="sort_added">تاريخ الإضافة</string>
+    <string name="sort_opened">آخر فتح</string>
+    <string name="sort_name">الاسم</string>
+    <string name="sort_ascending">تصاعدي: الأقدم أو أول الحروف أولاً. اضغط مرة أخرى للعكس</string>
+    <string name="sort_descending">تنازلي: الأحدث أو آخر الحروف أولاً. اضغط مرة أخرى للعكس</string>
     <string name="delete">حذف</string>
     <string name="delete_repo_confirm">حذف النسخة المحلية من %1$s؟ ستُغلق التبويبات التي تعرضه.</string>
     <string name="switch_branch">تبديل الفرع</string>

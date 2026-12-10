@@ -38,6 +38,8 @@ import io.github.ehabshweiki.docsreader.core.RemoteMark
 import io.github.ehabshweiki.docsreader.core.RemotePlacement
 import io.github.ehabshweiki.docsreader.core.RemoteThread
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.RepoSort
+import io.github.ehabshweiki.docsreader.core.RepoSorting
 import io.github.ehabshweiki.docsreader.core.ReviewRead
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TextDirection
@@ -266,6 +268,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val tab = activeTab ?: return navigate(location, newTab = true)
         flushScroll(tab.id)
         _state.update { it.copy(workspace = it.workspace.update(tab.id) { t -> t.push(location) }) }
+        markOpened(location.repoId)
+    }
+
+    private var lastOpenedRepo: String? = null
+
+    /**
+     * يسجّل أن المستودع فُتح الآن، لترتيب «آخر فتح». الفتح المتتابع للمستودع نفسه لا يعيد الكتابة
+     * (وإلا حُفظت الحالة عند كل تنقل داخله) إلا إن مضت خمس دقائق على آخر تسجيل.
+     */
+    private fun markOpened(repoId: String?) {
+        if (repoId == null) return
+        val now = System.currentTimeMillis()
+        val last = _state.value.repo(repoId)?.lastOpenedAt
+        if (repoId == lastOpenedRepo && last != null && now - last < OPENED_REFRESH_MS) return
+        lastOpenedRepo = repoId
+        updateRepo(repoId) { it.copy(lastOpenedAt = now) }
     }
 
     /** يستبدل الموضع الحالي (لتغيير خيار عرض دون إضافة خطوة في السجلّ). */
@@ -279,6 +297,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!tab.canGoBack) return false
         flushScroll(tab.id)
         _state.update { it.copy(workspace = it.workspace.update(tab.id) { t -> t.back() }) }
+        markOpened(activeTab?.location?.repoId)
         return true
     }
 
@@ -286,11 +305,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val tab = activeTab ?: return
         flushScroll(tab.id)
         _state.update { it.copy(workspace = it.workspace.update(tab.id) { t -> t.forward() }) }
+        markOpened(activeTab?.location?.repoId)
     }
 
     fun selectTab(id: String) {
         activeTab?.let { flushScroll(it.id) }
         _state.update { it.copy(workspace = it.workspace.select(id)) }
+        markOpened(activeTab?.location?.repoId)
     }
 
     fun newTab(location: Location = Location.Home) = navigate(location, newTab = true)
@@ -1055,10 +1076,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(f: (ViewSettings) -> ViewSettings) = _state.update { it.copy(settings = f(it.settings)) }
 
+    /** اختيار ترتيب المستودعات: اختيار الترتيب القائم يعكس اتجاهه، واختيار غيره يبدأ باتجاهه الطبيعي. */
+    fun chooseRepoSort(sort: RepoSort) = updateSettings {
+        if (it.repoSort == sort) it.copy(repoSortAscending = !it.repoSortAscending)
+        else it.copy(repoSort = sort, repoSortAscending = RepoSorting.defaultAscending(sort))
+    }
+
     /** للعارض: المستودع المفتوح بالمعرّف (يُستدعى من خيط الشبكة في WebView). */
     fun repoForViewer(id: String): GitRepo? = repos.get(id)
 
     private companion object {
         const val MAX_COMMITS_READ = 20
+        const val OPENED_REFRESH_MS = 5 * 60_000L
     }
 }

@@ -22,6 +22,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
@@ -56,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +70,8 @@ import io.github.ehabshweiki.docsreader.Operation
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.RepoSort
+import io.github.ehabshweiki.docsreader.core.RepoSorting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -86,6 +92,8 @@ fun HomeScreen(env: ScreenEnv) {
         onShowTabs = env.showTabs,
         busy = ops.values.any { it.kind == OpKind.FETCH },
         actions = {
+            // الفرز بلا معنى لمستودع واحد
+            if (env.state.repos.size > 1) RepoSortButton(env.state.settings.repoSort, env.state.settings.repoSortAscending, vm::chooseRepoSort)
             if (env.state.repos.isNotEmpty()) {
                 IconButton(onClick = { vm.fetchAll() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_all)) }
             }
@@ -114,11 +122,15 @@ fun HomeScreen(env: ScreenEnv) {
                 Text(stringResource(R.string.no_repos), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
             }
         } else {
+            val settings = env.state.settings
+            val sortedRepos = remember(env.state.repos, settings.repoSort, settings.repoSortAscending) {
+                RepoSorting.sort(env.state.repos, settings.repoSort, settings.repoSortAscending)
+            }
             LazyColumn(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(env.state.repos, key = { it.id }) { repo ->
+                items(sortedRepos, key = { it.id }) { repo ->
                     RepoCard(
                         repo = repo,
                         op = ops[repo.id],
@@ -158,6 +170,36 @@ fun HomeScreen(env: ScreenEnv) {
             confirmButton = { TextButton(onClick = { vm.deleteRepo(repo.id); deleteFor = null }) { Text(stringResource(R.string.delete)) } },
             dismissButton = { TextButton(onClick = { deleteFor = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+/** زر الفرز: قائمة بالترتيبات الثلاثة؛ اختيار القائم منها يعكس اتجاهه، والسهم يبيّن الاتجاه الحالي. */
+@Composable
+private fun RepoSortButton(sort: RepoSort, ascending: Boolean, onChoose: (RepoSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort_repos)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf(
+                RepoSort.ADDED to R.string.sort_added,
+                RepoSort.OPENED to R.string.sort_opened,
+                RepoSort.NAME to R.string.sort_name,
+            ).forEach { (option, label) ->
+                val chosen = option == sort
+                DropdownMenuItem(
+                    text = { Text(stringResource(label), fontWeight = if (chosen) FontWeight.SemiBold else null) },
+                    trailingIcon = if (!chosen) null else ({
+                        // السهم للأعلى: تصاعدي (الأقدم أو أول الأبجدية أولاً)، وللأسفل: تنازلي
+                        Icon(
+                            if (ascending) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+                            stringResource(if (ascending) R.string.sort_ascending else R.string.sort_descending),
+                            Modifier.size(18.dp),
+                        )
+                    }),
+                    onClick = { open = false; onChoose(option) },
+                )
+            }
+        }
     }
 }
 
