@@ -4,22 +4,10 @@ Changes that a user or a developer of the app can notice, newest first. The form
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); entries of a version
 in progress are grouped by [step](docs/roadmap/README.md).
 
-## [Unreleased] - 0.2.0, phase 3: review
+## [0.2.1] - 2026-12-10, phase 3: after the first runs on a phone
 
-### Releases from the Actions tab
-
-- **Automatic**: a push to the default branch that changes `versionName` (and has no tag
-  yet) builds, tags and publishes the release with its notes and APK, with no click.
-  `tools/release-needed.sh` decides; a version that already has a tag is never replaced.
-
-- *Actions* -> *release* -> *Run workflow* with a version publishes it: the tag, the
-  release page with its **notes** ([docs/releases/](docs/releases/README.md): what is
-  new, how to install, what was not tried), the APK and its checksum. Pushing a tag
-  `v<version>` does the same.
-- `tools/release-check.sh` refuses a version that does not equal `versionName`, a
-  `versionCode` that did not go up, missing notes, and a tag that exists.
-- `build.yml` only builds and tests now; it no longer attaches files on a tag.
-- Version is `0.2.0` (`versionCode` 2) in the code; it is not published yet.
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.2.1.md](docs/releases/0.2.1.md).
 
 ### P3.15 Taking back an element added to a comment
 
@@ -89,6 +77,25 @@ in progress are grouped by [step](docs/roadmap/README.md).
   same setting hides them.
 - **Tapping a screen's title** shows it whole, with the repository, the path and, for a
   commit, its full id, message, author and date; the text can be copied.
+
+## [0.2.0] - 2026-12-08, phase 3: review
+
+Notes: [docs/releases/0.2.0.md](docs/releases/0.2.0.md).
+
+### Releases from the Actions tab
+
+- **Automatic**: a push to the default branch that changes `versionName` (and has no tag
+  yet) builds, tags and publishes the release with its notes and APK, with no click.
+  `tools/release-needed.sh` decides; a version that already has a tag is never replaced.
+
+- *Actions* -> *release* -> *Run workflow* with a version publishes it: the tag, the
+  release page with its **notes** ([docs/releases/](docs/releases/README.md): what is
+  new, how to install, what was not tried), the APK and its checksum. Pushing a tag
+  `v<version>` does the same.
+- `tools/release-check.sh` refuses a version that does not equal `versionName`, a
+  `versionCode` that did not go up, missing notes, and a tag that exists.
+- `build.yml` only builds and tests now; it no longer attaches files on a tag.
+- Version `0.2.0` (`versionCode` 2): published by the owner (tag `v0.2.0` on `4239d08`).
 
 ### P3.10 Comments in groups
 

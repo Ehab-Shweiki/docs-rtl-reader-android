@@ -36,7 +36,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 - The owner has sent one comment of each form from a phone to a real repository, and
   has seen a comment from github.com in the app and replied to it
   ([what to run](../progress.md#waits-for-the-owner)). ⬜
-- Version 0.2.0. ⬜ (after the owner's run, and what it turns up)
+- Version 0.2.0 ✅ (published by the owner, tag `v0.2.0` on `4239d08`); 0.2.1 ✅ (phase 3 up to P3.15, published by the release workflow from its release commit)
 
 ## Plan changes
 
