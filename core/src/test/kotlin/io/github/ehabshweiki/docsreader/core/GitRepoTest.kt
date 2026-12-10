@@ -274,4 +274,62 @@ class GitRepoTest {
             assertEquals(0, PathSearch.find(repo.allFiles(c2), deleted, "docs", "readme").total)
         }
     }
+    @Test
+    fun searchTextInTheFilesOfAPathAtACommit() {
+        write("README.md", "# Title\nthe native shell is here\n")
+        write("docs/a.md", "first\r\nNative Shell again\nthird\n")
+        write("docs/deep/b.txt", "nothing\n")
+        write("docs/pic.png", "\u0000\u0001native shell inside a binary")
+        write("src/App.kt", "// native shell\n")
+        val c1 = commit("one")
+        write("docs/a.md", "first\nchanged\n")
+        val c2 = commit("two")
+        cloneIt().use { repo ->
+            val m = TextMatcher("native shell")
+            // كل المستودع: ملفات نصية فقط، بأرقام الأسطر، ويُزال \r
+            val all = repo.searchText(c1, "", m)
+            assertEquals(
+                listOf("README.md:2", "docs/a.md:2", "src/App.kt:1"),
+                all.hits.map { "${it.path}:${it.line}" },
+            )
+            assertEquals(3, all.files)
+            assertEquals("Native Shell again", all.hits[1].text)
+            assertEquals("Native Shell", all.hits[1].text.substring(all.hits[1].start, all.hits[1].end))
+            assertEquals(false, all.truncated)
+            // المسار المفتوح يحدّ البحث، ومجلد يشبه اسمه آخر لا يدخل
+            assertEquals(listOf("docs/a.md"), repo.searchText(c1, "docs", m).hits.map { it.path })
+            // عند الحديث لم يعد النص في docs/a.md
+            assertTrue(repo.searchText(c2, "docs", m).hits.isEmpty())
+            // التصفية: Markdown فقط
+            assertEquals(listOf("README.md", "docs/a.md"), repo.searchText(c1, "", m, include = FileKinds::isMarkdown).hits.map { it.path })
+            // بحث عن نسخة غير موجودة، أو بلا نص
+            assertTrue(repo.searchText("nope", "", m).hits.isEmpty())
+            assertTrue(repo.searchText(c1, "", TextMatcher("  ")).hits.isEmpty())
+        }
+    }
+
+    @Test
+    fun searchTextStopsAtItsLimitsAndSaysSo() {
+        write("a.txt", (1..30).joinToString("\n") { "hit $it" } + "\n")
+        write("b.txt", "hit once\n")
+        write("big.txt", "hit " + "x".repeat(5000) + "\n")
+        val c = commit("one")
+        cloneIt().use { repo ->
+            val m = TextMatcher("hit")
+            // حدّ الملف الواحد: 5 من a.txt، ثم b.txt، وbig.txt أكبر من الحد فلا يُقرأ
+            val r = repo.searchText(c, "", m, perFile = 5, maxFileBytes = 1000)
+            assertEquals(listOf("a.txt", "a.txt", "a.txt", "a.txt", "a.txt", "b.txt"), r.hits.map { it.path })
+            assertTrue(r.truncated)
+            assertEquals(1, r.tooLarge)
+            assertEquals(2, r.files)
+            // الحد الكلي
+            val total = repo.searchText(c, "", m, maxHits = 3)
+            assertEquals(3, total.hits.size)
+            assertTrue(total.truncated)
+            // الإلغاء بين الملفات
+            var calls = 0
+            val cancelled = repo.searchText(c, "", m, cancelled = { ++calls > 1 })
+            assertEquals(listOf("a.txt"), cancelled.hits.map { it.path }.distinct())
+        }
+    }
 }

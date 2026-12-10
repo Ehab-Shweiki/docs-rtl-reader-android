@@ -128,6 +128,14 @@
     <string name="search_filter_on">تصفية الملفات مفعّلة: لا يُبحث في الملفات التي تخفيها.</string>
     <string name="close_search">إغلاق البحث</string>
     <string name="clear_text">مسح</string>
+    <string name="search_text">بحث في نص الملفات</string>
+    <string name="search_mode_names">الأسماء</string>
+    <string name="search_mode_text">النص في الملفات</string>
+    <string name="search_hint_text">اكتب كلمة أو جملة (حرفان على الأقل). يُبحث عنها داخل الملفات تحت هذا المسار في هذه النسخة، دون اعتبار حالة الأحرف ولا تشكيل العربية.</string>
+    <string name="search_text_none">لا ملف تحت هذا المسار فيه هذا النص.</string>
+    <string name="search_text_count">%1$d تطابقاً في %2$d ملفاً</string>
+    <string name="search_text_more">تُعرض أولى التطابقات فقط. اكتب أكثر لتضييقها.</string>
+    <string name="search_text_skipped">لم يُبحث في %1$d ملفاً حجمه فوق 1 م.ب.</string>
     <string name="share_link">مشاركة الرابط</string>
     <string name="path_copied">نُسخ المسار</string>
     <string name="path_copied_value">نُسخ: %1$s</string>

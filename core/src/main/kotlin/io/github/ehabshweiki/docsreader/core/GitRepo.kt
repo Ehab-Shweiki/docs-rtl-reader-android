@@ -392,6 +392,74 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
     }
 
     /**
+     * يبحث عن نص في الملفات النصية تحت [dir] عند [rev] ("" للجذر)، بمرور واحد على الشجرة.
+     * يتجاهل الثنائي والروابط الرمزية، ويعدّ ما فوق [maxFileBytes] ولا يبحث فيه. [include] يقصر البحث على أنواع
+     * (تصفية الملفات). يتوقف عند [maxHits] تطابقاً، وفي الملف الواحد عند [perFile]، ويُعلِم بذلك في `truncated`. [cancelled] يُسأل بين الملفات.
+     */
+    fun searchText(
+        rev: String,
+        dir: String,
+        matcher: TextMatcher,
+        include: (String) -> Boolean = { true },
+        maxHits: Int = 300,
+        perFile: Int = 20,
+        maxFileBytes: Int = 1_000_000,
+        cancelled: () -> Boolean = { false },
+    ): TextFound {
+        if (matcher.isEmpty) return TextFound(emptyList(), 0, false, 0)
+        val hits = ArrayList<TextHit>()
+        var files = 0
+        var truncated = false
+        var tooLarge = 0
+        RevWalk(repository).use { rw ->
+            val tree = tree(rw, rev) ?: return TextFound(emptyList(), 0, false, 0)
+            TreeWalk(repository).use { tw ->
+                tw.addTree(tree)
+                tw.isRecursive = true
+                if (dir.isNotEmpty()) tw.filter = PathFilter.create(dir)
+                while (tw.next()) {
+                    if (cancelled()) break
+                    if (tw.fileMode == FileMode.GITLINK || tw.fileMode == FileMode.SYMLINK) continue
+                    val path = tw.pathString
+                    if (!include(path)) continue
+                    val loader = repository.open(tw.getObjectId(0), Constants.OBJ_BLOB)
+                    if (loader.size > maxFileBytes) {
+                        // لا يُقرأ ما فوق الحد (وقد يكون صورة): يُعدّ ليُقال إنه لم يُفحص
+                        tooLarge++
+                        continue
+                    }
+                    val bytes = loader.getCachedBytes(maxFileBytes)
+                    if (RawText.isBinary(bytes)) continue
+                    val text = String(bytes, Charsets.UTF_8)
+                    var inFile = 0
+                    var number = 0
+                    var from = 0
+                    while (from <= text.length) {
+                        val nl = text.indexOf('\n', from).let { if (it < 0) text.length else it }
+                        number++
+                        val line = text.substring(from, nl).removeSuffix("\r")
+                        val m = matcher.find(line)
+                        if (m != null) {
+                            val (shown, at) = TextMatcher.snippet(line, m)
+                            hits += TextHit(path, number, shown, at.start, at.end)
+                            inFile++
+                            // بلغ حدّاً: قد يكون وراءه المزيد
+                            if (inFile >= perFile || hits.size >= maxHits) {
+                                truncated = true
+                                break
+                            }
+                        }
+                        from = nl + 1
+                    }
+                    if (inFile > 0) files++
+                    if (hits.size >= maxHits) break
+                }
+            }
+        }
+        return TextFound(hits, files, truncated, tooLarge)
+    }
+
+    /**
      * عدد الـ commits **بين** نسختين دون الطرفين، أيّهما الأقدم؛ 0 للمتجاورتين أو المتطابقتين.
      * null إن لم تكن إحداهما سلفاً للأخرى (فرعان متباعدان: لا «بين» لهما) أو لم تُوجد إحداهما.
      */

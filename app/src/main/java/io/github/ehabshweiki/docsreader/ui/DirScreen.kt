@@ -52,6 +52,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,7 +68,12 @@ import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathFound
 import io.github.ehabshweiki.docsreader.core.PathParts
 import io.github.ehabshweiki.docsreader.core.PathSearch
+import io.github.ehabshweiki.docsreader.core.TextFound
+import io.github.ehabshweiki.docsreader.core.TextHit
+import io.github.ehabshweiki.docsreader.core.TextMatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -89,6 +96,9 @@ private class DirData(val rows: List<DirRow>, val tip: String?, val totals: Pair
 
 /** ما يُبحث فيه تحت المسار المفتوح: أسماء ملفات النسخة، وما حُذف في المقارنة، وتغييراتها لتلوين النتائج. */
 private class SearchIndex(val files: List<String>, val deleted: List<String>, val changes: List<FileChange>)
+
+/** نتيجة البحث في النص مع النص الذي بُحث به، ليُعرف أن ما يُرى قديم إن تغيّر النص. */
+private class TextResult(val query: String, val found: TextFound)
 
 /** نتائج البحث صفوفاً كصفوف الشجرة (بعلاماتها وأعدادها)، و[total] عدد المطابقات كلها. */
 internal class SearchResult(val rows: List<DirRow>, val total: Int)
@@ -160,10 +170,12 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
     // البحث بالاسم: يُغلق عند الانتقال إلى موضع آخر (مجلد من نتيجة مثلاً)
     var searching by remember(loc) { mutableStateOf(false) }
     var query by rememberSaveable(loc) { mutableStateOf("") }
+    // الوضع يبقى ما دامت الشاشة، فينتقل مع المستخدم من مجلد إلى مجلد
+    var textMode by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = searching) { searching = false }
 
-    val index by produceState<SearchIndex?>(null, searching, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
-        if (!searching) {
+    val index by produceState<SearchIndex?>(null, searching, textMode, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
+        if (!searching || textMode) {
             value = null
             return@produceState
         }
@@ -188,6 +200,27 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         value = withContext(Dispatchers.Default) {
             val found = PathSearch.find(ix.files, ix.deleted, loc.path, query)
             SearchResult(searchRows(found, ix), found.total)
+        }
+    }
+
+    val textResult by produceState<TextResult?>(null, searching, textMode, query, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
+        val q = query.trim()
+        if (!searching || !textMode || q.length < MIN_TEXT_QUERY) {
+            value = null
+            return@produceState
+        }
+        delay(400) // نص يُقرأ كل ملف تحت المسار: ينتظر انقطاع الكتابة أطول من البحث بالاسم
+        value = withContext(Dispatchers.IO) {
+            val git = vm.repos.get(repo.id) ?: return@withContext TextResult(q, TextFound(emptyList(), 0, false, 0))
+            val job = currentCoroutineContext()[Job]
+            TextResult(
+                q,
+                git.searchText(
+                    rev, loc.path, TextMatcher(q),
+                    include = { FileFilters.matches(s.fileFilter, s.customFilter, it) },
+                    cancelled = { job?.isActive == false },
+                ),
+            )
         }
     }
 
@@ -256,19 +289,62 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         }
         val prefix = if (loc.path.isEmpty()) "" else loc.path + "/"
         when {
-            searching -> DirSearchPane(
-                scope = loc.path.ifEmpty { repo.name },
-                query = query,
-                onQuery = { query = it },
-                onClose = { searching = false },
-                loading = index == null || (query.isNotBlank() && result == null),
-                result = result,
-                filterOn = s.fileFilter != FileFilterMode.ALL,
-                onOpenFirst = { result?.rows?.firstOrNull()?.let { openRow(it, false) } },
-            ) { e ->
-                // أين يقع داخل المسار المفتوح: مجلده، إن لم يكن في المجلد المفتوح نفسه
-                val parent = e.path.removePrefix(prefix).substringBeforeLast('/', "").ifEmpty { null }
-                DirRowItem(e, loc.mark, s.showLineCounts, parent, openRow)
+            searching -> {
+                val names = result
+                val texts = textResult?.takeIf { it.query == query.trim() }
+                val q = query.trim()
+                val openHit: (TextHit, Boolean) -> Unit = { h, newTab ->
+                    vm.navigate(Location.File(repo.id, h.path, loc.rev, line = h.line, lineEnd = h.line), newTab = newTab, background = newTab)
+                }
+                val notes = ArrayList<String>()
+                var empty: String? = null
+                var hint: String? = null
+                if (!textMode) {
+                    if (query.isBlank()) hint = stringResource(R.string.search_hint)
+                    else if (names != null) {
+                        if (names.total == 0) empty = stringResource(R.string.search_none)
+                        else notes += if (names.total > names.rows.size) stringResource(R.string.search_count_limited, names.rows.size, names.total)
+                        else stringResource(R.string.search_count, names.total)
+                    }
+                } else {
+                    if (q.length < MIN_TEXT_QUERY) hint = stringResource(R.string.search_hint_text)
+                    else if (texts != null) {
+                        val f = texts.found
+                        if (f.hits.isEmpty()) empty = stringResource(R.string.search_text_none)
+                        else {
+                            notes += stringResource(R.string.search_text_count, f.hits.size, f.files)
+                            if (f.truncated) notes += stringResource(R.string.search_text_more)
+                        }
+                        if (f.tooLarge > 0) notes += stringResource(R.string.search_text_skipped, f.tooLarge)
+                    }
+                }
+                DirSearchPane(
+                    scope = loc.path.ifEmpty { repo.name },
+                    query = query,
+                    onQuery = { query = it },
+                    onClose = { searching = false },
+                    mode = if (textMode) SearchMode.TEXT else SearchMode.NAMES,
+                    onMode = { textMode = it == SearchMode.TEXT },
+                    loading = if (textMode) q.length >= MIN_TEXT_QUERY && texts == null else index == null || (query.isNotBlank() && names == null),
+                    filterOn = s.fileFilter != FileFilterMode.ALL,
+                    hint = hint,
+                    notes = notes,
+                    empty = empty,
+                    onOpenFirst = {
+                        if (textMode) texts?.found?.hits?.firstOrNull()?.let { openHit(it, false) }
+                        else names?.rows?.firstOrNull()?.let { openRow(it, false) }
+                    },
+                ) {
+                    if (textMode) {
+                        items(texts?.found?.hits.orEmpty(), key = { "${it.path}:${it.line}" }) { h -> TextHitItem(h, openHit) }
+                    } else {
+                        // أين يقع داخل المسار المفتوح: مجلده، إن لم يكن في المجلد المفتوح نفسه
+                        items(names?.rows.orEmpty(), key = { (if (it.ghost) "g:" else "") + it.path }) { e ->
+                            val parent = e.path.removePrefix(prefix).substringBeforeLast('/', "").ifEmpty { null }
+                            DirRowItem(e, loc.mark, s.showLineCounts, parent, openRow)
+                        }
+                    }
+                }
             }
             d == null -> Unit
             d.rows.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -365,6 +441,39 @@ internal fun DirRowItem(e: DirRow, mark: Boolean, showCounts: Boolean, parent: S
             onClick = { open(e, false) },
             onLongClick = { open(e, true) },
         ),
+    )
+}
+
+/** أقل عدد من الحروف يُبحث به في النص: حرف واحد يطابق كل الملفات. */
+private const val MIN_TEXT_QUERY = 2
+
+/** تطابق في نص ملف: السطر والتطابق فيه مظلَّل، ومسار الملف ورقم السطر تحته. */
+@Composable
+private fun TextHitItem(h: TextHit, open: (TextHit, newTab: Boolean) -> Unit) {
+    val mark = MaterialTheme.colorScheme.tertiaryContainer
+    ListItem(
+        headlineContent = {
+            Text(
+                buildAnnotatedString {
+                    append(h.text)
+                    addStyle(SpanStyle(background = mark, fontWeight = FontWeight.Bold), h.start, h.end)
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(
+                "${h.path}:${h.line}",
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingContent = { Icon(entryIcon(baseName(h.path), EntryKind.FILE), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        modifier = Modifier.combinedClickable(onClick = { open(h, false) }, onLongClick = { open(h, true) }),
     )
 }
 

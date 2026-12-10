@@ -128,6 +128,14 @@
     <string name="search_filter_on">The file filter is on: the files it hides are not searched.</string>
     <string name="close_search">Close search</string>
     <string name="clear_text">Clear</string>
+    <string name="search_text">Search text inside files</string>
+    <string name="search_mode_names">Names</string>
+    <string name="search_mode_text">Text in files</string>
+    <string name="search_hint_text">Type a word or a sentence (two letters at least). It is searched inside the files under this path at this version, ignoring letter case and Arabic diacritics.</string>
+    <string name="search_text_none">No file under this path has that text.</string>
+    <string name="search_text_count">%1$d matches in %2$d files</string>
+    <string name="search_text_more">Showing the first matches only. Type more to narrow them.</string>
+    <string name="search_text_skipped">%1$d files over 1 MB were not searched.</string>
     <string name="share_link">Share link</string>
     <string name="path_copied">Path copied</string>
     <string name="path_copied_value">Copied: %1$s</string>

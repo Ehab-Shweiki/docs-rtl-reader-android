@@ -361,3 +361,22 @@ In a folder two or more levels deep. The text chosen is a `core` test (4,
 | MT-182 | Long-press the repository name at the start of the bar | The repository's name is copied | not run |
 | MT-183 | Tap a part | That folder opens, as before | not run |
 | MT-184 | A folder with Arabic names and a space in a name | They are copied exactly | not run |
+
+## Searching text inside files (P4.8)
+
+In a repository with a few Markdown files, one of them Arabic with diacritics. The matching and the
+scan are `core` tests (7, [report](reports/2026-12-10-p4.8.md)); the screen is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-185 | Open the magnifier in a folder, choose *Text in files* | The hint says what is searched (a word or a sentence of two letters at least, ignoring case and Arabic diacritics); the same text field is kept | not run |
+| MT-186 | Type a sentence that is in two files | After a short pause a progress bar, then "N matches in M files"; each result is the line with the match **highlighted**, and under it `path:line` | not run |
+| MT-187 | Tap a result | The file opens at that line, which is highlighted in the page (a Markdown file too); back returns to the folder with the search closed | not run |
+| MT-188 | Long-press a result | The file opens in a background tab | not run |
+| MT-189 | Type `الكتاب` where the file has `الْكِتَابُ`, and the reverse | Both find it, and the whole vocalised word is highlighted | not run |
+| MT-190 | Search from a subfolder, then from the root | Only the files under the open path are searched | not run |
+| MT-191 | Open an old commit (from History), search a sentence that was later removed | It is found there and not at the latest version | not run |
+| MT-192 | Search a very common word (such as `the`) | The first matches only, with a line saying more were left; typing more narrows | not run |
+| MT-193 | Search in a repository with a file over 1 MB | A line says how many files over 1 MB were not searched; binary files (images) are not listed | not run |
+| MT-194 | Type, then keep typing quickly, in a large repository | One search runs after the typing stops; the old results stay until the new ones come; no freeze | not run |
+| MT-195 | File filter on Markdown only, search a word that is in a `.kt` file | A line says the filter is on; the `.kt` file is not searched | not run |

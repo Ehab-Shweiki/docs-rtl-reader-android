@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package io.github.ehabshweiki.docsreader.ui
 
 import androidx.compose.foundation.layout.Box
@@ -8,17 +10,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,10 +46,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.R
 
+/** ما يُبحث عنه: أسماء الملفات والمجلدات، أو النص داخل الملفات. */
+internal enum class SearchMode { NAMES, TEXT }
+
 /**
- * لوحة البحث بالاسم داخل المسار المفتوح: حقل ونتائج. تأخذ قيماً ودوالّ ولا تقرأ شيئاً من النظام
- * ([ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md))، فتصلح لشاشة سطح المكتب كما هي.
+ * لوحة البحث داخل المسار المفتوح: حقل واختيار الوضع ونتائج. تأخذ قيماً ودوالّ ولا تقرأ شيئاً من النظام
+ * (ADR-0007)، فتصلح لشاشة سطح المكتب كما هي. الصفوف يرسمها من يستدعيها في [list].
  * Enter يفتح أول نتيجة، وEscape يغلق البحث (لوحة مفاتيح الجهاز أو سطح المكتب)، ومفتاح «بحث» في لوحة اللمس كـ Enter.
+ *
+ * @param hint يُعرض بدل النتائج إن لم يُبحث بعد (نص قصير أو فارغ)
+ * @param notes أسطر فوق النتائج: العدد، وما اقتُصر عليه، وما لم يُبحث فيه
+ * @param empty يُعرض بدل القائمة إن لم توجد نتيجة
  */
 @Composable
 internal fun DirSearchPane(
@@ -51,11 +64,15 @@ internal fun DirSearchPane(
     query: String,
     onQuery: (String) -> Unit,
     onClose: () -> Unit,
+    mode: SearchMode,
+    onMode: (SearchMode) -> Unit,
     loading: Boolean,
-    result: SearchResult?,
     filterOn: Boolean,
+    hint: String?,
+    notes: List<String>,
+    empty: String?,
     onOpenFirst: () -> Unit,
-    row: @Composable (DirRow) -> Unit,
+    list: LazyListScope.() -> Unit,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -64,7 +81,7 @@ internal fun DirSearchPane(
             value = query,
             onValueChange = onQuery,
             singleLine = true,
-            label = { Text(stringResource(R.string.search_names)) },
+            label = { Text(stringResource(if (mode == SearchMode.NAMES) R.string.search_names else R.string.search_text)) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
                 if (query.isEmpty()) IconButton(onClick = onClose) { Icon(Icons.Filled.Close, stringResource(R.string.close_search)) }
@@ -85,8 +102,18 @@ internal fun DirSearchPane(
                     }
                 },
         )
+        val modes = listOf(SearchMode.NAMES to R.string.search_mode_names, SearchMode.TEXT to R.string.search_mode_text)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            modes.forEachIndexed { i, (m, label) ->
+                SegmentedButton(
+                    selected = mode == m,
+                    onClick = { onMode(m) },
+                    shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                ) { Text(stringResource(label), maxLines = 1) }
+            }
+        }
         // النطاق: المسار المفتوح. الجملة في نص ومسارُه في نص آخر بالاتجاه من اليسار، فلا يختل ترتيب حروفه في جملة عربية
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.search_in), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 scope,
@@ -107,24 +134,22 @@ internal fun DirSearchPane(
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
         when {
-            query.isBlank() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            hint != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                Text(hint, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
-            result == null -> Unit
-            result.total == 0 -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                Text(stringResource(R.string.search_none), style = MaterialTheme.typography.bodyMedium)
+            empty != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                Text(empty, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
             else -> {
-                Text(
-                    if (result.total > result.rows.size) stringResource(R.string.search_count_limited, result.rows.size, result.total)
-                    else stringResource(R.string.search_count, result.total),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
-                    items(result.rows, key = { (if (it.ghost) "g:" else "") + it.path }) { row(it) }
+                notes.forEachIndexed { i, note ->
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
                 }
+                LazyColumn(contentPadding = PaddingValues(bottom = 48.dp), content = list)
             }
         }
     }

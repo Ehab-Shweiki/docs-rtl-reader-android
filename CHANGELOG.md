@@ -9,6 +9,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.8 Search for text inside the files
+
+- The search has a second mode, **Text in files**: a word or a sentence (two letters at least) is searched in
+  the files under the open path, **at the open version** (an old commit too), ignoring letter case and
+  **Arabic diacritics and elongation** (`الكتاب` finds `الْكِتَابُ`). Each result is the line with the match
+  highlighted and `path:line` under it; a tap opens the file at that line, a long press in a background
+  tab. Binary files are skipped, files over 1 MB are counted and not read, and only the first matches
+  are shown (300 in all, 20 in a file) with a line saying so.
+
 ### P4.7 Copy the path up to a part
 
 - A **long press on a part of the path bar** copies the path **up to that part**, without what follows
