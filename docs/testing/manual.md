@@ -347,3 +347,17 @@ In a folder of a repository with nested folders. The search itself is `core` tes
 | MT-176 | With a hardware keyboard press Enter, then Escape; on the screen keyboard use its search key; press the system back while searching | Enter and the search key open the first result; Escape and back close the search first (a second back leaves the screen); the ✕ clears the text, and closes when it is empty | not run |
 | MT-177 | Search an Arabic file name | It is found; the path under it stays left to right | not run |
 | MT-178 | Search in a large repository (thousands of files) | The first results come after a short wait with a progress bar; typing more does not freeze the screen | not run |
+
+## Copying the path up to a part (P4.7)
+
+In a folder two or more levels deep. The text chosen is a `core` test (4,
+[report](reports/2026-12-10-p4.7.md)); the bar is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-179 | In `docs/adr/x`, long-press the part `docs` in the path bar, then paste somewhere | The device buzzes; the pasted text is `docs`, not `docs/adr/x`. Before Android 13 a message "Copied: docs" shows; from Android 13 the system's own confirmation | not run |
+| MT-180 | Long-press the middle part `adr` | `docs/adr` (up to it, nothing after), with no `/` at the start | not run |
+| MT-181 | Long-press the **last** part (the open folder, now bold) | The whole open path is copied; a tap on it does nothing. Before this step it was a disabled button that answered no press | not run |
+| MT-182 | Long-press the repository name at the start of the bar | The repository's name is copied | not run |
+| MT-183 | Tap a part | That folder opens, as before | not run |
+| MT-184 | A folder with Arabic names and a space in a name | They are copied exactly | not run |

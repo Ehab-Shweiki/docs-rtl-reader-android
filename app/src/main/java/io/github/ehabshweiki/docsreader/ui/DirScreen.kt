@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,7 +42,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -59,6 +64,7 @@ import io.github.ehabshweiki.docsreader.core.FileFilterMode
 import io.github.ehabshweiki.docsreader.core.FileFilters
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathFound
+import io.github.ehabshweiki.docsreader.core.PathParts
 import io.github.ehabshweiki.docsreader.core.PathSearch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -216,7 +222,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             FilesOptions(env, withViewToggle = false, withCounts = loc.mark)
         },
     ) {
-        Breadcrumbs(repo.name, loc.path) { path -> vm.navigate(loc.copy(path = path)) }
+        Breadcrumbs(repo.name, loc.path, onOpen = { path -> vm.navigate(loc.copy(path = path)) }, onCopy = vm::copyToClipboard)
         HorizontalDivider()
         if (loc.path.isEmpty() && loc.rev == null && !searching) {
             repo.lastUpdate?.takeIf { it.changedFiles > 0 && it.branch == repo.branch }?.let { u ->
@@ -377,15 +383,18 @@ private fun searchRows(found: PathFound, ix: SearchIndex): List<DirRow> {
     }
 }
 
-/** مسار المجلد كأزرار: الضغط على أي جزء يفتحه. */
+/**
+ * مسار المجلد كأزرار: الضغط على أي جزء يفتحه، والضغط المطوّل ينسخ المسار حتى ذلك الجزء ([PathParts.copyText]).
+ * [onCopy] يستلم النص ليضعه في الحافظة؛ الشريط لا يلمس خدمات النظام بنفسه.
+ */
 @Composable
-fun Breadcrumbs(root: String, path: String, onOpen: (String) -> Unit) {
-    val parts = if (path.isEmpty()) emptyList() else path.split('/')
+fun Breadcrumbs(root: String, path: String, onOpen: (String) -> Unit, onCopy: (String) -> Unit) {
+    val parts = PathParts.split(path)
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), reverseScrolling = false).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = { onOpen("") }) { Text(root, maxLines = 1) }
+        Crumb(root, current = parts.isEmpty(), onClick = { onOpen("") }, onLongClick = { onCopy(PathParts.copyText(root, path, -1)) })
         parts.forEachIndexed { i, part ->
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight, // ينقلب تلقائياً في الواجهة العربية
@@ -393,9 +402,44 @@ fun Breadcrumbs(root: String, path: String, onOpen: (String) -> Unit) {
                 Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = { onOpen(parts.take(i + 1).joinToString("/")) }, enabled = i < parts.lastIndex) {
-                Text(part, maxLines = 1)
-            }
+            Crumb(
+                part,
+                current = i == parts.lastIndex,
+                onClick = { onOpen(parts.take(i + 1).joinToString("/")) },
+                onLongClick = { onCopy(PathParts.copyText(root, path, i)) },
+            )
         }
+    }
+}
+
+/**
+ * جزء من شريط المسار. الجزء الأخير (المفتوح الآن) لا ينتقل عند لمسه لكنه ينسخ عند الضغط المطوّل،
+ * ولذلك لا يُعطَّل كما يُعطَّل الزر العادي (فالمعطَّل لا يستقبل أي ضغط).
+ */
+@Composable
+private fun Crumb(text: String, current: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        Modifier
+            .heightIn(min = 40.dp)
+            .clip(MaterialTheme.shapes.small)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = { if (!current) onClick() },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+            )
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            maxLines = 1,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+            fontWeight = if (current) FontWeight.SemiBold else null,
+        )
     }
 }

@@ -130,6 +130,7 @@
     <string name="clear_text">Clear</string>
     <string name="share_link">Share link</string>
     <string name="path_copied">Path copied</string>
+    <string name="path_copied_value">Copied: %1$s</string>
     <string name="link_not_found">Not found in this version: %1$s</string>
     <string name="anchor_not_found">Heading not found: #%1$s</string>
     <string name="empty_dir">Empty folder</string>

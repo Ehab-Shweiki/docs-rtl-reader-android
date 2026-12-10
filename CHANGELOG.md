@@ -9,6 +9,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.7 Copy the path up to a part
+
+- A **long press on a part of the path bar** copies the path **up to that part**, without what follows
+  (`docs/adr` from `docs / adr / x`), with no leading `/`; a long press on the repository's name
+  copies the name. The last part, the open folder, now answers a long press too (it was a disabled
+  button) and is shown bold. Before Android 13 a message shows what was copied; from 13 the system
+  confirms by itself.
+
 ### P4.2 Search for a file or a folder by name
 
 - A **magnifier** in a folder's bar opens a search over the names of the files and folders **under the

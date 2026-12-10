@@ -130,6 +130,7 @@
     <string name="clear_text">مسح</string>
     <string name="share_link">مشاركة الرابط</string>
     <string name="path_copied">نُسخ المسار</string>
+    <string name="path_copied_value">نُسخ: %1$s</string>
     <string name="link_not_found">غير موجود في هذه النسخة: %1$s</string>
     <string name="anchor_not_found">العنوان غير موجود: #%1$s</string>
     <string name="empty_dir">مجلد فارغ</string>

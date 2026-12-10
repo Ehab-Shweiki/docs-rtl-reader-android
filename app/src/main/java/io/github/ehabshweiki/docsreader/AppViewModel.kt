@@ -1,8 +1,11 @@
 package io.github.ehabshweiki.docsreader
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -1075,6 +1078,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSettings(f: (ViewSettings) -> ViewSettings) = _state.update { it.copy(settings = f(it.settings)) }
+
+    /**
+     * ينسخ نصاً (مساراً) إلى الحافظة. أندرويد 13 فما فوق يعرض تأكيده بنفسه، وما قبله لا يعرض شيئاً فتُظهر الرسالة ما نُسخ.
+     */
+    fun copyToClipboard(text: String) {
+        val cm = getApplication<Application>().getSystemService(ClipboardManager::class.java) ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("path", text))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) message(str(R.string.path_copied_value, text))
+    }
 
     /** اختيار ترتيب المستودعات: اختيار الترتيب القائم يعكس اتجاهه، واختيار غيره يبدأ باتجاهه الطبيعي. */
     fun chooseRepoSort(sort: RepoSort) = updateSettings {
