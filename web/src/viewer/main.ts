@@ -8,6 +8,8 @@ import { Direction, dominantDirection, stripFrontMatter } from '../core/rtl';
 import { renderCode, renderCodeDiff } from '../core/code';
 import { createComments } from './comments';
 import { createTables, SavedWidths } from './tables';
+import { enhance } from './rich';
+import { RICH_SELECTOR } from '../core/math';
 import { TableFit } from '../core/tables';
 import { encodePath, isMarkdown, LinkTarget, RepoIdentity, resolveLink, dirname, normalizePath } from '../core/paths';
 
@@ -158,7 +160,8 @@ async function open(req: OpenRequest): Promise<void> {
   try {
     const result = await render(req);
     if (current !== req) return; // طلب أحدث سبقه
-    tables.layout();
+    await drawRich(req);
+    if (current !== req) return;
     post({ type: 'rendered', token: req.token, ...result });
     restorePosition(req);
   } catch (e) {
@@ -166,6 +169,24 @@ async function open(req: OpenRequest): Promise<void> {
     content.innerHTML = `<div class="notice error">${escapeHtml(String((e as Error)?.message ?? e))}</div>`;
     post({ type: 'error', token: req.token, message: String((e as Error)?.message ?? e) });
   }
+}
+
+/**
+ * المعادلات والمخططات تُرسم قبل إبلاغ التطبيق واستعادة الموضع (فلا يتغيّر طول المستند بعدها)،
+ * ثم تُلاءَم الجداول. إن طال الرسم (أول تحميل لـ Mermaid على هاتف بطيء) لا يُنتظر أكثر من 4 ثوانٍ.
+ */
+async function drawRich(req: OpenRequest): Promise<void> {
+  if (!content.classList.contains('markdown-body') || !content.querySelector(RICH_SELECTOR)) {
+    tables.layout();
+    return;
+  }
+  const theme = req.style?.theme === 'dark' ? 'dark' : 'light';
+  const drawn = enhance(content, theme, () => current === req, label).then(() => {
+    if (current === req) tables.layout();
+    return true;
+  });
+  const done = await Promise.race([drawn, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]);
+  if (!done) tables.layout();
 }
 
 interface RenderResult {

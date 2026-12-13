@@ -21,4 +21,16 @@ if (test) {
     logLevel: 'info',
   });
   for (const f of ['viewer.html', 'viewer.css']) copyFileSync(`static/${f}`, `${out}/${f}`);
+  // المعادلات والمخططات: تُحمَّل في الصفحة حين يحتاجها مستند فقط (ملفات محلية، لا شبكة)
+  copyFileSync('node_modules/katex/dist/katex.min.js', `${out}/katex.min.js`);
+  copyFileSync('node_modules/katex/dist/katex.min.css', `${out}/katex.min.css`);
+  mkdirSync(`${out}/fonts`, { recursive: true });
+  for (const f of readdirSync('node_modules/katex/dist/fonts').filter((f) => f.endsWith('.woff2'))) {
+    copyFileSync(`node_modules/katex/dist/fonts/${f}`, `${out}/fonts/${f}`);
+  }
+  copyFileSync('node_modules/@mermaid-js/tiny/dist/mermaid.tiny.js', `${out}/mermaid.tiny.js`);
+  // رخصتا المكتبتين (MIT) ترافقان نسختيهما في التطبيق
+  copyFileSync('node_modules/katex/LICENSE', `${out}/katex.LICENSE.txt`);
+  copyFileSync('node_modules/@mermaid-js/tiny/LICENSE', `${out}/mermaid.LICENSE.txt`);
+  copyFileSync('node_modules/@mermaid-js/tiny/THIRD_PARTY_NOTICES', `${out}/mermaid.THIRD_PARTY_NOTICES.txt`);
 }

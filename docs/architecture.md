@@ -9,7 +9,7 @@
 
 | Part | Language | Owns | Depends on | Tests |
 | --- | --- | --- | --- | --- |
-| [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones. Bundled into one script the app ships as an asset | markdown-it, diff, highlight.js | `npm test` (Node) |
+| [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones, formulas and diagrams. Bundled into one script the app ships as an asset; KaTeX and Mermaid are shipped beside it and loaded by the page only when a document has a formula or a diagram | markdown-it, diff, highlight.js, KaTeX, Mermaid (`@mermaid-js/tiny`) | `npm test` (Node) |
 | [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; the sign-in with a GitHub App (device flow) and the session that renews its token; comments (model, store, following lines between versions, choosing the form and the text sent to GitHub, reading the comments on GitHub and placing them) | JGit, kotlinx.serialization | `./gradlew :core:test` |
 | [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store (a `TokenVault` of `core`) | `core`, the built `web` bundle | on a device |
 | [`buildSrc/`](../buildSrc) | Kotlin (Gradle) | A bytecode rewrite applied to JGit at build time ([ADR-0002](adr/0002-jgit-bare-clones.md)) | AGP instrumentation API | the API scan in the [test strategy](testing/README.md#api-level-scan) |
@@ -34,6 +34,7 @@ flowchart LR
   end
   subgraph web [web - viewer bundle]
     V[viewer.js<br/>render, diff, highlight, links]
+    RL[katex.min.js, mermaid.tiny.js<br/>loaded on demand]
   end
   RM --> GR
   VM --> MD
@@ -46,6 +47,7 @@ flowchart LR
   FET --> GH
   WV -- "open(request) / messages" --> V
   V -- "GET /repo/id/rev/path" --> WV
+  V -. "a formula or a diagram" .-> RL
   WV --> GR
   GR -- "https, git" --> Remote[(git remote)]
   GH -- "https" --> API[(api.github.com)]
@@ -145,8 +147,10 @@ GitHub (above).
 ## Security notes
 
 - Markdown from a repository is untrusted. The viewer page has a Content Security
-  Policy that forbids scripts other than the bundle, and the bridge accepts messages
-  from the viewer's origin only.
+  Policy that forbids scripts other than the app's own files (the bundle, and KaTeX and
+  Mermaid shipped beside it), and the bridge accepts messages from the viewer's origin
+  only. KaTeX runs with `trust` off and Mermaid with `securityLevel: 'strict'`, so a
+  formula or a diagram cannot add links, HTML or scripts.
 - The token is encrypted with a key that never leaves the Android Keystore, is excluded
   from backups, and is sent only to GitHub's own hosts ([ADR-0004](adr/0004-github-token-auth.md)).
 - *Sign in with GitHub* puts no secret in the app: the client id is public, the

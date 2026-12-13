@@ -86,7 +86,8 @@ function wrap(text: string, s: string, e: string, atLineStart: boolean): string 
  * تقسيم إلى كلمات يدعم كل لغات يونيكود (العربية والعبرية وغيرهما) بما فيها علامات التشكيل،
  * على عكس مقسّم مكتبة diff الذي يعامل الحروف غير اللاتينية كعلامات ترقيم منفصلة.
  */
-const WORD_RE = /[\p{L}\p{N}\p{M}_\u200C\u200D]+|\n|[^\S\n]+|[^\p{L}\p{N}\p{M}\s]/gu;
+// المعادلة داخل السطر ($...$ و $`...`$) كلمة واحدة: تغيير فيها يستبدلها كلها، فلا تقع علامة داخلها
+const WORD_RE = /\$`[^`\n]*`\$|\$(?=[^\s$])(?:[^$\n]*?[^\s\\$])?\$(?!\d)|[\p{L}\p{N}\p{M}_\u200C\u200D]+|\n|[^\S\n]+|[^\p{L}\p{N}\p{M}\s]/gu;
 export function tokenize(s: string): string[] {
   return s.match(WORD_RE) ?? [];
 }
@@ -358,7 +359,10 @@ function renderTableDiff(
   return fixed.replace(/(<table[^>]*?)data-line-end="\d+"/, `$1data-line-end="${n.end}"`);
 }
 
-const BLOCK_LEVEL_ONLY = /^(table|html_block|hr)$/;
+const BLOCK_LEVEL_ONLY = /^(table|html_block|hr|math_block)$/;
+/** كتلة معادلة أو مخطط: تُقارَن كاملةً (القديمة والجديدة)، لا كلمةً كلمة داخل نصها. */
+const RICH_FENCE = /^\s*(?:`{3,}|~{3,})\s*(?:math|mermaid)\b/;
+const wholeBlock = (b: Block): boolean => BLOCK_LEVEL_ONLY.test(b.type) || (b.type === 'fence' && RICH_FENCE.test(b.src));
 
 export interface DiffRenderResult {
   html: string;
@@ -419,7 +423,7 @@ export function renderDiff(
         return;
       }
     }
-    if (granularity === 'word' && o.type === n.type && !BLOCK_LEVEL_ONLY.test(n.type)) {
+    if (granularity === 'word' && o.type === n.type && !wholeBlock(n)) {
       const merged = mergeWithMarkers(o.src, n.src);
       const html = md.render(merged, {
         ...env,
@@ -521,7 +525,7 @@ function renderSplit(md: MarkdownIt, oldText: string, newText: string, env: Rend
       const right = renderTableDiff(md, o, n, env, both, words, 'new');
       if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));
     }
-    if (words && o.type === n.type && !BLOCK_LEVEL_ONLY.test(n.type)) {
+    if (words && o.type === n.type && !wholeBlock(n)) {
       const left = markersToHtml(render(markSide(o.src, n.src, 'old'), both, { lineOffset: o.start, noLines: true }));
       const right = markersToHtml(render(markSide(o.src, n.src, 'new'), both, { lineOffset: n.start }));
       if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));

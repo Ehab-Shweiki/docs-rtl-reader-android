@@ -220,3 +220,11 @@ body:not(.commenting) .markdown-body th { -webkit-user-select: none; user-select
 .code-split td.no + td.src { border-inline-end: 1px solid var(--border); }
 .code-split td.src:last-child { border-inline-end: 0; }
 .code-split tr.folded { display: none; }
+
+/* ───────── المعادلات والمخططات ───────── */
+.math-inline { unicode-bidi: isolate; }
+.math-display, .mermaid-block { margin: 0 0 14px; overflow-x: auto; overflow-y: hidden; text-align: center; }
+.math-display .katex-display { margin: 0.4em 0; }
+.math-src, .mermaid-src { text-align: left; }
+.mermaid-svg svg { max-width: 100%; height: auto; }
+.mermaid-error { margin: 6px 0 0; text-align: start; }

@@ -39,6 +39,7 @@ object ViewerRequests {
         .put("colAutoHint", context.getString(R.string.label_col_auto_hint))
         .put("tableReset", context.getString(R.string.label_table_reset))
         .put("done", context.getString(R.string.done))
+        .put("diagramError", context.getString(R.string.label_diagram_error))
 
     /** عروض أعمدة الجداول التي ثبّتها المستخدم في ملف، كما يقرؤها العارض. */
     private fun tableWidths(state: AppState, repoId: String, path: String): JSONObject {

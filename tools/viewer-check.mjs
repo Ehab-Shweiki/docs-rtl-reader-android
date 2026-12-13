@@ -42,6 +42,32 @@ const FILES = {
     'فقرة أخيرة.', //                              21
   ].join('\n') + '\n',
   'src/App.kt': 'package app\n\nfun main() {\n    println("مرحبا")\n}\n',
+  'docs/math.md': [
+    '# معادلات ومخططات', //                                    0
+    '', //                                                     1
+    'الطاقة $E = mc^2$ في سطر عربي، والكسر $`\\frac{a}{b}`$ أيضاً.', // 2
+    '', //                                                     3
+    '$$', //                                                   4
+    '\\int_0^1 x^2\\,dx = \\frac{1}{3}', //                    5
+    '$$', //                                                   6
+    '', //                                                     7
+    '```mermaid', //                                           8
+    'graph LR', //                                             9
+    '  A[البداية] --> B[النهاية]', //                           10
+    '```', //                                                  11
+    '', //                                                     12
+    '```mermaid', //                                           13
+    'graph LR', //                                             14
+    '  A -->', //                                              15
+    '```', //                                                  16
+    '', //                                                     17
+    'It costs $5 and $10.', //                                 18
+    '', //                                                     19
+    '```mermaid', //                                           20
+    'mindmap', //                                              21
+    '  root((جذر))', //                                        22
+    '```', //                                                  23
+  ].join('\n') + '\n',
   'docs/wide.md': [
     '| ID | Description | Path |',
     '|---|---|---|',
@@ -63,9 +89,10 @@ const server = http.createServer((req, res) => {
     if (body === undefined) return res.writeHead(404).end();
     return res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(body);
   }
-  const file = path.join(assets, path.basename(url.pathname));
-  if (!url.pathname.startsWith('/assets/web/') || !fs.existsSync(file)) return res.writeHead(404).end();
-  const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(file)] ?? 'application/octet-stream';
+  const rel = url.pathname.slice('/assets/web/'.length);
+  const file = path.join(assets, rel);
+  if (!url.pathname.startsWith('/assets/web/') || rel.includes('..') || !fs.existsSync(file)) return res.writeHead(404).end();
+  const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' }[path.extname(file)] ?? 'application/octet-stream';
   res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` }).end(fs.readFileSync(file));
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -467,6 +494,51 @@ await check('a tap elsewhere closes the width tools; in comment mode a long pres
 await check('a rendered diff fits its tables too, under their own keys', async () => {
   await open({ kind: 'mdDiff', path: 'docs/guide.md', baseRev: 'old', basePath: 'docs/guide.md', style: tableStyle('screen') });
   assert.equal(await page.evaluate(() => document.querySelector('table').dataset.tw), 'd0');
+});
+
+// ───────── المعادلات والمخططات ─────────
+await check('a document without formulas or diagrams loads neither library', async () => {
+  await open({ kind: 'markdown', path: 'docs/guide.md' });
+  assert.equal(await page.locator('script[src="katex.min.js"], script[src="mermaid.tiny.js"]').count(), 0);
+});
+
+await check('formulas are drawn by KaTeX with its fonts, before the app is told the page is ready', async () => {
+  await open({ kind: 'markdown', path: 'docs/math.md' });
+  assert.equal(await page.locator('.math-inline .katex').count(), 2, 'both inline formulas');
+  assert.equal(await page.locator('.math-display .katex-display').count(), 1);
+  assert.equal(await page.locator('.math-failed').count(), 0);
+  assert.ok(await page.evaluate(() => document.fonts.check('16px KaTeX_Main')), 'the KaTeX font is loaded from the viewer files');
+  assert.equal(await page.locator('p', { hasText: 'It costs' }).locator('.math').count(), 0, 'money is not a formula');
+});
+
+await check('a diagram is drawn by Mermaid; a broken one keeps its text with a line saying why', async () => {
+  const blocks = page.locator('.mermaid-block');
+  assert.equal(await blocks.nth(0).locator('svg').count(), 1);
+  assert.match(await blocks.nth(0).locator('svg').textContent(), /البداية/);
+  assert.equal(await blocks.nth(1).locator('svg').count(), 0);
+  assert.equal(await blocks.nth(1).locator('.mermaid-src').count(), 1, 'the text stays');
+  assert.equal(await blocks.nth(1).locator('.mermaid-error').count(), 1);
+  // الخريطة الذهنية ليست في نسخة Mermaid المصغّرة: تبقى نصاً مع سطر الخطأ
+  assert.equal(await blocks.nth(2).locator('.mermaid-error').count(), 1, 'a mind map is not in the shipped build');
+  assert.equal(await page.locator('body > [id^="dmmd-"], body > svg').count(), 0, "Mermaid's own error box is not left in the page");
+  await shot('8a-math-mermaid');
+});
+
+await check('a formula and a diagram are picked for a comment on their own lines', async () => {
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await clear();
+  await page.locator('.math-display').tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 5, lineEnd: 7 });
+  await page.locator('.mermaid-block').first().tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 9, lineEnd: 12 });
+  await page.evaluate(() => window.viewer.setCommentMode(false));
+});
+
+await check('in the dark theme the diagram is drawn dark', async () => {
+  await open({ kind: 'markdown', path: 'docs/math.md', style: { fontSize: 16, lineHeight: 1.7, wrap: false, theme: 'dark' } });
+  assert.equal(await page.locator('.mermaid-block').first().locator('svg').count(), 1);
+  await shot('8b-math-dark');
+  await open({ kind: 'markdown', path: 'docs/math.md' });
 });
 
 // ───────── المقارنة جنباً إلى جنب ─────────

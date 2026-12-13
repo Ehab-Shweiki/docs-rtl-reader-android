@@ -419,3 +419,25 @@ emulator with a wide screen) and on a phone. The layout is checked in a browser 
 | MT-213 | Comment mode in a side-by-side comparison: tap the old side, then the new side | The old side picks nothing; the new side picks its block with its lines; the comment marks show on the new side | not run |
 | MT-214 | Settings, *Comparison layout: Inline*, on the tablet | Inline even on the wide screen; *Side by side* on the phone shows two narrow columns | not run |
 | MT-215 | With the side panel of changed files open on the tablet | The page is narrower; below 840 px the comparison is inline | not run |
+
+## Formulas and diagrams (P4.3)
+
+A Markdown file with formulas in an Arabic and an English paragraph (`$...$`, `` $`...`$ ``, `$$` lines,
+a ` ```math ` block), a sentence with prices (`$5 and $10`), a ` ```mermaid ` flowchart, a sequence
+diagram and a broken one; and a commit that changes a formula and a diagram. Drawing is checked in a
+browser (7 viewer tests and 5 [viewer checks](README.md#viewer-check),
+[report](reports/2026-12-13-p4.3.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-216 | Open the file | The inline formulas are drawn in place, left to right inside the Arabic line, at the size of the text; the `$$` and ` ```math ` formulas are centered on their own lines | not run |
+| MT-217 | Look at the sentence with prices | `$5 and $10` stays text | not run |
+| MT-218 | Look at the flowchart and the sequence diagram | Drawn as diagrams; a wide one is made smaller to fit the width; Arabic labels read right | not run |
+| MT-219 | Look at the broken diagram | Its text stays, with a red line under it: *The diagram could not be drawn: ...* (in Arabic: *تعذّر رسم المخطط*) | not run |
+| MT-220 | Settings, *Theme: Dark*, back to the file | The diagram is drawn again in dark colours; the formulas take the text colour | not run |
+| MT-221 | Open the file for the first time after starting the app, in flight mode | Formulas and diagrams are drawn: nothing comes from the network; the first diagram takes a moment, the next file is quicker | not run |
+| MT-222 | Comment mode: tap a display formula, then a diagram | The whole block is picked with its source lines (the `$$` lines, the fence lines); the comment mark is shown on it | not run |
+| MT-223 | Compare the commit that changes an inline formula | The old formula struck through, the new one marked as added, each drawn | not run |
+| MT-224 | In the same comparison: the changed display formula and the changed diagram | The old block and the new block drawn whole, one after the other (side by side on a tablet); no marks inside the drawing | not run |
+| MT-225 | A file with a long display formula on a phone | The formula scrolls sideways alone; the page does not | not run |
+| MT-226 | Open a file without formulas or diagrams, then go back and forth in the tab's history | Opens as quickly as before; the place in the file is kept after going back to the file with diagrams | not run |

@@ -184,6 +184,7 @@
     <string name="label_col_auto_hint">يعود العمود ليتبع الجدول</string>
     <string name="label_table_reset">إعادة الجدول</string>
     <string name="done">تم</string>
+    <string name="label_diagram_error">تعذّر رسم المخطط</string>
     <string name="cancelled">أُلغيت العملية</string>
     <string name="more">المزيد</string>
     <string name="just_now">الآن</string>

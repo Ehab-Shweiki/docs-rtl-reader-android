@@ -11,8 +11,10 @@
     "test": "node build.mjs --test && node --test dist-test/*.test.js"
   },
   "dependencies": {
+    "@mermaid-js/tiny": "^12.4.1",
     "diff": "^8.0.2",
     "highlight.js": "^11.11.1",
+    "katex": "^0.19.1",
     "markdown-it": "^14.1.0"
   },
   "devDependencies": {

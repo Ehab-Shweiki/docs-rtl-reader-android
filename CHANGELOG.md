@@ -9,6 +9,19 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.3 Formulas and diagrams
+
+- **Formulas** in Markdown are drawn (KaTeX): `$...$` or `` $`...`$ `` inside a line, left to right
+  inside an Arabic line too; `$$` on their own lines, `$$...$$` and a ` ```math ` block centered on their
+  own lines. A price such as `$5 and $10` stays text.
+- **Diagrams** in a ` ```mermaid ` block are drawn (Mermaid): flowcharts, sequence, class, state, Gantt
+  and the other kinds, except mind maps and architecture diagrams; dark in the dark theme. A diagram
+  that cannot be drawn keeps its text with a line saying why.
+- Both come with the app (nothing from the network) and are loaded only when a document has one; the
+  APK grows from about 2.9 MB to 4.1 MB.
+- A formula or a diagram is picked for a comment on its source lines. In a comparison a changed inline
+  formula is replaced whole, and a changed display formula or diagram is shown old and new, each drawn.
+
 ### P4.4 Side-by-side comparison
 
 - On a wide page (840 px or more: a tablet held sideways, a desktop window) a comparison shows the **old

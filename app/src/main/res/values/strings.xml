@@ -184,6 +184,7 @@
     <string name="label_col_auto_hint">This column follows the table again</string>
     <string name="label_table_reset">Reset table</string>
     <string name="done">Done</string>
+    <string name="label_diagram_error">The diagram could not be drawn</string>
     <string name="cancelled">Cancelled</string>
     <string name="more">More</string>
     <string name="just_now">just now</string>
