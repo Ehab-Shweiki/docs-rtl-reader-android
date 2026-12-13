@@ -9,6 +9,20 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.9 Fit wide tables to the screen
+
+- A table wider than the screen is **fitted to its width**: long text wraps over more lines, the
+  **longest columns are made narrower first** and a short column keeps its width; a long word (a path,
+  an identifier) is broken only when the width cannot be reached otherwise. A new setting, *Wide
+  tables*, chooses **Fit screen** (the default), **Screen ×** with a factor from 1.25 to 3 (1.5 makes
+  the table one and a half screens wide, scrolling, with fewer broken words) or **Scroll** (as before).
+  The padding of a fitted table is a little smaller.
+- A **long press on a column header** (a right click with a mouse) opens width tools for that column:
+  − and +, a handle to drag at its edge, *Auto* (the column follows the table again), *Reset table* and
+  ✓; arrow keys work too. The other columns give way. The widths are **kept per file** (for the last
+  200 files) and come back when the file is opened again. Header text is no longer selectable outside
+  comment mode.
+
 ### P4.8 Search for text inside the files
 
 - The search has a second mode, **Text in files**: a word or a sentence (two letters at least) is searched in

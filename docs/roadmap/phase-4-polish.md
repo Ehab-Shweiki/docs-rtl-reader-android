@@ -14,6 +14,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | <a id="p46"></a>**P4.6** | Sort the repositories on the home screen by date added, last opened or name, in either direction; `lastOpenedAt` recorded when a repository is opened. The order is `RepoSorting` in `core` | ✅ |
 | <a id="p42"></a>**P4.2** | Search for a file or a folder by name inside the open path, at the open commit, also while a comparison is marked (deleted files too). The search is `PathSearch` in `core`; Enter opens the first result, Escape closes | ✅ |
 | <a id="p47"></a>**P4.7** | A long press on a part of the path copies the path **up to that part**, not what follows; on desktop the same action is bound to a right click. The text is chosen by `PathParts` in `core` | ✅ |
+| <a id="p49"></a>**P4.9** | Fit wide tables to the screen: long text wraps so the columns fit the width (or the width times a factor, such as 1.5), the longest columns made narrower first; a long press on a column header (a right click on desktop) changes that column's width, kept per file. The widths are computed in the viewer core (`tables.ts`), the setting and the kept widths are in `core` | ✅ |
 | <a id="p48"></a>**P4.8** | Search for text inside the files of the open path at the open commit; each result shows its line and opens the file at it. The search is in `core` | ✅ |
 | P4.1 | Update repositories in the background on a schedule, with a notification that lists what changed. *What changed since the last check* is decided in `core`; only the schedule and the notification are Android's | ⬜ |
 | P4.3 | KaTeX for formulas and Mermaid for diagrams in the viewer (the viewer bundle, free of Android) | ⬜ |
@@ -29,6 +30,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-13 | P4.9 (fitting tables) added and built before P4.4 | the owner asked for it, then to continue with the suggested steps |
 | 2026-12-10 | P4.2 narrowed to names of files and folders in the open path, and split: the text inside files is P4.8 | the owner asked for a search for a file or a folder inside the open path at any open commit, also while comparing, and to continue with the suggested step (search) |
 | 2026-12-10 | P4.6 (sorting) and P4.7 (copying a path) added; they are built before the steps that were listed first | the owner asked for them |
 | 2026-12-10 | Phase started before phase 3's last exit criterion; every step follows ADR-0007 | the owner asked to continue, and said the app is meant to move to Windows desktop |
@@ -38,6 +40,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
+| this commit | 2026-12-13 | P4.9 | `capWidths`, `fitColumns`, `fitTarget` and the width step in the viewer core (`tables.ts`); in the page (`viewer/tables.ts`): measuring each regular table at its natural and its narrowest width, applying the widths to the first row, the width tools on a long press or a right click (−, +, Auto, Reset table, Done, a drag handle, arrow keys); `TableFit`, `ViewSettings.tableFit` and `tableFactor`, `FileTableWidths` and `TableWidths` in `core`; the *Wide tables* settings; the `tableWidths` message |
 | `a25cc40` | 2026-12-10 | P4.8 | `TextMatcher` (case, Arabic diacritics and elongation, snippet around the match), `TextHit`, `TextFound` and `GitRepo.searchText` (one pass over the tree of a revision under a path, binary and large files, limits, cancelling) in `core`; the *Text in files* mode in `DirScreen` and `DirSearchPane` (the pane is now generic: hint, notes, empty text and a list from the caller) |
 | `9df30c2` | 2026-12-10 | P4.7 | `PathParts` in `core` (the parts of a path, the text a long press copies); `Breadcrumbs` takes `onCopy`, and each part is a `Crumb` (a long press buzzes and copies, the last part included); `AppViewModel.copyToClipboard` |
 | `bc28ac4` | 2026-12-10 | P4.2 | `PathSearch`, `PathHit` and `PathFound` in `core` (names of the files and folders under a path, words all required, a slash matches the path, ghosts for files deleted in a comparison); in `DirScreen`: the magnifier, the search index (`allFiles` and `changedFiles` read once), the results as rows like the tree's (`DirRowItem`, `rowTarget`, shared with the tree), `DirSearchPane` |

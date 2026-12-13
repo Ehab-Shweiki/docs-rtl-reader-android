@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.BuildConfig
 import io.github.ehabshweiki.docsreader.R
+import io.github.ehabshweiki.docsreader.core.TableFit
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.core.ThemeMode
 import java.util.Locale
@@ -65,6 +66,7 @@ fun SettingsScreen(env: ScreenEnv) {
                 Text(stringResource(R.string.wrap_code), Modifier.weight(1f))
                 Switch(checked = s.wrapCode, onCheckedChange = { c -> vm.updateSettings { it.copy(wrapCode = c) } })
             }
+            TableSettings(s.tableFit, s.tableFactor) { fit, factor -> vm.updateSettings { it.copy(tableFit = fit, tableFactor = factor) } }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.show_line_counts), Modifier.weight(1f))
                 Switch(checked = s.showLineCounts, onCheckedChange = { c -> vm.updateSettings { it.copy(showLineCounts = c) } })
@@ -108,4 +110,30 @@ fun SettingsScreen(env: ScreenEnv) {
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/** ملاءمة الجداول العريضة: تمرير كما كانت، أو عرض الشاشة، أو مضاعف منه بمعامل يختاره المستخدم. */
+@Composable
+private fun TableSettings(fit: TableFit, factor: Float, onChange: (TableFit, Float) -> Unit) {
+    Text(stringResource(R.string.tables), style = MaterialTheme.typography.titleSmall)
+    val fits = listOf(TableFit.OFF to R.string.table_fit_off, TableFit.SCREEN to R.string.table_fit_screen, TableFit.FACTOR to R.string.table_fit_factor)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        fits.forEachIndexed { i, (value, label) ->
+            SegmentedButton(
+                selected = fit == value,
+                onClick = { onChange(value, factor) },
+                shape = SegmentedButtonDefaults.itemShape(i, fits.size),
+            ) { Text(stringResource(label), maxLines = 1) }
+        }
+    }
+    if (fit == TableFit.FACTOR) {
+        Text(stringResource(R.string.table_factor, String.format(Locale.ROOT, "%.2f", factor).trimEnd('0').trimEnd('.')))
+        Slider(
+            value = factor,
+            onValueChange = { v -> onChange(fit, (v * 4).roundToInt() / 4f) },
+            valueRange = 1.25f..3f,
+            steps = 6,
+        )
+    }
+    Text(stringResource(R.string.tables_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

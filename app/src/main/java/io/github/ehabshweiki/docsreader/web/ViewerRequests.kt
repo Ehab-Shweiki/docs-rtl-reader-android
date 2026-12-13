@@ -8,7 +8,9 @@ import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.TableWidths
 import io.github.ehabshweiki.docsreader.core.TextDirection
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** طلب عرض جاهز للعارض، مع ما يلزم الواجهة (نسخة الملف لتسجيل «آخر قراءة»). */
@@ -31,6 +33,21 @@ object ViewerRequests {
         .put("fileDeleted", context.getString(R.string.label_file_deleted))
         .put("missing", context.getString(R.string.label_missing))
         .put("folded", context.getString(R.string.label_folded, "{n}"))
+        .put("colNarrower", context.getString(R.string.label_col_narrower))
+        .put("colWider", context.getString(R.string.label_col_wider))
+        .put("colAuto", context.getString(R.string.label_col_auto))
+        .put("colAutoHint", context.getString(R.string.label_col_auto_hint))
+        .put("tableReset", context.getString(R.string.label_table_reset))
+        .put("done", context.getString(R.string.done))
+
+    /** عروض أعمدة الجداول التي ثبّتها المستخدم في ملف، كما يقرؤها العارض. */
+    private fun tableWidths(state: AppState, repoId: String, path: String): JSONObject {
+        val o = JSONObject()
+        for ((key, row) in TableWidths.of(state, repoId, path)) {
+            o.put(key, JSONArray().apply { row.forEach { put(it?.toDouble() ?: JSONObject.NULL) } })
+        }
+        return o
+    }
 
     fun direction(state: AppState, repoId: String, path: String): TextDirection =
         state.directions[AppState.fileKey(repoId, path)] ?: state.settings.defaultDirection
@@ -49,7 +66,12 @@ object ViewerRequests {
         val json = JSONObject()
             .put("rawBase", ViewerWebView.rawBase(entry.id))
             .put("granularity", s.granularity)
-            .put("style", JSONObject().put("fontSize", s.fontSize).put("lineHeight", s.lineHeight.toDouble()).put("wrap", s.wrapCode).put("theme", if (dark) "dark" else "light"))
+            .put(
+                "style",
+                JSONObject().put("fontSize", s.fontSize).put("lineHeight", s.lineHeight.toDouble()).put("wrap", s.wrapCode)
+                    .put("theme", if (dark) "dark" else "light")
+                    .put("tableFit", s.tableFit.name.lowercase()).put("tableFactor", s.tableFactor.toDouble()),
+            )
             .put("labels", labels)
             .put("scrollY", scrollY)
         entry.remote?.let { json.put("repo", JSONObject().put("host", it.host).put("owner", it.owner).put("name", it.name)) }
@@ -69,6 +91,7 @@ object ViewerRequests {
                     .put("path", location.path)
                     .put("rev", commit)
                     .put("direction", dir.name.lowercase())
+                    .put("tableWidths", tableWidths(state, entry.id, location.path))
                 location.anchor?.let { json.put("anchor", it) }
                 location.line?.let { json.put("line", it) }
                 location.lineEnd?.let { json.put("lineEnd", it) }
@@ -88,6 +111,7 @@ object ViewerRequests {
                     .put("rev", commit)
                     .put("basePath", location.basePath ?: location.path)
                     .put("direction", dir.name.lowercase())
+                    .put("tableWidths", tableWidths(state, entry.id, location.path))
                 base?.let { json.put("baseRev", it) }
                 ViewerSpec("$location|$commit|$base|$dir|$s", json, kind, commit, null)
             }

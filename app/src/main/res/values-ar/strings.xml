@@ -153,6 +153,12 @@
     <string name="font_size">حجم الخط: %1$d</string>
     <string name="line_height">ارتفاع السطر: %1$s</string>
     <string name="wrap_code">التفاف أسطر الشيفرة الطويلة</string>
+    <string name="tables">الجداول العريضة</string>
+    <string name="table_fit_off">تمرير</string>
+    <string name="table_fit_screen">عرض الشاشة</string>
+    <string name="table_fit_factor">الشاشة ×</string>
+    <string name="table_factor">عرض الجدول: %1$s × الشاشة</string>
+    <string name="tables_hint">تُضيَّق الأعمدة الطويلة أولاً. والضغط المطوّل على رأس عمود يغيّر عرضه.</string>
     <string name="diff_detail">دقة المقارنة</string>
     <string name="default_direction">اتجاه النص الافتراضي</string>
     <string name="theme">السمة</string>
@@ -167,6 +173,12 @@
     <string name="label_file_deleted">حُذف هذا الملف</string>
     <string name="label_missing">الملف غير موجود في هذه النسخة.</string>
     <string name="label_folded">%1$s سطراً دون تغيير</string>
+    <string name="label_col_narrower">أضيق</string>
+    <string name="label_col_wider">أعرض</string>
+    <string name="label_col_auto">تلقائي</string>
+    <string name="label_col_auto_hint">يعود العمود ليتبع الجدول</string>
+    <string name="label_table_reset">إعادة الجدول</string>
+    <string name="done">تم</string>
     <string name="cancelled">أُلغيت العملية</string>
     <string name="more">المزيد</string>
     <string name="just_now">الآن</string>

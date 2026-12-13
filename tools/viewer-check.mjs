@@ -42,6 +42,16 @@ const FILES = {
     'فقرة أخيرة.', //                              21
   ].join('\n') + '\n',
   'src/App.kt': 'package app\n\nfun main() {\n    println("مرحبا")\n}\n',
+  'docs/wide.md': [
+    '| ID | Description | Path |',
+    '|---|---|---|',
+    '| 1 | A very long description that goes on and on across the whole screen and beyond it | io.github.ehabshweiki.docsreader.core.TableFit |',
+    '| 2 | Short | app/src/main/java/io/github/ehabshweiki/docsreader/ui/SettingsScreen.kt |',
+    '',
+    '| الرقم | الوصف | الملاحظة |',
+    '|---|---|---|',
+    '| ١ | وصف طويل جداً يمتد عبر الشاشة كلها وما بعدها حتى لا يتسع له عرض الهاتف الضيق مهما صغر الخط | ملاحظة قصيرة |',
+  ].join('\n') + '\n',
 };
 FILES['old/docs/guide.md'] = FILES['docs/guide.md'].replace('ولها سطر ثانٍ.', 'ولها سطر قديم.').replace('فقرة أخيرة.\n', '').replace('| أ | 1 |\n', '| أ | 1 |\n| ب | 2 |\n');
 
@@ -342,6 +352,121 @@ await check('the theme the app chooses is the one drawn, whatever the browser pr
   assert.equal(await bg(), 'rgb(13, 17, 23)');
   await open({ kind: 'markdown', path: 'docs/guide.md', style: { fontSize: 16, lineHeight: 1.7, wrap: false, theme: 'light' } });
   assert.equal(await bg(), 'rgb(255, 255, 255)');
+});
+
+// ───────── الجداول: الملاءمة لعرض الشاشة وتغيير عرض عمود ─────────
+const tableStyle = (tableFit, tableFactor = 1.5) => ({ fontSize: 16, lineHeight: 1.7, wrap: false, tableFit, tableFactor });
+/** عروض أعمدة الجدول رقم i، وعرض ما يظهر منه، وعرضه كله. */
+const tableBox = (i) => page.evaluate((i) => {
+  const t = document.querySelectorAll('table')[i];
+  const p = t.parentElement, cs = getComputedStyle(p);
+  return {
+    cols: Array.from(t.rows[0].cells).map((c) => c.getBoundingClientRect().width),
+    client: t.clientWidth, scroll: t.scrollWidth,
+    available: p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+  };
+}, i);
+const sum = (a) => a.reduce((s, x) => s + x, 0);
+const cdp = await page.context().newCDPSession(page);
+async function longPress(locator) {
+  const b = await locator.boundingBox();
+  const at = { x: b.x + b.width / 3, y: b.y + b.height / 2 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  await page.waitForTimeout(750);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+const editing = () => page.evaluate(() => window.viewer._tableEditing());
+
+await open({ kind: 'markdown', path: 'docs/wide.md', style: tableStyle('off') });
+const offBox = await tableBox(0);
+await check('without fitting a wide table keeps its widths and scrolls sideways, as before', async () => {
+  assert.ok(offBox.scroll > offBox.client + 50, `scroll ${offBox.scroll} client ${offBox.client}`);
+  await shot('6a-table-off');
+});
+
+await check('fitted to the screen, the table is as wide as the screen and the short column is not touched', async () => {
+  await open({ kind: 'markdown', path: 'docs/wide.md', style: tableStyle('screen') });
+  const b = await tableBox(0);
+  assert.ok(b.scroll <= b.client + 1, `scroll ${b.scroll} client ${b.client}`);
+  assert.ok(sum(b.cols) <= b.available && sum(b.cols) > b.available - 12, `sum ${sum(b.cols)} available ${b.available}`);
+  // «ID» على عرضه الطبيعي (حشوه أقل بثمانية بكسل)، والعمودان الطويلان يتقاسمان الباقي
+  assert.ok(Math.abs(b.cols[0] - (offBox.cols[0] - 8)) < 1.5, `ID ${b.cols[0]} was ${offBox.cols[0]}`);
+  assert.ok(Math.abs(b.cols[1] - b.cols[2]) < 1.5, `long columns ${b.cols[1]} ${b.cols[2]}`);
+  const rtl = await tableBox(1);
+  assert.ok(rtl.scroll <= rtl.client + 1, 'the Arabic table fits too');
+  await shot('6b-table-screen');
+});
+
+await check('fitted to one and a half screens, the table is that wide and scrolls', async () => {
+  await open({ kind: 'markdown', path: 'docs/wide.md', style: tableStyle('factor', 1.5) });
+  const b = await tableBox(0);
+  const want = b.available * 1.5;
+  assert.ok(sum(b.cols) <= want && sum(b.cols) > want - 12, `sum ${sum(b.cols)} want ${want}`);
+  assert.ok(b.scroll > b.client, 'it scrolls');
+});
+
+await check('a long press on a column header opens the width tools; + widens the column, the others give way', async () => {
+  await open({ kind: 'markdown', path: 'docs/wide.md', style: tableStyle('screen') });
+  const before = await tableBox(0);
+  await longPress(page.locator('table').first().locator('th').nth(1));
+  assert.deepEqual(await editing(), { key: 'v0', col: 1 });
+  assert.equal(await page.locator('.tw-bar').count(), 1);
+  assert.equal(await page.locator('td.tw-col').count(), 2, 'the column is marked');
+  await shot('6c-table-editing');
+  await page.locator('.tw-bar button', { hasText: '+' }).tap();
+  const after = await tableBox(0);
+  assert.ok(after.cols[1] > before.cols[1] + 15, `${before.cols[1]} → ${after.cols[1]}`);
+  assert.ok(after.scroll <= after.client + 1, 'still fits');
+  assert.ok(after.cols[2] < before.cols[2], 'the other long column gave way');
+  await clear();
+  await page.locator('.tw-bar button', { hasText: '✓' }).tap();
+  assert.equal(await editing(), null);
+  assert.equal(await page.locator('.tw-bar').count(), 0);
+  const m = await last('tableWidths');
+  assert.equal(m.path, 'docs/wide.md');
+  assert.equal(m.key, 'v0');
+  assert.equal(m.widths[0], null);
+  assert.ok(Math.abs(m.widths[1] * 16 - after.cols[1]) < 2, `saved ${m.widths[1]}em for ${after.cols[1]}px`);
+  assert.equal(m.widths[2], null);
+});
+
+await check('a saved width comes back when the file is opened again', async () => {
+  await open({ kind: 'markdown', path: 'docs/wide.md', style: tableStyle('screen'), tableWidths: { v0: [null, 12, null] } });
+  const b = await tableBox(0);
+  assert.ok(Math.abs(b.cols[1] - 192) < 1, `${b.cols[1]}`);
+});
+
+await check('dragging the edge of the column changes its width; in an Arabic table dragging left widens', async () => {
+  await open({ kind: 'markdown', path: 'docs/wide.md', style: tableStyle('screen') });
+  await page.locator('table').nth(1).locator('th').nth(1).click({ button: 'right' });
+  assert.deepEqual(await editing(), { key: 'v1', col: 1 }, 'a right click opens the same tools');
+  const before = (await tableBox(1)).cols[1];
+  const h = await page.locator('.tw-handle').boundingBox();
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2 - 40, h.y + h.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const after = (await tableBox(1)).cols[1];
+  assert.ok(Math.abs(after - (before + 40)) < 2, `${before} → ${after}`);
+  await page.keyboard.press('Escape');
+  assert.equal(await editing(), null, 'Escape closes');
+  assert.equal((await last('tableWidths')).key, 'v1');
+});
+
+await check('a tap elsewhere closes the width tools; in comment mode a long press on a header does nothing', async () => {
+  await page.locator('table').first().locator('th').first().click({ button: 'right' });
+  assert.notEqual(await editing(), null);
+  await page.locator('td', { hasText: 'Short' }).tap();
+  assert.equal(await editing(), null);
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await longPress(page.locator('table').first().locator('th').nth(1));
+  assert.equal(await editing(), null);
+  await page.evaluate(() => window.viewer.setCommentMode(false));
+});
+
+await check('a rendered diff fits its tables too, under their own keys', async () => {
+  await open({ kind: 'mdDiff', path: 'docs/guide.md', baseRev: 'old', basePath: 'docs/guide.md', style: tableStyle('screen') });
+  assert.equal(await page.evaluate(() => document.querySelector('table').dataset.tw), 'd0');
 });
 
 assert.deepEqual(errors, [], 'page errors');

@@ -254,7 +254,14 @@ data class ViewSettings(
     /** ترتيب المستودعات في الصفحة الرئيسية، واتجاهه (تصاعدي بمفتاح الترتيب نفسه). */
     val repoSort: RepoSort = RepoSort.ADDED,
     val repoSortAscending: Boolean = true,
+    /** ملاءمة الجداول العريضة: عرض الشاشة، أو العرض مضروباً في tableFactor، أو بلا ملاءمة (تمرير أفقي). */
+    val tableFit: TableFit = TableFit.SCREEN,
+    val tableFactor: Float = 1.5f,
 )
+
+/** كيف يُلاءَم جدول أعرض من الشاشة: تُقصَّر أعمدته الأطول أولاً حتى يبلغ العرض المستهدف. */
+@Serializable
+enum class TableFit { OFF, SCREEN, FACTOR }
 
 /** ما يُعرض من أعداد السطور تحت كل commit في History. */
 @Serializable
@@ -294,6 +301,8 @@ data class AppState(
     val settings: ViewSettings = ViewSettings(),
     /** حساب GitHub المسجَّل، للعرض. الرمز نفسه في مخزن مشفَّر خارج هذه الحالة. */
     val account: Account? = null,
+    /** عروض أعمدة غيّرها المستخدم في جداول ملف: المفتاح repoId + "\u0000" + path. */
+    val tableWidths: Map<String, FileTableWidths> = emptyMap(),
 ) {
     fun repo(id: String?): RepoEntry? = repos.firstOrNull { it.id == id }
 

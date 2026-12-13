@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
         override fun onLink(tabId: String, target: JSONObject, newTab: Boolean) = vm.openLink(tabId, target, newTab)
         override fun onScroll(tabId: String, y: Int) = vm.setScroll(tabId, y)
         override fun onBrokenAnchor(tabId: String, anchor: String) = vm.brokenAnchor(anchor)
+        override fun onTableWidths(tabId: String, path: String, key: String, widths: List<Float?>) =
+            vm.setTableWidths(tabId, path, key, widths)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

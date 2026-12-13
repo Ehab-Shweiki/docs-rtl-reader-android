@@ -175,3 +175,25 @@ tr.cm-sel, tr.cm-has { outline: none; background: none; }
 /* نقاش قُرئ من GitHub */
 .cm-badge.cm-remote { background: #8250df; }
 .cm-badge-row { margin: -8px 0 12px; }
+
+/* ───────── ملاءمة الجداول وتغيير عرض العمود ───────── */
+:root { --tw-col: rgba(9, 105, 218, 0.1); }
+:root[data-theme="dark"] { --tw-col: rgba(68, 147, 248, 0.16); }
+/* جدول يُلاءَم لعرض الشاشة: حشو أفقي أقل، والكلمة الطويلة تنكسر حين لا يتسع العمود لها */
+.markdown-body table.tw-fit th, .markdown-body table.tw-fit td { padding-left: 8px; padding-right: 8px; }
+.markdown-body table.tw-break th, .markdown-body table.tw-break td { overflow-wrap: anywhere; word-break: normal; }
+/* الضغط المطوّل على رأس العمود يغيّر عرضه، فلا يبدأ فيه تحديد النص */
+body:not(.commenting) .markdown-body th { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.markdown-body th.tw-col, .markdown-body td.tw-col { background-image: linear-gradient(var(--tw-col), var(--tw-col)); }
+.tw-host { position: relative; }
+.tw-handle { position: absolute; top: 0; bottom: 0; width: 24px; display: flex; justify-content: flex-end; cursor: col-resize; touch-action: none; }
+.tw-handle::after { content: ''; width: 4px; margin: 3px 0; border-radius: 2px; background: var(--link); }
+.tw-bar {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 10;
+  display: flex; gap: 6px; padding: 6px; border-radius: 24px; white-space: nowrap;
+  background: var(--bg); border: 1px solid var(--border); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+  font: 14px system-ui, sans-serif;
+}
+.tw-bar button { min-width: 40px; height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--code-bg); color: var(--fg); font: inherit; cursor: pointer; }
+.tw-bar button:active { background: var(--border); }
+.markdown-body table.tw-sized tr:first-child > * { box-sizing: border-box; }

@@ -380,3 +380,25 @@ scan are `core` tests (7, [report](reports/2026-12-10-p4.8.md)); the screen is *
 | MT-193 | Search in a repository with a file over 1 MB | A line says how many files over 1 MB were not searched; binary files (images) are not listed | not run |
 | MT-194 | Type, then keep typing quickly, in a large repository | One search runs after the typing stops; the old results stay until the new ones come; no freeze | not run |
 | MT-195 | File filter on Markdown only, search a word that is in a `.kt` file | A line says the filter is on; the `.kt` file is not searched | not run |
+
+## Fitting tables to the screen (P4.9)
+
+A Markdown file with a table of three columns, one with a long sentence and one with a long path
+without spaces, and an Arabic table, opened on a phone held upright. The widths and the width tools
+are checked in a browser (8 [viewer checks](README.md#viewer-check),
+[report](reports/2026-12-13-p4.9.md)); in the app they are **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-196 | Open the file with the default settings (*Wide tables: Fit screen*) | The tables are as wide as the screen and do not scroll sideways; the short column keeps its width, the long ones wrap; a path without spaces breaks inside the word only when it must | not run |
+| MT-197 | Settings, *Wide tables: Screen ×*, move the slider to 1.5, back to the file | The table is one and a half screens wide and scrolls sideways; fewer words are broken | not run |
+| MT-198 | *Wide tables: Scroll* | The table is as before this step: its own widths, scrolling sideways | not run |
+| MT-199 | Long-press the header of the long column | The column is tinted, a handle shows at its edge and a bar at the bottom (−, +, Auto, Reset table, ✓); no text selection starts | not run |
+| MT-200 | Tap + twice, then − | The column grows, the other long columns give way so the table still fits; − narrows it | not run |
+| MT-201 | Drag the handle | The column follows the finger; in the Arabic table dragging to the left widens | not run |
+| MT-202 | Tap ✓, leave the file, open it again (also after closing the app) | The width chosen is kept | not run |
+| MT-203 | Long-press the header again, tap *Auto*, then *Reset table* | The column follows the table again; *Reset table* drops every width fixed in that table | not run |
+| MT-204 | While the bar shows, tap elsewhere in the page | The bar closes; the width is kept | not run |
+| MT-205 | Turn the phone sideways | The tables are fitted again to the new width | not run |
+| MT-206 | In comment mode, long-press a header | Nothing about widths happens; picking a block works as before | not run |
+| MT-207 | Long-press a link inside a table header | The link opens in a new tab, as before | not run |

@@ -7,6 +7,8 @@ import { renderDiff, Granularity } from '../core/diff';
 import { Direction, dominantDirection, stripFrontMatter } from '../core/rtl';
 import { renderCode, renderCodeDiff } from '../core/code';
 import { createComments } from './comments';
+import { createTables, SavedWidths } from './tables';
+import { TableFit } from '../core/tables';
 import { encodePath, isMarkdown, LinkTarget, RepoIdentity, resolveLink, dirname, normalizePath } from '../core/paths';
 
 type Kind = 'markdown' | 'code' | 'image' | 'binary' | 'mdDiff' | 'codeDiff';
@@ -24,7 +26,18 @@ export interface OpenRequest {
   repo: RepoIdentity;
   direction: Direction;
   granularity: Granularity;
-  style: { fontSize: number; lineHeight: number; fontFamily?: string; wrap: boolean; theme?: 'light' | 'dark' };
+  style: {
+    fontSize: number;
+    lineHeight: number;
+    fontFamily?: string;
+    wrap: boolean;
+    theme?: 'light' | 'dark';
+    /** ملاءمة الجداول لعرض الشاشة: بلا، أو العرض نفسه، أو العرض مضروباً في tableFactor. */
+    tableFit?: TableFit;
+    tableFactor?: number;
+  };
+  /** عروض أعمدة ثبّتها المستخدم في جداول هذا الملف (بمضاعفات حجم الخط). */
+  tableWidths?: SavedWidths;
   scrollY?: number;
   anchor?: string;
   line?: number;
@@ -59,6 +72,7 @@ function post(msg: Record<string, unknown>): void {
 }
 
 const comments = createComments(content, post);
+const tables = createTables(content, { post, blocked: () => comments.mode, label: (k, f) => label(k, f) });
 
 function rawUrl(rev: string, path: string): string {
   return `${current!.rawBase}/${encodeURIComponent(rev)}/${encodePath(path)}`;
@@ -95,12 +109,18 @@ function frontMatterHtml(text: string): string {
 }
 
 function setStyle(s: OpenRequest['style']): void {
+  applyStyle(s);
+  tables.layout();
+}
+
+function applyStyle(s: OpenRequest['style']): void {
   const family = s.fontFamily ? `font-family:${String(s.fontFamily).replace(/[;{}<>]/g, '')};` : '';
   userStyle.textContent =
     `.markdown-body{font-size:${Number(s.fontSize) || 16}px;line-height:${Number(s.lineHeight) || 1.7};${family}}` +
     `.code{font-size:${Math.round((Number(s.fontSize) || 16) * 0.82)}px}`;
   document.body.classList.toggle('wrap', !!s.wrap);
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
+  tables.setFit(s.tableFit, s.tableFactor);
 }
 
 /** يضع HTML في الصفحة بعد إصلاح الصور النسبية (حتى داخل HTML الخام) قبل أن يبدأ تحميلها. */
@@ -121,11 +141,13 @@ async function open(req: OpenRequest): Promise<void> {
   current = req;
   changeIndex = -1;
   comments.reset();
-  setStyle(req.style);
+  tables.setDocument({ kind: req.kind, path: req.path, widths: req.tableWidths });
+  applyStyle(req.style);
   document.body.dataset.kind = req.kind;
   try {
     const result = await render(req);
     if (current !== req) return; // طلب أحدث سبقه
+    tables.layout();
     post({ type: 'rendered', token: req.token, ...result });
     restorePosition(req);
   } catch (e) {
@@ -376,7 +398,10 @@ const api = {
   gotoChange,
   scrollToAnchor,
   setStyle,
-  setCommentMode: comments.setMode,
+  setCommentMode: (on: boolean) => {
+    tables.end();
+    comments.setMode(on);
+  },
   setComments: comments.setComments,
   extendSelection: comments.extendSelection,
   addSelection: comments.addSelection,
@@ -384,6 +409,7 @@ const api = {
   removeElement: comments.removeElement,
   clearSelection: comments.clearSelection,
   scrollY: () => Math.round(window.scrollY),
+  _tableEditing: tables._active,
   // للاختبار والتشخيص
   _resolve: (href: string, path: string) => resolveLink(href, path, current?.repo),
   _isMarkdown: isMarkdown,

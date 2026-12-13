@@ -153,6 +153,12 @@
     <string name="font_size">Font size: %1$d</string>
     <string name="line_height">Line height: %1$s</string>
     <string name="wrap_code">Wrap long code lines</string>
+    <string name="tables">Wide tables</string>
+    <string name="table_fit_off">Scroll</string>
+    <string name="table_fit_screen">Fit screen</string>
+    <string name="table_fit_factor">Screen ×</string>
+    <string name="table_factor">Table width: %1$s × the screen</string>
+    <string name="tables_hint">Long columns are made narrower first. A long press on a column header changes its width.</string>
     <string name="diff_detail">Diff detail</string>
     <string name="default_direction">Default text direction</string>
     <string name="theme">Theme</string>
@@ -167,6 +173,12 @@
     <string name="label_file_deleted">This file was deleted</string>
     <string name="label_missing">The file does not exist in this version.</string>
     <string name="label_folded">%1$s unchanged lines</string>
+    <string name="label_col_narrower">Narrower</string>
+    <string name="label_col_wider">Wider</string>
+    <string name="label_col_auto">Auto</string>
+    <string name="label_col_auto_hint">This column follows the table again</string>
+    <string name="label_table_reset">Reset table</string>
+    <string name="done">Done</string>
     <string name="cancelled">Cancelled</string>
     <string name="more">More</string>
     <string name="just_now">just now</string>

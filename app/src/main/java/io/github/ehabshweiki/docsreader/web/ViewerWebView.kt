@@ -83,6 +83,9 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
         fun onLink(tabId: String, target: JSONObject, newTab: Boolean)
         fun onScroll(tabId: String, y: Int)
         fun onBrokenAnchor(tabId: String, anchor: String)
+
+        /** عروض أعمدة جدول غيّرها المستخدم في الملف المعروض (key: v0 للعرض، d0 للمقارنة). */
+        fun onTableWidths(tabId: String, path: String, key: String, widths: List<Float?>)
     }
 
     companion object {
@@ -194,6 +197,11 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
             "link" -> msg.optJSONObject("target")?.let { host.onLink(tabId, it, msg.optBoolean("newTab")) }
             "scroll" -> host.onScroll(tabId, msg.optInt("y"))
             "brokenAnchor" -> host.onBrokenAnchor(tabId, msg.optString("anchor"))
+            "tableWidths" -> {
+                val a = msg.optJSONArray("widths")
+                val widths = (0 until (a?.length() ?: 0)).map { i -> if (a!!.isNull(i)) null else a.optDouble(i).toFloat() }
+                host.onTableWidths(tabId, msg.optString("path"), msg.optString("key"), widths)
+            }
             "select" -> if (ui.commentMode) {
                 val line = msg.optInt("line")
                 val lineEnd = msg.optInt("lineEnd")

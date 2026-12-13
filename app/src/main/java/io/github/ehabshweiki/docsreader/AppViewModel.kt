@@ -45,6 +45,7 @@ import io.github.ehabshweiki.docsreader.core.RepoSort
 import io.github.ehabshweiki.docsreader.core.RepoSorting
 import io.github.ehabshweiki.docsreader.core.ReviewRead
 import io.github.ehabshweiki.docsreader.core.Tab
+import io.github.ehabshweiki.docsreader.core.TableWidths
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.core.TokenSet
 import io.github.ehabshweiki.docsreader.core.UpdateRecord
@@ -528,6 +529,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 workspace = if (ws.tabs.isEmpty()) ws.open(Tab.new(newId(), Location.Home)) else ws,
                 readMarks = s.readMarks.filterKeys { !it.startsWith("$id\u0000") },
                 directions = s.directions.filterKeys { !it.startsWith("$id\u0000") },
+                tableWidths = s.tableWidths.filterKeys { !it.startsWith("$id\u0000") },
             )
         }
         _comments.update { list -> list.filterNot { it.repoId == id } }
@@ -1078,6 +1080,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSettings(f: (ViewSettings) -> ViewSettings) = _state.update { it.copy(settings = f(it.settings)) }
+
+    /** يحفظ عروض أعمدة جدول غيّرها المستخدم في الملف المعروض في التبويب. */
+    fun setTableWidths(tabId: String, path: String, key: String, widths: List<Float?>) {
+        _state.update { s ->
+            val repoId = s.workspace.tabs.firstOrNull { it.id == tabId }?.location?.repoId ?: return@update s
+            if (path.isEmpty()) return@update s
+            TableWidths.set(s, repoId, path, key, widths, System.currentTimeMillis())
+        }
+    }
 
     /**
      * ينسخ نصاً (مساراً) إلى الحافظة. أندرويد 13 فما فوق يعرض تأكيده بنفسه، وما قبله لا يعرض شيئاً فتُظهر الرسالة ما نُسخ.
