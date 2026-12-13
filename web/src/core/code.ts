@@ -189,6 +189,8 @@ export interface CodeOptions {
   /** عدد أسطر السياق حول كل تغيير قبل طيّ الأسطر غير المعدّلة. */
   context?: number;
   labels?: { folded?: (n: number) => string };
+  /** جنباً إلى جنب: القديم في عمودين (الرقم والسطر) والجديد في عمودين، والسطر المعدَّل في صف واحد. */
+  split?: boolean;
 }
 
 /** عرض ملف برمجي كامل بأرقام أسطر قابلة للربط (#L10). */
@@ -212,6 +214,14 @@ interface Row {
   first?: boolean;
 }
 
+/** صف في العرض جنباً إلى جنب: جهة قديمة وجهة جديدة، وإحداهما قد تكون فارغة. */
+interface SplitRow {
+  kind: 'ctx' | 'chg';
+  old?: { no: number; html: string };
+  new?: { no: number; html: string };
+  first?: boolean;
+}
+
 /** مقارنة ملفين برمجيين: عرض موحّد مع إبراز الكلمات المتغيرة داخل السطر وطيّ ما لم يتغير. */
 export function renderCodeDiff(oldText: string, newText: string, path: string, opts: CodeOptions = {}): CodeDiffResult {
   const context = opts.context ?? 3;
@@ -224,13 +234,18 @@ export function renderCodeDiff(oldText: string, newText: string, path: string, o
   const parts = diffArrays(oldLines, newLines);
 
   const rows: Row[] = [];
+  const split: SplitRow[] = [];
   const stats = { added: 0, removed: 0, modified: 0 };
   let oi = 0;
   let ni = 0;
   for (let c = 0; c < parts.length; c++) {
     const p = parts[c];
     if (!p.added && !p.removed) {
-      for (let k = 0; k < p.value.length; k++) rows.push({ kind: 'ctx', oldNo: oi + 1, newNo: ni + 1, html: newHl[ni++] }), oi++;
+      for (let k = 0; k < p.value.length; k++) {
+        split.push({ kind: 'ctx', old: { no: oi + 1, html: oldHl[oi] }, new: { no: ni + 1, html: newHl[ni] } });
+        rows.push({ kind: 'ctx', oldNo: oi + 1, newNo: ni + 1, html: newHl[ni++] });
+        oi++;
+      }
       continue;
     }
     const removed: number[] = [];
@@ -257,11 +272,34 @@ export function renderCodeDiff(oldText: string, newText: string, path: string, o
     }
     stats.removed += removed.length;
     stats.added += added.length;
+    for (let k = 0; k < Math.max(removed.length, added.length); k++) {
+      split.push({
+        kind: 'chg',
+        old: k < removed.length ? { no: removed[k] + 1, html: delHtml[k] } : undefined,
+        new: k < added.length ? { no: added[k] + 1, html: addHtml[k] } : undefined,
+        first: k === 0,
+      });
+    }
     removed.forEach((i, k) => rows.push({ kind: 'del', oldNo: i + 1, html: delHtml[k], first: k === 0 }));
     added.forEach((i, k) => rows.push({ kind: 'add', newNo: i + 1, html: addHtml[k], first: k === 0 && !removed.length }));
   }
 
-  // الأسطر غير المعدّلة البعيدة عن أي تغيير تُطوى
+  if (opts.split) {
+    const body = foldRows(split, context, 4, folded, splitRowHtml);
+    const cols = '<colgroup><col class="no"><col><col class="no"><col></colgroup>';
+    return { html: `<table class="code code-diff code-split" dir="ltr">${cols}<tbody>${body}</tbody></table>`, stats };
+  }
+  return { html: `<table class="code code-diff" dir="ltr"><tbody>${foldRows(rows, context, 3, folded, rowHtml)}</tbody></table>`, stats };
+}
+
+/** الأسطر غير المعدّلة البعيدة عن أي تغيير تُطوى خلف صف يفتحها. */
+function foldRows<R extends { kind: string }>(
+  rows: R[],
+  context: number,
+  span: number,
+  folded: (n: number) => string,
+  html: (r: R, extra: string) => string,
+): string {
   const near = new Array(rows.length).fill(false);
   rows.forEach((row, i) => {
     if (row.kind === 'ctx') return;
@@ -274,15 +312,22 @@ export function renderCodeDiff(oldText: string, newText: string, path: string, o
       let j = i;
       while (j < rows.length && rows[j].kind === 'ctx' && !near[j]) j++;
       const id = foldId++;
-      out.push(`<tr class="fold" data-fold="${id}"><td colspan="3">⋯ ${escapeHtml(folded(j - i))}</td></tr>`);
-      for (let k = i; k < j; k++) out.push(rowHtml(rows[k], ` folded f${id}`));
+      out.push(`<tr class="fold" data-fold="${id}"><td colspan="${span}">⋯ ${escapeHtml(folded(j - i))}</td></tr>`);
+      for (let k = i; k < j; k++) out.push(html(rows[k], ` folded f${id}`));
       i = j;
       continue;
     }
-    out.push(rowHtml(rows[i], ''));
+    out.push(html(rows[i], ''));
     i++;
   }
-  return { html: `<table class="code code-diff" dir="ltr"><tbody>${out.join('')}</tbody></table>`, stats };
+  return out.join('');
+}
+
+function splitRowHtml(r: SplitRow, extra: string): string {
+  const side = (s: SplitRow['old'], mark: string) =>
+    s ? `<td class="no" data-n="${s.no}"></td><td class="src${r.kind === 'chg' ? ` ${mark}` : ''}">${s.html || ' '}</td>` : '<td class="no"></td><td class="src void"></td>';
+  const line = r.new ? ` data-line="${r.new.no - 1}"` : '';
+  return `<tr class="sbs-${r.kind}${r.first ? ' chg' : ''}${extra}"${line}>${side(r.old, 'del')}${side(r.new, 'add')}</tr>`;
 }
 
 function rowHtml(r: Row, extra: string): string {

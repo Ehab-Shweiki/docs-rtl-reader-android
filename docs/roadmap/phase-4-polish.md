@@ -18,7 +18,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | <a id="p48"></a>**P4.8** | Search for text inside the files of the open path at the open commit; each result shows its line and opens the file at it. The search is in `core` | ✅ |
 | P4.1 | Update repositories in the background on a schedule, with a notification that lists what changed. *What changed since the last check* is decided in `core`; only the schedule and the notification are Android's | ⬜ |
 | P4.3 | KaTeX for formulas and Mermaid for diagrams in the viewer (the viewer bundle, free of Android) | ⬜ |
-| P4.4 | Side-by-side diff on wide screens (a desktop window is one) | ⬜ |
+| <a id="p44"></a>**P4.4** | Side-by-side diff on wide screens (a desktop window is one): the old version on one side and the new on the other, block by block for Markdown (changed words marked on their own side, a changed table as two tables) and line by line for code (a changed line and its new form in one row). Automatic from a page 840 px wide, or chosen in the settings. Built in the viewer core (`renderDiff` and `renderCodeDiff` with a layout) | ✅ |
 | P4.5 | Carry the viewer-core fixes made here back to the VS Code extension | ⬜ |
 
 ## Exit criteria
@@ -30,6 +30,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-13 | P4.4 built after P4.9, as the suggested step | the owner asked to continue with the suggested steps |
 | 2026-12-13 | P4.9 (fitting tables) added and built before P4.4 | the owner asked for it, then to continue with the suggested steps |
 | 2026-12-10 | P4.2 narrowed to names of files and folders in the open path, and split: the text inside files is P4.8 | the owner asked for a search for a file or a folder inside the open path at any open commit, also while comparing, and to continue with the suggested step (search) |
 | 2026-12-10 | P4.6 (sorting) and P4.7 (copying a path) added; they are built before the steps that were listed first | the owner asked for them |
@@ -40,7 +41,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-13 | P4.9 | `capWidths`, `fitColumns`, `fitTarget` and the width step in the viewer core (`tables.ts`); in the page (`viewer/tables.ts`): measuring each regular table at its natural and its narrowest width, applying the widths to the first row, the width tools on a long press or a right click (−, +, Auto, Reset table, Done, a drag handle, arrow keys); `TableFit`, `ViewSettings.tableFit` and `tableFactor`, `FileTableWidths` and `TableWidths` in `core`; the *Wide tables* settings; the `tableWidths` message |
+| this commit | 2026-12-13 | P4.4 | `markSide` (one side's own text with only its changes marked) and the `split` layout of `renderDiff` (a row per block; tables through `renderTableDiff` for one side) in the viewer core; `split` in `renderCodeDiff` (four columns, folding shared with the inline view); the page chooses the layout (`auto` from 840 px, `inline`, `split`) and lays it out again when the width crosses the line; the old side is never picked for a comment; `DiffLayout` and `ViewSettings.diffLayout` in `core`; the *Comparison layout* setting |
+| `bbcb34a` | 2026-12-13 | P4.9 | `capWidths`, `fitColumns`, `fitTarget` and the width step in the viewer core (`tables.ts`); in the page (`viewer/tables.ts`): measuring each regular table at its natural and its narrowest width, applying the widths to the first row, the width tools on a long press or a right click (−, +, Auto, Reset table, Done, a drag handle, arrow keys); `TableFit`, `ViewSettings.tableFit` and `tableFactor`, `FileTableWidths` and `TableWidths` in `core`; the *Wide tables* settings; the `tableWidths` message |
 | `a25cc40` | 2026-12-10 | P4.8 | `TextMatcher` (case, Arabic diacritics and elongation, snippet around the match), `TextHit`, `TextFound` and `GitRepo.searchText` (one pass over the tree of a revision under a path, binary and large files, limits, cancelling) in `core`; the *Text in files* mode in `DirScreen` and `DirSearchPane` (the pane is now generic: hint, notes, empty text and a list from the caller) |
 | `9df30c2` | 2026-12-10 | P4.7 | `PathParts` in `core` (the parts of a path, the text a long press copies); `Breadcrumbs` takes `onCopy`, and each part is a `Crumb` (a long press buzzes and copies, the last part included); `AppViewModel.copyToClipboard` |
 | `bc28ac4` | 2026-12-10 | P4.2 | `PathSearch`, `PathHit` and `PathFound` in `core` (names of the files and folders under a path, words all required, a slash matches the path, ghosts for files deleted in a comparison); in `DirScreen`: the magnifier, the search index (`allFiles` and `changedFiles` read once), the results as rows like the tree's (`DirRowItem`, `rowTarget`, shared with the tree), `DirSearchPane` |

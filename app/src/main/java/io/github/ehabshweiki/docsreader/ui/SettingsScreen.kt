@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.BuildConfig
 import io.github.ehabshweiki.docsreader.R
+import io.github.ehabshweiki.docsreader.core.DiffLayout
 import io.github.ehabshweiki.docsreader.core.TableFit
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.core.ThemeMode
@@ -83,6 +84,18 @@ fun SettingsScreen(env: ScreenEnv) {
                     ) { Text(stringResource(label)) }
                 }
             }
+            Text(stringResource(R.string.diff_layout), style = MaterialTheme.typography.titleSmall)
+            val layouts = listOf(DiffLayout.AUTO to R.string.diff_layout_auto, DiffLayout.INLINE to R.string.diff_layout_inline, DiffLayout.SIDE_BY_SIDE to R.string.diff_layout_split)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                layouts.forEachIndexed { i, (value, label) ->
+                    SegmentedButton(
+                        selected = s.diffLayout == value,
+                        onClick = { vm.updateSettings { it.copy(diffLayout = value) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, layouts.size),
+                    ) { Text(stringResource(label), maxLines = 1) }
+                }
+            }
+            Text(stringResource(R.string.diff_layout_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleSmall)
             val themes = listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

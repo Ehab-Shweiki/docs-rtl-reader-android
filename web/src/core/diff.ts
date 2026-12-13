@@ -24,6 +24,9 @@ export interface DiffStats {
 
 export type Granularity = 'word' | 'block';
 
+/** موحّد: التغييرات في مكانها من المستند الجديد. جنباً إلى جنب: القديم في عمود والجديد في آخر. */
+export type DiffLayout = 'inline' | 'split';
+
 // محارف من «منطقة الاستخدام الخاص» في يونيكود تُستعمل علامات مؤقتة داخل نص Markdown.
 const INS_S = '';
 const INS_E = '';
@@ -88,7 +91,8 @@ export function tokenize(s: string): string[] {
   return s.match(WORD_RE) ?? [];
 }
 
-export function mergeWithMarkers(oldSrc: string, newSrc: string): string {
+/** أجزاء المقارنة بين نصين كلمةً كلمة، مع دمج المسافة المنفردة بين تغييرين ليظهرا عبارة واحدة. */
+function changeParts(oldSrc: string, newSrc: string): { added?: boolean; removed?: boolean; value: string }[] {
   const parts = diffArrays(tokenize(oldSrc), tokenize(newSrc));
   // دمج المسافات المنفردة المتساوية بين تغييرين متتاليين حتى يظهر التغيير كعبارة واحدة
   const merged: { added?: boolean; removed?: boolean; value: string }[] = [];
@@ -103,6 +107,11 @@ export function mergeWithMarkers(oldSrc: string, newSrc: string): string {
     }
     merged.push({ added: p.added, removed: p.removed, value });
   }
+  return merged;
+}
+
+export function mergeWithMarkers(oldSrc: string, newSrc: string): string {
+  const merged = changeParts(oldSrc, newSrc);
   // ترتيب كل سلسلة تغييرات: المحذوف أولاً ثم المضاف
   let out = '';
   for (let i = 0; i < merged.length; ) {
@@ -120,6 +129,29 @@ export function mergeWithMarkers(oldSrc: string, newSrc: string): string {
     if (del) out += wrap(del, DEL_S, DEL_E, out === '' || out.endsWith('\n'));
     if (ins) out += wrap(ins, INS_S, INS_E, out === '' || out.endsWith('\n'));
   }
+  return out;
+}
+
+/**
+ * نص جهة واحدة للعرض جنباً إلى جنب: القديم بكلماته المحذوفة معلَّمةً، أو الجديد بالمضافة.
+ * النص هو نص تلك الجهة نفسه حرفاً بحرف، فلا تنكسر بنية قائمة أو فقرة.
+ */
+export function markSide(oldSrc: string, newSrc: string, side: 'old' | 'new'): string {
+  const [s, e] = side === 'old' ? [DEL_S, DEL_E] : [INS_S, INS_E];
+  let out = '';
+  // سلسلة التغيير كلها تُعلَّم مرة واحدة، فتظهر العبارة المحذوفة (أو المضافة) وسماً واحداً
+  let run = '';
+  const flush = () => {
+    if (run) out += wrap(run, s, e, out === '' || out.endsWith('\n'));
+    run = '';
+  };
+  for (const p of changeParts(oldSrc, newSrc)) {
+    if (!p.added && !p.removed) {
+      flush();
+      out += p.value;
+    } else if (side === 'old' ? p.removed : p.added) run += p.value;
+  }
+  flush();
   return out;
 }
 
@@ -200,6 +232,8 @@ function sameRow(a: string[], b: string[]): boolean {
 type RowKind = 'eq' | 'mod' | 'added' | 'removed';
 interface MergedRow {
   cells: string[];
+  /** خلايا الصف القديم لصف معدَّل (والرأس)، لتُعلَّم الكلمات المتغيرة في أي جهة. */
+  old?: string[];
   kind: RowKind;
   /** رقم السطر داخل الجدول الجديد؛ undefined للصف المحذوف (لا وجود له فيه). */
   line?: number;
@@ -220,6 +254,7 @@ function renderTableDiff(
   env: RenderEnv,
   refs: RenderEnv['references'],
   words: boolean,
+  side?: 'old' | 'new',
 ): string | undefined {
   const oLines = o.src.split('\n');
   const nLines = n.src.split('\n');
@@ -230,9 +265,13 @@ function renderTableDiff(
   const cols = nHead.length;
 
   const rows: MergedRow[] = [];
-  const mergeCells = (a: string[], b: string[]) => b.map((cell, i) => (a[i] === cell ? cell : words ? mergeWithMarkers(a[i], cell) : cell));
+  // خلايا صف معدَّل كما تُعرض: مدمجة في العرض الموحّد، أو جهة واحدة جنباً إلى جنب
+  const mergeCells = (a: string[], b: string[]) =>
+    (side === 'old' ? a : b).map((cell, i) =>
+      a[i] === b[i] || !words ? cell : side ? markSide(a[i] ?? '', b[i] ?? '', side) : mergeWithMarkers(a[i], b[i]),
+    );
   const header = nHead.some((c, i) => c !== oHead[i]);
-  rows.push({ cells: header ? mergeCells(oHead, nHead) : nHead, kind: header ? 'mod' : 'eq', line: 0 });
+  rows.push({ cells: nHead, old: oHead, kind: header ? 'mod' : 'eq', line: 0 });
 
   const oBody = oLines.slice(2).map((l) => normalize(l.trim()));
   const nBody = nLines.slice(2).map((l) => normalize(l.trim()));
@@ -271,29 +310,43 @@ function renderTableDiff(
         continue;
       }
       while (r < j) rows.push({ cells: removed[r++], kind: 'removed' });
-      rows.push({ cells: mergeCells(removed[r++], a.cells), kind: 'mod', line: a.line });
+      rows.push({ cells: a.cells, old: removed[r++], kind: 'mod', line: a.line });
     }
     while (r < removed.length) rows.push({ cells: removed[r++], kind: 'removed' });
   }
 
+  // جنباً إلى جنب: الجهة القديمة بلا الصفوف المضافة، والجديدة بلا المحذوفة
+  const shown = rows.filter((r, i) => i === 0 || !(side === 'old' && r.kind === 'added') && !(side === 'new' && r.kind === 'removed'));
+  const cellsOf = (r: MergedRow) => (r.kind === 'mod' || (r.kind === 'eq' && r.old) ? mergeCells(r.old!, r.cells) : r.cells);
   // نص Markdown المدمج: الصف المحذوف كل خلاياه بعلامة الحذف، والمضاف كل خلاياه بعلامة الإضافة
   const src = [
-    '| ' + rows[0].cells.join(' | ') + ' |',
-    nLines[1],
-    ...rows.slice(1).map((r) => {
-      const cells = r.cells.slice(0, cols);
+    '| ' + cellsOf(rows[0]).join(' | ') + ' |',
+    side === 'old' ? oLines[1] : nLines[1],
+    ...shown.slice(1).map((r) => {
+      const cells = cellsOf(r).slice(0, cols);
       while (cells.length < cols) cells.push('');
       const text = r.kind === 'removed' ? cells.map((x) => wrapCell(x, DEL_S, DEL_E)) : r.kind === 'added' && words ? cells.map((x) => wrapCell(x, INS_S, INS_E)) : cells;
       return '| ' + text.join(' | ') + ' |';
     }),
   ].join('\n');
-  const html = markersToHtml(md.render(src, { ...env, references: { ...(refs || {}) }, lineOffset: n.start }));
+  const html = markersToHtml(
+    md.render(src, { ...env, references: { ...(refs || {}) }, lineOffset: n.start, noLines: side === 'old' }),
+  );
   if (html === undefined) return undefined;
+  if (side === 'old') {
+    let k = 0;
+    return html.replace(/<tr([^>]*)>/g, (m, attrs: string) => {
+      const row = shown[k++];
+      const cls = row?.kind === 'removed' ? 'diff-removed' : row?.kind === 'mod' ? 'diff-mod' : '';
+      if (!cls) return m;
+      return /\sclass="/.test(attrs) ? `<tr${attrs.replace(/\sclass="([^"]*)"/, (_c, x: string) => ` class="${x} ${cls}"`)}>` : `<tr${attrs} class="${cls}">`;
+    });
+  }
 
   // صفوف <tr> بالترتيب: الرأس ثم الأجسام. تُصحَّح أرقام أسطرها وتُوسَم بما حدث لها
   let k = 0;
   const fixed = html.replace(/<tr([^>]*)>/g, (_m, attrs: string) => {
-    const row = rows[k++];
+    const row = shown[k++];
     if (!row) return _m;
     let a = attrs.replace(/\sdata-line(?:-end)?="\d+"/g, '').replace(/\sclass="([^"]*)"/, (_c, cls: string) => ` class="${cls}"`);
     const cls = row.kind === 'removed' ? 'diff-removed' : row.kind === 'added' ? 'diff-added' : row.kind === 'mod' ? 'diff-mod' : '';
@@ -322,7 +375,9 @@ export function renderDiff(
   newText: string,
   env: RenderEnv,
   granularity: Granularity = 'word',
+  layout: DiffLayout = 'inline',
 ): DiffRenderResult {
+  if (layout === 'split') return renderSplit(md, oldText, newText, env, granularity);
   // نحلل المستندين كاملين أولاً لجمع تعريفات الروابط المرجعية
   const oldEnv: RenderEnv = { ...env };
   md.parse(oldText, oldEnv);
@@ -421,4 +476,99 @@ export function renderDiff(
   }
 
   return { html: out.join('\n').replace(MARKERS, ''), stats };
+}
+
+// ───────── جنباً إلى جنب ─────────
+
+/** صف من عمودين: الجهة القديمة (بلا أرقام أسطر، فلا تُختار للتعليق) والجديدة. */
+function sbsRow(kind: 'eq' | 'added' | 'removed' | 'modified', oldHtml?: string, newHtml?: string, newLine?: number): string {
+  const cell = (cls: string, html: string | undefined, mark: string) =>
+    html === undefined ? `<div class="${cls} sbs-void"></div>` : `<div class="${cls}${mark}">${html}</div>`;
+  const chg = kind === 'eq' ? '' : ` sbs-chg sbs-${kind}`;
+  const line = newLine !== undefined ? ` data-sbs-line="${newLine}"` : '';
+  return (
+    `<div class="sbs-row${chg}" data-diff="${kind}"${line}>` +
+    cell('sbs-old', oldHtml, kind === 'eq' ? '' : ' sbs-del') +
+    cell('sbs-new', newHtml, kind === 'eq' ? '' : ' sbs-add') +
+    '</div>'
+  );
+}
+
+/**
+ * المقارنة جنباً إلى جنب: الكتل بالمطابقة نفسها، كل كتلة صف؛ في الكتلة المعدّلة تُعلَّم الكلمات
+ * المحذوفة في جهتها القديمة والمضافة في الجديدة، والجدول المعدَّل جدولان يُعلَّم في كلٍّ صفوفه.
+ */
+function renderSplit(md: MarkdownIt, oldText: string, newText: string, env: RenderEnv, granularity: Granularity): DiffRenderResult {
+  const oldEnv: RenderEnv = { ...env };
+  md.parse(oldText, oldEnv);
+  const newEnv: RenderEnv = { ...env };
+  md.parse(newText, newEnv);
+  const oldBlocks = splitBlocks(md, oldText, env);
+  const newBlocks = splitBlocks(md, newText, env);
+  const both = { ...(oldEnv.references || {}), ...(newEnv.references || {}) };
+  const render = (src: string, refs: RenderEnv['references'], extra: Partial<RenderEnv>) =>
+    md.render(src, { ...env, references: { ...(refs || {}) }, ...extra });
+  const oldHtml = (b: Block) => render(b.src, oldEnv.references, { lineOffset: b.start, noLines: true });
+  const newHtml = (b: Block) => render(b.src, newEnv.references, { lineOffset: b.start });
+
+  const stats: DiffStats = { added: 0, removed: 0, modified: 0 };
+  const out: string[] = [];
+  const modified = (o: Block, n: Block) => {
+    stats.modified++;
+    const words = granularity === 'word';
+    if (o.type === 'table' && n.type === 'table') {
+      const left = renderTableDiff(md, o, n, env, both, words, 'old');
+      const right = renderTableDiff(md, o, n, env, both, words, 'new');
+      if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));
+    }
+    if (words && o.type === n.type && !BLOCK_LEVEL_ONLY.test(n.type)) {
+      const left = markersToHtml(render(markSide(o.src, n.src, 'old'), both, { lineOffset: o.start, noLines: true }));
+      const right = markersToHtml(render(markSide(o.src, n.src, 'new'), both, { lineOffset: n.start }));
+      if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));
+    }
+    out.push(sbsRow('modified', oldHtml(o), newHtml(n), n.start));
+  };
+
+  const changes = diffArrays(oldBlocks.map((b) => normalize(b.src)), newBlocks.map((b) => normalize(b.src)));
+  let oi = 0;
+  let ni = 0;
+  for (let c = 0; c < changes.length; c++) {
+    const ch = changes[c];
+    const count = ch.count ?? ch.value.length;
+    if (!ch.added && !ch.removed) {
+      for (let k = 0; k < count; k++) out.push(sbsRow('eq', oldHtml(oldBlocks[oi++]), newHtml(newBlocks[ni++])));
+      continue;
+    }
+    const removed: Block[] = [];
+    const added: Block[] = [];
+    while (c < changes.length && (changes[c].added || changes[c].removed)) {
+      const cc = changes[c];
+      const k = cc.count ?? cc.value.length;
+      for (let i = 0; i < k; i++) {
+        if (cc.removed) removed.push(oldBlocks[oi++]);
+        else added.push(newBlocks[ni++]);
+      }
+      c++;
+    }
+    c--;
+    let r = 0;
+    for (const a of added) {
+      const j = removed.findIndex((o, idx) => idx >= r && o.type === a.type);
+      if (j === -1) {
+        stats.added++;
+        out.push(sbsRow('added', undefined, newHtml(a), a.start));
+        continue;
+      }
+      while (r < j) {
+        stats.removed++;
+        out.push(sbsRow('removed', oldHtml(removed[r++])));
+      }
+      modified(removed[r++], a);
+    }
+    while (r < removed.length) {
+      stats.removed++;
+      out.push(sbsRow('removed', oldHtml(removed[r++])));
+    }
+  }
+  return { html: `<div class="sbs">${out.join('\n').replace(MARKERS, '')}</div>`, stats };
 }

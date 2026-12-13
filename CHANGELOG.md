@@ -9,6 +9,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.4 Side-by-side comparison
+
+- On a wide page (840 px or more: a tablet held sideways, a desktop window) a comparison shows the **old
+  version on one side and the new on the other**. Markdown block by block: unchanged blocks on both
+  sides, a removed or an added block beside a hatched gap, in a changed block the removed words marked
+  on the old side and the added ones on the new side, a changed table as two tables. Code line by line
+  in four columns: a changed line and its new form in one row, long lines wrapped, unchanged runs folded
+  as before. Turning the device or resizing the window switches the layout and keeps the place.
+- A new setting, *Comparison layout*: **Automatic** (the default), **Inline** or **Side by side**.
+- Comments are written on the new side only; the old side is not picked.
+
 ### P4.9 Fit wide tables to the screen
 
 - A table wider than the screen is **fitted to its width**: long text wraps over more lines, the

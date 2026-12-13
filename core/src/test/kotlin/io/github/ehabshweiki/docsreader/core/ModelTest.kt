@@ -1,5 +1,6 @@
 package io.github.ehabshweiki.docsreader.core
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -133,5 +134,13 @@ class ModelTest {
         assertTrue((collapsed[1] as ChangeRow.Folder).collapsed)
         // ملفات ثنائية وحدها: لا أعداد على المجلد
         assertNull((changeRows(listOf(f("x/y.png", null, null)), emptySet())[0] as ChangeRow.Folder).added)
+    }
+
+    @Test
+    fun theComparisonLayoutIsNamedAsTheViewerKnowsIt() {
+        assertEquals(listOf("auto", "inline", "split"), DiffLayout.entries.map { it.viewerValue })
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+        val s = AppState(settings = ViewSettings(diffLayout = DiffLayout.SIDE_BY_SIDE))
+        assertEquals(DiffLayout.SIDE_BY_SIDE, json.decodeFromString(AppState.serializer(), json.encodeToString(AppState.serializer(), s)).settings.diffLayout)
     }
 }

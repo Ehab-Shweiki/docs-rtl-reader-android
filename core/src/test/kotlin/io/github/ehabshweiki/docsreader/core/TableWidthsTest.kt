@@ -49,6 +49,7 @@ class TableWidthsTest {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
         val old = json.decodeFromString(AppState.serializer(), """{"settings":{"fontSize":18}}""")
         assertEquals(TableFit.SCREEN, old.settings.tableFit)
+        assertEquals(DiffLayout.AUTO, old.settings.diffLayout)
         assertEquals(1.5f, old.settings.tableFactor, 0f)
         assertTrue(old.tableWidths.isEmpty())
         val s = TableWidths.set(old.copy(settings = old.settings.copy(tableFit = TableFit.FACTOR, tableFactor = 2f)), "r1", "a.md", "v0", listOf(null, 9.5f), now = 5)

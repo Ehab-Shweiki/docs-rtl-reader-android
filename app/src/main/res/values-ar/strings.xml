@@ -154,6 +154,11 @@
     <string name="line_height">ارتفاع السطر: %1$s</string>
     <string name="wrap_code">التفاف أسطر الشيفرة الطويلة</string>
     <string name="tables">الجداول العريضة</string>
+    <string name="diff_layout">شكل المقارنة</string>
+    <string name="diff_layout_auto">تلقائي</string>
+    <string name="diff_layout_inline">موحّد</string>
+    <string name="diff_layout_split">جنباً إلى جنب</string>
+    <string name="diff_layout_hint">التلقائي يعرض النسخة القديمة والجديدة جنباً إلى جنب حين تكون الصفحة عريضة (جهاز لوحي بالعرض، نافذة سطح المكتب)، وموحّدةً في الهاتف.</string>
     <string name="table_fit_off">تمرير</string>
     <string name="table_fit_screen">عرض الشاشة</string>
     <string name="table_fit_factor">الشاشة ×</string>

@@ -402,3 +402,20 @@ are checked in a browser (8 [viewer checks](README.md#viewer-check),
 | MT-205 | Turn the phone sideways | The tables are fitted again to the new width | not run |
 | MT-206 | In comment mode, long-press a header | Nothing about widths happens; picking a block works as before | not run |
 | MT-207 | Long-press a link inside a table header | The link opens in a new tab, as before | not run |
+
+## Side-by-side comparison (P4.4)
+
+A Markdown file and a code file changed between two commits, opened as comparisons on a tablet (or an
+emulator with a wide screen) and on a phone. The layout is checked in a browser (6 viewer tests and 4
+[viewer checks](README.md#viewer-check), [report](reports/2026-12-13-p4.4.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-208 | On a phone held upright, open the Markdown comparison (setting *Comparison layout: Automatic*) | Inline, as before | not run |
+| MT-209 | Turn the phone (or use a tablet held sideways, 840 dp wide or more) | Side by side: the old version on the side where reading starts (right in an Arabic file), the new on the other; unchanged blocks on both sides, a removed block beside a hatched gap, an added one likewise; in a changed paragraph the removed words are marked on the old side and the added ones on the new side | not run |
+| MT-210 | A changed table | Two tables: the removed row tinted on the old side, the added row on the new side, a changed cell's words marked on their own side | not run |
+| MT-211 | The arrows (next and previous change) | They go from changed row to changed row | not run |
+| MT-212 | Open the code comparison side by side | Four columns: old number, old line, new number, new line; a changed line and its new form in one row with the changed letters marked; long lines wrap; *N unchanged lines* opens a fold | not run |
+| MT-213 | Comment mode in a side-by-side comparison: tap the old side, then the new side | The old side picks nothing; the new side picks its block with its lines; the comment marks show on the new side | not run |
+| MT-214 | Settings, *Comparison layout: Inline*, on the tablet | Inline even on the wide screen; *Side by side* on the phone shows two narrow columns | not run |
+| MT-215 | With the side panel of changed files open on the tablet | The page is narrower; below 840 px the comparison is inline | not run |

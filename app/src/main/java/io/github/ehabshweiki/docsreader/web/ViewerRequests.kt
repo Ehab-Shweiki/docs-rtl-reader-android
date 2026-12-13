@@ -70,7 +70,8 @@ object ViewerRequests {
                 "style",
                 JSONObject().put("fontSize", s.fontSize).put("lineHeight", s.lineHeight.toDouble()).put("wrap", s.wrapCode)
                     .put("theme", if (dark) "dark" else "light")
-                    .put("tableFit", s.tableFit.name.lowercase()).put("tableFactor", s.tableFactor.toDouble()),
+                    .put("tableFit", s.tableFit.name.lowercase()).put("tableFactor", s.tableFactor.toDouble())
+                    .put("diffLayout", s.diffLayout.viewerValue),
             )
             .put("labels", labels)
             .put("scrollY", scrollY)

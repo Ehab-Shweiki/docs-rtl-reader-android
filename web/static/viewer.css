@@ -197,3 +197,26 @@ body:not(.commenting) .markdown-body th { -webkit-user-select: none; user-select
 .tw-bar button { min-width: 40px; height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--code-bg); color: var(--fg); font: inherit; cursor: pointer; }
 .tw-bar button:active { background: var(--border); }
 .markdown-body table.tw-sized tr:first-child > * { box-sizing: border-box; }
+
+/* ───────── المقارنة جنباً إلى جنب ───────── */
+.markdown-body.sbs-mode { max-width: none; }
+.sbs-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.sbs-old, .sbs-new { min-width: 0; padding: 0 12px; border-inline-start: 4px solid transparent; }
+.sbs-old { border-inline-end: 1px solid var(--border); }
+.sbs-old > :last-child, .sbs-new > :last-child { margin-bottom: 8px; }
+.sbs-old > :first-child, .sbs-new > :first-child { margin-top: 8px; }
+.sbs-del { background: var(--diff-removed-bg); border-inline-start-color: var(--diff-removed-line); }
+.sbs-add { background: var(--diff-added-bg); border-inline-start-color: var(--diff-added-line); }
+.sbs-modified .sbs-del, .sbs-modified .sbs-add { background: none; border-inline-start-color: var(--diff-modified-line); }
+.sbs-removed .sbs-del { text-decoration: line-through; text-decoration-color: var(--diff-removed-line); opacity: 0.85; }
+.sbs-void { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--code-bg) 6px 12px); }
+/* الشيفرة جنباً إلى جنب: عمودان متساويان، والأسطر تلتفّ ليبقى السطر ومقابله في صف واحد */
+.code-split { table-layout: fixed; }
+.code-split col.no { width: 3.4em; }
+.code-split td.src { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-split td.src.del { background: var(--diff-removed-bg); box-shadow: inset 3px 0 var(--diff-removed-line); }
+.code-split td.src.add { background: var(--diff-added-bg); box-shadow: inset 3px 0 var(--diff-added-line); }
+.code-split td.src.void { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--code-bg) 6px 12px); }
+.code-split td.no + td.src { border-inline-end: 1px solid var(--border); }
+.code-split td.src:last-child { border-inline-end: 0; }
+.code-split tr.folded { display: none; }

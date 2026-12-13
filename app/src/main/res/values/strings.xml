@@ -154,6 +154,11 @@
     <string name="line_height">Line height: %1$s</string>
     <string name="wrap_code">Wrap long code lines</string>
     <string name="tables">Wide tables</string>
+    <string name="diff_layout">Comparison layout</string>
+    <string name="diff_layout_auto">Automatic</string>
+    <string name="diff_layout_inline">Inline</string>
+    <string name="diff_layout_split">Side by side</string>
+    <string name="diff_layout_hint">Automatic shows the old and the new version side by side when the page is wide (a tablet held sideways, a desktop window), and inline on a phone.</string>
     <string name="table_fit_off">Scroll</string>
     <string name="table_fit_screen">Fit screen</string>
     <string name="table_fit_factor">Screen ×</string>

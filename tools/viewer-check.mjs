@@ -469,6 +469,70 @@ await check('a rendered diff fits its tables too, under their own keys', async (
   assert.equal(await page.evaluate(() => document.querySelector('table').dataset.tw), 'd0');
 });
 
+// ───────── المقارنة جنباً إلى جنب ─────────
+const diffStyle = (diffLayout) => ({ fontSize: 16, lineHeight: 1.7, wrap: false, diffLayout });
+const mdDiff = { kind: 'mdDiff', path: 'docs/guide.md', baseRev: 'old', basePath: 'docs/guide.md' };
+const codeDiff = { kind: 'codeDiff', path: 'docs/guide.md', baseRev: 'old', basePath: 'docs/guide.md' };
+
+await check('automatic layout: inline on a phone, side by side once the page is 840 px wide, and back', async () => {
+  await open({ ...mdDiff, style: diffStyle('auto') });
+  assert.equal(await page.locator('.sbs-row').count(), 0);
+  assert.equal((await last('rendered')).layout, 'inline');
+  await clear();
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await page.waitForFunction(() => window.__msgs.some((m) => m.type === 'rendered' && m.layout === 'split'), null, { timeout: 5000 });
+  assert.ok((await page.locator('.sbs-row').count()) > 3);
+  assert.equal((await last('rendered')).token, token, 'reported under the same request, so the app puts the comment marks back');
+  await shot('7a-md-split');
+  await clear();
+  await page.setViewportSize({ width: 400, height: 760 });
+  await page.waitForFunction(() => window.__msgs.some((m) => m.type === 'rendered' && m.layout === 'inline'), null, { timeout: 5000 });
+  assert.equal(await page.locator('.sbs-row').count(), 0);
+});
+
+await check('side by side, the old side cannot be picked for a comment and the new side is picked on its lines', async () => {
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await open({ ...mdDiff, style: diffStyle('split') });
+  const row = page.locator('.sbs-row.sbs-modified', { hasText: 'ولها سطر' });
+  assert.equal(await row.locator('.sbs-old del').count(), 1, 'the removed word on the old side');
+  assert.equal(await row.locator('.sbs-old ins').count(), 0);
+  assert.equal(await row.locator('.sbs-new ins').count(), 1, 'the added word on the new side');
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await clear();
+  await row.locator('.sbs-old p').tap();
+  assert.equal(await last('select'), undefined);
+  await row.locator('.sbs-new p').tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
+  await page.evaluate(() => window.viewer.setCommentMode(false));
+  const nav = await page.evaluate(() => window.viewer.gotoChange(1));
+  assert.equal(nav.total, await page.locator('.sbs-chg').count(), 'the arrows go from changed row to changed row');
+});
+
+await check('a code diff side by side: the changed line and its new form in one row', async () => {
+  await open({ ...codeDiff, style: diffStyle('split') });
+  assert.equal(await page.locator('table.code-split').count(), 1);
+  const row = page.locator('table.code-split tr', { hasText: 'ولها سطر ثانٍ' });
+  assert.equal(await row.locator('td.src.del').count(), 1);
+  assert.equal(await row.locator('td.src.add').count(), 1);
+  assert.match(await row.locator('td.src.del').innerText(), /قديم/);
+  await shot('7b-code-split');
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await clear();
+  await page.locator('table.code-split tr', { hasText: 'فقرة أخيرة' }).locator('td.src.void').tap();
+  // السطر المضاف يُلتقط من جهته الجديدة، والخلية الفارغة في الجهة القديمة لا تلتقط شيئاً
+  assert.equal(await last('select'), undefined);
+  await page.locator('table.code-split tr', { hasText: 'فقرة أخيرة' }).locator('td.src.add').tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 21, lineEnd: 21 });
+  await page.evaluate(() => window.viewer.setCommentMode(false));
+});
+
+await check('inline chosen in the settings stays inline on a wide page', async () => {
+  await open({ ...mdDiff, style: diffStyle('inline') });
+  assert.equal(await page.locator('.sbs-row').count(), 0);
+  assert.ok((await page.locator('.diff-block').count()) > 0);
+  await page.setViewportSize({ width: 400, height: 760 });
+});
+
 assert.deepEqual(errors, [], 'page errors');
 console.log(`${passed} checks passed`);
 await browser.close();

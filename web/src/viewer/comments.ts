@@ -28,7 +28,7 @@ export function createComments(content: HTMLElement, post: Post) {
   /** العناصر التي يُعلَّق عليها: لها سطور في النسخة المعروضة (لا الكتل المحذوفة في المقارنة). */
   function elements(): HTMLElement[] {
     return Array.from(content.querySelectorAll<HTMLElement>('[data-line]')).filter(
-      (el) => !el.classList.contains('diff-block') && !el.closest('.diff-removed'),
+      (el) => !el.classList.contains('diff-block') && !el.closest('.diff-removed, .sbs-old'),
     );
   }
 
@@ -148,7 +148,8 @@ export function createComments(content: HTMLElement, post: Post) {
   function tap(target: Element): boolean {
     if (!mode) return false;
     // ما حُذف (كتلة أو صف جدول) لا سطر له في النسخة المعروضة، فلا يُلتقط ما يحويه من كتلة
-    if (target.closest('.diff-removed')) return true;
+    // وفي العرض جنباً إلى جنب: الجهة القديمة كلها
+    if (target.closest('.diff-removed, .sbs-old, .src.void')) return true;
     const el = target.closest<HTMLElement>('[data-line]');
     if (!el) return true;
     const picked = el.classList.contains('diff-block') ? el.querySelector<HTMLElement>('[data-line]') : el;

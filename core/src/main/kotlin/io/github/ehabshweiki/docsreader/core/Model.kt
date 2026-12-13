@@ -257,7 +257,22 @@ data class ViewSettings(
     /** ملاءمة الجداول العريضة: عرض الشاشة، أو العرض مضروباً في tableFactor، أو بلا ملاءمة (تمرير أفقي). */
     val tableFit: TableFit = TableFit.SCREEN,
     val tableFactor: Float = 1.5f,
+    /** شكل المقارنة: تلقائي (جنباً إلى جنب في الصفحة العريضة)، موحّد، أو جنباً إلى جنب دائماً. */
+    val diffLayout: DiffLayout = DiffLayout.AUTO,
 )
+
+/** شكل المقارنة في العارض. التلقائي يختار جنباً إلى جنب حين تكون الصفحة 840 بكسلاً فأعرض. */
+@Serializable
+enum class DiffLayout {
+    AUTO, INLINE, SIDE_BY_SIDE;
+
+    /** القيمة التي يفهمها العارض. */
+    val viewerValue: String get() = when (this) {
+        AUTO -> "auto"
+        INLINE -> "inline"
+        SIDE_BY_SIDE -> "split"
+    }
+}
 
 /** كيف يُلاءَم جدول أعرض من الشاشة: تُقصَّر أعمدته الأطول أولاً حتى يبلغ العرض المستهدف. */
 @Serializable

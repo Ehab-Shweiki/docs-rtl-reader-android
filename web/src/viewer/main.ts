@@ -35,6 +35,8 @@ export interface OpenRequest {
     /** ملاءمة الجداول لعرض الشاشة: بلا، أو العرض نفسه، أو العرض مضروباً في tableFactor. */
     tableFit?: TableFit;
     tableFactor?: number;
+    /** المقارنة: موحّدة، أو جنباً إلى جنب، أو تلقائياً (جنباً إلى جنب حين تكون الصفحة عريضة). */
+    diffLayout?: 'auto' | 'inline' | 'split';
   };
   /** عروض أعمدة ثبّتها المستخدم في جداول هذا الملف (بمضاعفات حجم الخط). */
   tableWidths?: SavedWidths;
@@ -62,6 +64,15 @@ const content = document.getElementById('content') as HTMLElement;
 const userStyle = document.getElementById('user-style') as HTMLStyleElement;
 let current: OpenRequest | undefined;
 let changeIndex = -1;
+/** عرض الصفحة الذي تصير عنده المقارنة التلقائية جنباً إلى جنب (فئة النافذة الواسعة في Material). */
+const SPLIT_MIN_WIDTH = 840;
+/** ما عُرضت به المقارنة الحالية؛ undefined لغير المقارنات. */
+let renderedSplit: boolean | undefined;
+
+function splitFor(req: OpenRequest): boolean {
+  const l = req.style?.diffLayout;
+  return l === 'split' || (l !== 'inline' && window.innerWidth >= SPLIT_MIN_WIDTH);
+}
 let suppressScrollReport = false;
 
 function post(msg: Record<string, unknown>): void {
@@ -162,6 +173,7 @@ interface RenderResult {
   dirSource?: 'auto' | 'frontmatter' | 'manual';
   stats?: { added: number; removed: number; modified: number };
   missing?: boolean;
+  layout?: 'split' | 'inline';
 }
 
 async function render(req: OpenRequest): Promise<RenderResult> {
@@ -170,6 +182,9 @@ async function render(req: OpenRequest): Promise<RenderResult> {
     resolveResource: (src) => resolveResource(src, req.rev, req.path),
   });
   content.className = '';
+  const split = splitFor(req);
+  renderedSplit = req.kind === 'mdDiff' || req.kind === 'codeDiff' ? split : undefined;
+  const layout = split ? 'split' : 'inline';
 
   if (req.kind === 'image') {
     content.className = 'image-view';
@@ -204,13 +219,14 @@ async function render(req: OpenRequest): Promise<RenderResult> {
       return { dir, dirSource };
     }
     const oldBody = stripFrontMatter(base ?? '').body;
-    const { html, stats } = renderDiff(md, oldBody, body, { direction: mode }, req.granularity);
+    const { html, stats } = renderDiff(md, oldBody, body, { direction: mode }, req.granularity, layout);
     content.classList.add('diff-mode');
+    if (split) content.classList.add('sbs-mode');
     // ملف محذوف: تظهر نسخته القديمة كلها محذوفة، وصوره تُحمَّل من تلك النسخة
     const deleted = text === undefined;
     const banner = deleted ? noticeHtml('fileDeleted', 'File deleted') : base === undefined ? noticeHtml('fileAdded', 'New file') : '';
     mount(banner + html, deleted ? req.baseRev! : req.rev, deleted ? req.basePath ?? req.path : req.path);
-    return { dir, dirSource, stats };
+    return { dir, dirSource, stats, layout };
   }
 
   // ملفات الشيفرة والنصوص
@@ -225,11 +241,12 @@ async function render(req: OpenRequest): Promise<RenderResult> {
   const [text, base] = await Promise.all([fetchText(req.rev, req.path), fetchText(req.baseRev, req.basePath ?? req.path)]);
   const { html, stats } = renderCodeDiff(base ?? '', text ?? '', req.path, {
     labels: { folded: (n) => label('folded', '{n} unchanged lines').replace('{n}', String(n)) },
+    split,
   });
-  content.className = 'code-view diff-mode';
+  content.className = split ? 'code-view diff-mode sbs-mode' : 'code-view diff-mode';
   const banner = text === undefined ? noticeHtml('fileDeleted', 'File deleted') : base === undefined ? noticeHtml('fileAdded', 'New file') : '';
   content.innerHTML = banner + html;
-  return { stats };
+  return { stats, layout };
 }
 
 function noticeHtml(key: string, fallback: string): string {
@@ -286,6 +303,25 @@ function restorePosition(req: OpenRequest): void {
   setTimeout(() => (suppressScrollReport = false), 150);
 }
 
+/**
+ * المقارنة التلقائية: حين يعبر عرض الصفحة الحد (تدوير الجهاز، تغيير حجم النافذة) يُعاد عرضها
+ * بالشكل الآخر، ويبقى الموضع نفسه نسبةً إلى طول المستند. لا يُعاد العرض في وضع التعليق،
+ * لأن إعادة العرض تُخرج منه والتطبيق لا يعلم.
+ */
+let relayoutTimer: number | undefined;
+window.addEventListener('resize', () => {
+  clearTimeout(relayoutTimer);
+  relayoutTimer = window.setTimeout(async () => {
+    const req = current;
+    if (!req || renderedSplit === undefined || comments.mode || splitFor(req) === renderedSplit) return;
+    const room = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const at = window.scrollY / room;
+    const again: OpenRequest = { ...req, scrollY: undefined, anchor: undefined, line: undefined, lineEnd: undefined };
+    await open(again);
+    if (current === again) window.scrollTo(0, at * Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
+  }, 200);
+});
+
 let scrollTimer: number | undefined;
 window.addEventListener(
   'scroll',
@@ -305,7 +341,7 @@ function flash(el: Element): void {
 
 /** الانتقال إلى التغيير التالي/السابق. يعيد رقم التغيير الحالي وعدد التغييرات. */
 function gotoChange(delta: number): { index: number; total: number } {
-  const blocks = Array.from(content.querySelectorAll<HTMLElement>('.diff-block, tr.chg'));
+  const blocks = Array.from(content.querySelectorAll<HTMLElement>('.diff-block, tr.chg, .sbs-chg'));
   if (!blocks.length) return { index: -1, total: 0 };
   changeIndex = (changeIndex + delta + blocks.length) % blocks.length;
   const b = blocks[changeIndex];
