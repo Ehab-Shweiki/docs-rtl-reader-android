@@ -38,6 +38,8 @@ class ViewerUi {
     var stats by mutableStateOf<DiffStats?>(null)
     /** الاتجاه الفعلي للمستند (rtl/ltr) ومصدره (auto/manual/frontmatter). */
     var dir by mutableStateOf<String?>(null)
+    /** شكل المقارنة المعروضة («inline» أو «split»)؛ null لغير المقارنات. */
+    var layout by mutableStateOf<String?>(null)
     var dirSource by mutableStateOf<String?>(null)
     var changeIndex by mutableIntStateOf(-1)
     var changeTotal by mutableIntStateOf(0)
@@ -213,6 +215,7 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
                 ui.dir = msg.optString("dir").ifEmpty { null }
                 ui.dirSource = msg.optString("dirSource").ifEmpty { null }
                 ui.stats = msg.optJSONObject("stats")?.let { DiffStats(it.optInt("added"), it.optInt("removed"), it.optInt("modified")) }
+                ui.layout = msg.optString("layout").ifEmpty { null }
                 ui.renderCount++
             }
             "error" -> if (msg.optInt("token") == token) {

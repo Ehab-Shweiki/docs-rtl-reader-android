@@ -20,12 +20,14 @@ object PageExport {
      * - مقارنة نسختين: «README.md (a1b2c3d..main).html»، الأقدم أولاً كما في git؛
      * - مقارنة ملفين: «README.md vs guide.md.html».
      * رأس الفرع يُكتب باسم الفرع، وcommit بأول سبعة أحرف، والملف المحلي «local».
+     * بلا تفاصيل المستودع ([details] خطأ): لا فرع ولا commit، فمقارنة نسختين «README.md (changes).html».
      */
-    fun fileName(location: Location, branch: String): String {
+    fun fileName(location: Location, branch: String, details: Boolean = true): String {
         val name = when (location) {
             is Location.File -> baseName(location.path)
             is Location.Diff -> when {
                 location.files -> "${baseName(location.path)} vs ${baseName(location.basePath ?: location.path)}"
+                !details -> "${baseName(location.path)} (changes)"
                 else -> "${baseName(location.path)} (${revLabel(location.baseRev, branch, none = "none")}..${revLabel(location.rev, branch)})"
             }
             else -> "page"

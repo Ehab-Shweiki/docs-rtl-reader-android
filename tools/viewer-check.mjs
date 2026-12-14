@@ -878,12 +878,13 @@ await check('the two versions of the sample to compare: every kind of change sho
 // ───────── التصدير صفحةً (P4.19) ─────────
 let exportId = 0;
 /** يصدّر المعروض كما يفعل التطبيق، ويجمع أجزاء الصفحة. */
-async function exported() {
+async function exported(options = {}) {
   const id = ++exportId;
-  await page.evaluate((id) => window.viewer.exportPage(id, {
+  await page.evaluate(([id, options]) => window.viewer.exportPage(id, {
     head: { title: 'عنوان', lines: ['github.com/o/r', 'الأصل: old'], footer: 'صُدّرت للفحص', lang: 'ar', dir: 'rtl' },
     statLabels: { added: 'أضيف', removed: 'حُذف', modified: 'عُدّل' },
-  }), id);
+    ...options,
+  }), [id, options]);
   await page.waitForFunction((id) => {
     const p = window.__msgs.filter((m) => m.id === id);
     return p.some((m) => m.type === 'exportError') || (p.length > 0 && p.length === p[0].count);
@@ -982,6 +983,61 @@ await check('an exported code comparison keeps its folded lines, and a tap opens
     await p.click('tr.fold');
     const b = await folds();
     assert.ok(b.folds === a.folds - 1 && b.folded < a.folded, `a tap opens them (${JSON.stringify(b)})`);
+  } finally {
+    await ctx.close();
+  }
+});
+
+await check('a comparison is exported in the layout chosen, inline or side by side, and the page shown stays as it was', async () => {
+  const twoVersions = firstVersion('samples/10-compare.md') !== fs.readFileSync(path.join(root, 'samples/10-compare.md'), 'utf8');
+  const base = twoVersions
+    ? { kind: 'mdDiff', path: 'samples/10-compare.md', baseRev: 'old', basePath: 'samples/10-compare.md' }
+    : { ...mdDiff };
+  const shownRows = () => page.evaluate(() => ({ sbs: document.querySelectorAll('#content .sbs-row').length, blocks: document.querySelectorAll('#content .diff-block').length }));
+  for (const [shown, wanted] of [['inline', 'split'], ['split', 'inline']]) {
+    await open({ ...base, style: diffStyle(shown) });
+    await page.waitForFunction(() => document.querySelectorAll('.mermaid-block').length === document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error').length, null, { timeout: 30000 });
+    const before = await shownRows();
+    const html = await exported({ layout: wanted });
+    assert.deepEqual(await shownRows(), before, `the page shown ${shown} did not change`);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('body > div[aria-hidden]').length), 0, 'the hidden copy is gone');
+    const { p, ctx, outside } = await openedAlone(html, 1000);
+    try {
+      assert.deepEqual(outside, [], 'nothing asked from outside the page');
+      const d = await p.evaluate(() => ({
+        sbs: document.querySelectorAll('#content .sbs-row').length,
+        cls: document.querySelector('#content').className,
+        katex: document.querySelectorAll('#content .katex').length,
+        svg: document.querySelectorAll('#content .mermaid-svg svg').length,
+        stats: document.querySelector('.export-stats')?.textContent ?? '',
+      }));
+      if (wanted === 'split') assert.ok(d.sbs > 0 && /sbs-mode/.test(d.cls), `side by side in the page (${JSON.stringify(d)})`);
+      else assert.ok(d.sbs === 0 && !/sbs-mode/.test(d.cls), `inline in the page (${JSON.stringify(d)})`);
+      if (twoVersions) assert.ok(d.katex > 0 && d.svg > 0, `formulas and diagrams drawn in the other layout (${d.katex}, ${d.svg})`);
+      assert.match(d.stats, /^\+\d+ أضيف · ~\d+ عُدّل · −\d+ حُذف$/);
+    } finally {
+      await ctx.close();
+    }
+  }
+});
+
+await check('without the repository\'s details, links to its files keep their text and nothing else', async () => {
+  await open({ kind: 'markdown', path: 'samples/06-links-images.md', repo: { host: 'github.com', owner: 'o', name: 'r' } });
+  // التطبيق لا يكتب سطور المستودع في الرأس حينها
+  const html = await exported({ details: false, head: { title: 'عنوان', footer: 'صُدّرت للفحص', lang: 'ar', dir: 'rtl' } });
+  assert.doesNotMatch(html, /github\.com\/o\/r/, 'no address of the repository in the page');
+  const { p, ctx } = await openedAlone(html, 900);
+  try {
+    const d = await p.evaluate(() => ({
+      hrefs: Array.from(document.querySelectorAll('#content a[href]')).map((a) => a.getAttribute('href')),
+      titled: document.querySelectorAll('#content a[title]').length,
+      bare: document.querySelectorAll('#content a:not([href])').length,
+      loaded: Array.from(document.querySelectorAll('#content img')).every((i) => i.complete && i.naturalWidth > 0),
+    }));
+    assert.ok(d.bare > 0, 'links to files of the repository lose their address');
+    assert.equal(d.titled, 0, 'and their path');
+    assert.ok(d.hrefs.every((h) => h.startsWith('#') || /^https?:\/\//.test(h)), `only anchors and other sites keep theirs: ${d.hrefs}`);
+    assert.ok(d.loaded, 'the images are still inside the page');
   } finally {
     await ctx.close();
   }

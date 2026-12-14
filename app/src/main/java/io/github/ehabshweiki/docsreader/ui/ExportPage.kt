@@ -29,12 +29,13 @@ internal object PageExporter {
     private val SHA = Regex("^[0-9a-f]{40}$")
 
     /**
-     * طلب التصدير للعارض: عنوان الصفحة وسطورها (المستودع والمسار، ونسخة كل جهة بمعرّفها ورسالتها
-     * وتاريخها) وسطر آخرها، وأسماء ما تغيّر. يقرأ git، فيُستدعى خارج الخيط الرئيسي.
+     * طلب التصدير للعارض: عنوان الصفحة وسطر آخرها، وأسماء ما تغيّر، وشكل المقارنة [layout] («inline»
+     * أو «split»، null كما تُعرض). ومع تفاصيل المستودع ([details]): سطور الرأس (المستودع والمسار، ونسخة
+     * كل جهة بمعرّفها ورسالتها وتاريخها) وروابط ملفاته إلى المنصة. يقرأ git، فيُستدعى خارج الخيط الرئيسي.
      */
-    fun request(context: Context, git: GitRepo?, repo: RepoEntry, loc: Location, title: String, rtl: Boolean): JSONObject {
+    fun request(context: Context, git: GitRepo?, repo: RepoEntry, loc: Location, title: String, rtl: Boolean, details: Boolean, layout: String?): JSONObject {
         val lines = ArrayList<String>()
-        lines += repo.remote?.let { "${it.host}/${it.owner}/${it.name}" } ?: repo.name
+        if (details) lines += repo.remote?.let { "${it.host}/${it.owner}/${it.name}" } ?: repo.name
         // جهة: مسارها، واسم فرعها أو وسمها إن لم تكن commit بعينه، ثم commit بمعرّفه ورسالته وتاريخه
         fun side(path: String, rev: String?): String {
             if (rev == LocalFiles.REV) return "$path · ${context.getString(R.string.local_badge)}"
@@ -44,7 +45,7 @@ internal object PageExporter {
             git?.commit(named)?.let { parts += commitLine(it) }
             return parts.joinToString(" · ")
         }
-        when (loc) {
+        if (details) when (loc) {
             is Location.File -> lines += side(loc.path, if (loc.local) LocalFiles.REV else loc.rev)
             is Location.Diff -> {
                 lines += context.getString(R.string.export_new_side, side(loc.path, loc.rev))
@@ -66,7 +67,7 @@ internal object PageExporter {
             .put("added", context.getString(R.string.added))
             .put("removed", context.getString(R.string.removed))
             .put("modified", context.getString(R.string.modified))
-        return JSONObject().put("head", head).put("statLabels", stats)
+        return JSONObject().put("head", head).put("statLabels", stats).put("details", details).apply { if (layout != null) put("layout", layout) }
     }
 
     private fun commitLine(c: CommitInfo): String =

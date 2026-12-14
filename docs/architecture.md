@@ -110,12 +110,17 @@ run (scripts, handlers, frames, forms), points links to the repository's files a
 data, and writes one document with `viewer.css`, its own policy and, for folded code, one script
 allowed by its hash ([export.ts](../web/src/core/export.ts)). It posts the page in parts of 256 KB;
 `PageChunks` joins them. The app shares the file from `cache/exports/` through a `FileProvider`, or
-writes it where the system's picker says; `PageExport` names it.
+writes it where the system's picker says; `PageExport` names it. The request may ask for a
+comparison's other `layout`: the viewer draws it in a hidden copy off the screen, at least 1000 px
+wide for side by side, waits for its formulas and diagrams, exports the copy and removes it. With
+`details: false` (the app's default) the header has no lines, and links to the repository's files
+lose their address and title.
 
 **The files tree beside a file.** `FileTree` in `core` turns the repository's paths at a version,
 and the local files at the branch's tip, into rows: folders first, only the open ones expanded, the
-folders of the open file opened. On a wide screen the panel is beside the viewer
-(`ViewSettings.treePanel`); on a phone it is drawn over it.
+folders of the open file opened. The files screen shows the same tree, its folder marked.
+`SidePanelLayout` puts the panel beside the viewer or the files screen on a wide screen
+(`ViewSettings.treePanel`, one setting for both) and over it on a phone.
 
 **Sign in.** *Sign in with GitHub*: `GitHubAuth` asks GitHub for a short code, the
 user types it on GitHub in the browser, and the app asks every few seconds until the

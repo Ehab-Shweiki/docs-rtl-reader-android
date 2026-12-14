@@ -46,6 +46,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import io.github.ehabshweiki.docsreader.core.FileTree
+import io.github.ehabshweiki.docsreader.core.TreeFile
+import io.github.ehabshweiki.docsreader.core.TreeFolder
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -280,6 +284,45 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         }
     }
 
+    // شجرة ملفات النسخة بجانب المجلد (P4.20): في الشاشة الواسعة بإعدادها، وفي الهاتف فوق القائمة
+    val wide = wideForSidePanel()
+    var overlay by remember(loc) { mutableStateOf(false) }
+    val treeOn = if (wide) s.treePanel else overlay
+    fun toggleTree() {
+        if (wide) vm.updateSettings { it.copy(treePanel = !it.treePanel) } else overlay = !overlay
+    }
+    val tree = rememberFileTree(env, repo, loc.rev, treeOn)
+    var treeOpen by rememberTreeOpen(repo.id, loc.rev, FileTree.ancestors(loc.path) + listOfNotNull(loc.path.ifEmpty { null }))
+    fun treeTarget(f: TreeFile) = Location.File(repo.id, f.path, if (f.local) null else loc.rev, local = f.local)
+    fun treeSide(f: TreeFile) = CompareSide(repo.id, f.path, if (f.local) null else loc.rev, local = f.local)
+    val treePanel: @Composable (Modifier) -> Unit = { m ->
+        FileTreePanel(
+            tree = tree,
+            selected = loc.path,
+            open = treeOpen,
+            onToggle = { p -> treeOpen = if (p in treeOpen) treeOpen - p else treeOpen + p },
+            onExpandAll = { tree?.let { treeOpen = it.folders } },
+            onCollapseAll = { treeOpen = emptySet() },
+            onOpen = { f ->
+                overlay = false
+                if (picking != null) vm.finishComparePick(treeSide(f)) else vm.navigate(treeTarget(f))
+            },
+            menu = { r, close ->
+                val done = { close(); overlay = false }
+                when (r) {
+                    is TreeFolder -> {
+                        val folder = loc.copy(path = r.path, search = null, searchInText = false)
+                        DropdownMenuItem(text = { Text(stringResource(R.string.open_folder)) }, onClick = { done(); vm.navigate(folder) })
+                        EntryMenuItems(vm, repo.branch, null, picking, folder, r.path, done)
+                    }
+                    is TreeFile -> EntryMenuItems(vm, repo.branch, treeSide(r), picking, treeTarget(r), r.path, done)
+                }
+            },
+            onHide = ::toggleTree,
+            modifier = m,
+        )
+    }
+
     val tipLabel = data?.tip?.let { shortSha(it) }
     ScreenScaffold(
         title = if (loc.path.isEmpty()) repo.name else baseName(loc.path),
@@ -307,12 +350,16 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             }) { Icon(Icons.Filled.History, stringResource(R.string.history)) }
             FilesOptions(env, withViewToggle = false, withCounts = loc.mark)
             RepoMenu(
+                treeShown = treeOn,
+                onTree = ::toggleTree,
                 onBranch = if (loc.rev == null) ({ branchDialog = true }) else null,
                 onAddLocal = if (showLocal) ({ pickLocal.launch(arrayOf("*/*")) }) else null,
                 onStorage = { storageDialog = true },
             )
         },
     ) {
+      SidePanelLayout(treeOn, wide, onDismiss = { overlay = false }, panel = treePanel, modifier = Modifier.weight(1f).fillMaxWidth()) {
+       Column(Modifier.fillMaxSize()) {
         Breadcrumbs(repo.name, loc.path, onOpen = { path -> vm.navigate(loc.copy(path = path)) }, onCopy = vm::copyToClipboard)
         HorizontalDivider()
         picking?.let { p -> ComparePickBar(baseName(p.path), onCancel = vm::cancelComparePick) }
@@ -436,7 +483,11 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 }
             }
         }
+       }
+      }
     }
+    // يُسجَّل بعد غيره: اللوحة فوق القائمة تُطوى أولاً
+    BackHandler(enabled = overlay && !wide) { overlay = false }
     if (storageDialog) StorageDialog(repo, vm.repos.dirFor(repo), vm.repos.localDirFor(repo), onCopy = vm::copyToClipboard, onDismiss = { storageDialog = false })
     deleteLocal?.let { e ->
         DeleteLocalDialog(e.name, onDismiss = { deleteLocal = null }) {
@@ -739,15 +790,20 @@ private fun Crumb(text: String, current: Boolean, onClick: () -> Unit, onLongCli
 }
 
 /**
- * قائمة المستودع في شاشة الملفات (⋮): تبديل الفرع (على رأس الفرع فقط)، وإضافة ملفات محلية إلى المجلد
+ * قائمة المستودع في شاشة الملفات (⋮): شجرة الملفات الجانبية، وتبديل الفرع (على رأس الفرع فقط)، وإضافة ملفات محلية إلى المجلد
  * المفتوح (على رأس الفرع، لا في مقارنة)، ومكان الحفظ على الجهاز.
  */
 @Composable
-private fun RepoMenu(onBranch: (() -> Unit)?, onAddLocal: (() -> Unit)?, onStorage: () -> Unit) {
+private fun RepoMenu(treeShown: Boolean, onTree: () -> Unit, onBranch: (() -> Unit)?, onAddLocal: (() -> Unit)?, onStorage: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (treeShown) R.string.hide_files_tree else R.string.show_files_tree)) },
+                leadingIcon = { Icon(Icons.Outlined.AccountTree, null) },
+                onClick = { open = false; onTree() },
+            )
             if (onBranch != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.switch_branch)) },

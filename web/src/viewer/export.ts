@@ -10,6 +10,13 @@ export interface ExportRequest {
   head: ExportHead;
   /** أسماء ما تغيّر بلغة التطبيق؛ بدونها لا يُكتب سطر ما تغيّر. */
   statLabels?: { added: string; removed: string; modified: string };
+  /** شكل المقارنة في الصفحة؛ بدونه كما تُعرض. */
+  layout?: 'inline' | 'split';
+  /**
+   * تفاصيل المستودع: روابط ملفاته إلى صفحاتها على المنصة. false: تبقى نصوص الروابط بلا عنوان
+   * ولا مسار، فلا يظهر من أي مستودع هي (الرأس يكتبه التطبيق بلا تفاصيل أيضاً). الافتراض true.
+   */
+  details?: boolean;
 }
 
 export interface ExportSource {
@@ -39,7 +46,7 @@ const STATE_CLASSES = ['cm-has', 'cm-sel', 'line-hl', 'flash', 'tw-col', 'tw-hos
 export async function buildExport(src: ExportSource, req: ExportRequest): Promise<string> {
   const clone = src.content.cloneNode(true) as HTMLElement;
   clean(clone);
-  rewriteLinks(clone, src);
+  rewriteLinks(clone, req.details === false ? { ...src, repo: undefined, hidePaths: true } : src);
   await inlineImages(clone);
   const css = [await text('viewer.css'), src.userCss];
   if (clone.querySelector('.katex')) css.push(await katexCss());
@@ -97,7 +104,7 @@ function clean(root: HTMLElement): void {
  * المستودع تصير روابطها على المنصة بنسخة المعروض. ملف محلي أو مستودع بلا منصة معروفة: يبقى نص
  * الرابط بلا عنوان، ومساره في تلميحه.
  */
-function rewriteLinks(root: HTMLElement, src: ExportSource): void {
+function rewriteLinks(root: HTMLElement, src: ExportSource & { hidePaths?: boolean }): void {
   root.querySelectorAll<HTMLAnchorElement>('a[href]').forEach((a) => {
     const t = resolveLink(a.getAttribute('href') ?? '', src.path, src.repo);
     if (t.kind === 'anchor') return;
@@ -118,7 +125,7 @@ function rewriteLinks(root: HTMLElement, src: ExportSource): void {
       a.setAttribute('rel', 'noopener noreferrer');
     } else {
       a.removeAttribute('href');
-      if (t.kind === 'repo') a.setAttribute('title', t.path);
+      if (t.kind === 'repo' && !src.hidePaths) a.setAttribute('title', t.path);
     }
   });
 }

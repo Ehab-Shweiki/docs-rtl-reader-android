@@ -669,3 +669,19 @@ of an exported page are tested on the JVM, and the export in the viewer in Chrom
 | MT-336 | Export `samples/06-links-images.md` of a repository cloned from GitHub, open it without a connection, then tap a link to another file of the repository | The images show without a connection; with a connection the link opens the file on github.com at the commit shown | not run |
 | MT-337 | In the dark theme, export `samples/03-diagrams.md` | The page is dark, the diagrams as shown | not run |
 | MT-338 | Open an image of the repository, then its ⋮ | No *Export as an HTML page…* | not run |
+
+## The files tree in every folder, *Expand all*, the export's options (P4.20)
+
+This repository on a phone, and on a tablet (or a window wider than 720 dp). The export's options are
+tested in the viewer in Chromium and the file's name on the JVM ([report](reports/2026-12-14-p4.20.md));
+in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-339 | Open `samples/01-text.md`, show the files tree, tap the button that expands all, then the one that folds all | Every folder opens, then all fold; the buttons are at the top of the panel beside «الملفات (n)» | not run |
+| MT-340 | On a phone, open the folder `samples/code` with no file open, ⋮ -> *Show the files tree*; on a tablet the same, then open a file | On the phone the panel slides over the files screen, `samples` and `code` opened, `code` marked; a tap outside and Back close it. On the tablet it stays beside the files screen and beside the file opened next; *Hide the files tree* in either ⋮ hides it in both | not run |
+| MT-341 | In that panel, tap a file; tap a folder's row; a long press on a folder, then on a file | The file opens; the folder opens and folds under its row; a folder's menu has *Open the folder*, *Open in new tab*, *Copy path*; a file's has *Open in new tab*, *Compare with another file…*, *Copy path* | not run |
+| MT-342 | A long press on `samples/01-text.md` -> *Compare with another file…*, then tap `10-compare.md` in the side tree | The comparison of the two files opens, as from the list | not run |
+| MT-343 | History -> a long press on a commit -> *All files of this commit…*, then the tree from the ⋮ | The files of that commit; a tap opens a file at that commit | not run |
+| MT-344 | On a phone, compare `samples/10-compare.md` with its first version (inline), ⋮ -> *Export as an HTML page…*: choose *Side by side*, then *Share*; again on a tablet showing it side by side, choosing *Inline* | The dialog shows the layout with the one shown chosen; the page is in the layout chosen, with formulas and diagrams; the comparison on the screen did not change | not run |
+| MT-345 | Export a comparison of versions with the repository's details unchecked (as it starts), then again with them checked | Unchecked: the header has the file's name and what changed only, links to the repository's files are plain text, the name is `10-compare.md (changes).html`. Checked: the repository, the two sides, links to its platform and the name with the versions, as in P4.19; the choice is kept for the next export | not run |

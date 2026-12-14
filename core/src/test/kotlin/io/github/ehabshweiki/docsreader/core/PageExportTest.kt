@@ -23,6 +23,13 @@ class PageExportTest {
     }
 
     @Test
+    fun withoutTheRepositorysDetailsTheNameSaysNoVersion() {
+        assertEquals("a.md (changes).html", PageExport.fileName(Location.Diff("r", "docs/a.md", null, baseRev = sha), "feature/secret", details = false))
+        assertEquals("README.md.html", PageExport.fileName(Location.File("r", "docs/README.md", sha), "main", details = false))
+        assertEquals("a.md vs b.md.html", PageExport.fileName(Location.Diff("r", "x/a.md", sha, baseRev = "main", basePath = "y/b.md", files = true), "main", details = false))
+    }
+
+    @Test
     fun theNameIsSafeOnEveryFileSystem() {
         assertEquals("a_b_c_d_e_f_g_h_.md (feat_x..main).html", PageExport.fileName(Location.Diff("r", "a\\b:c*d?e\"f<g>h|.md", null, baseRev = "feat/x"), "main"))
         assertEquals("page", PageExport.safeName(" . "))

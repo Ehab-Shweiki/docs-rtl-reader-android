@@ -6,6 +6,20 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.20 The files tree in every folder; the export's layout and the repository's details
+
+- **Expand all** in the files tree beside a file, beside the button that folds all.
+- **The files tree in any folder**, with no file open: *Show the files tree* in the ⋮ of the files
+  screen; beside it on a tablet (the same setting as beside a file), over it on a phone. The folder
+  open is marked; a long press gives the files screen's menus.
+- **Export inline or side by side**: the export's dialog asks for a comparison's layout, the one
+  shown chosen first; the screen does not change.
+- **The repository's details are left out** of an exported page unless *Include the repository's
+  details* is checked (kept): with them off, the header has the file's name and what changed, links
+  to the repository's files keep their text with no address, and the file is `x (changes).html`.
+- **For developers:** `SidePanelLayout`, `rememberFileTree` and `rememberTreeOpen` in the app;
+  `layout` and `details` in the viewer's export request; `PageExport.fileName(…, details)`.
+
 ### P4.19 Forward; the files tree beside a file; a page exported to share
 
 - **Forward** beside Back: an arrow in the bar once the tab has gone back, Alt+→ and the mouse's

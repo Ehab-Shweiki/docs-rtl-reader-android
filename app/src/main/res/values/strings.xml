@@ -377,7 +377,8 @@
     <string name="open_folder">Open the folder</string>
     <string name="export_page">Export as an HTML page…</string>
     <string name="export_title">Export as an HTML page</string>
-    <string name="export_note">One HTML file that opens in any browser, without this app: what is shown here with its colours, the deleted text struck through, the layout of the comparison, and its images and formulas inside the file. Links to files of the repository go to its page on the platform.</string>
+    <string name="export_note">One HTML file that opens in any browser, without this app: what is shown here with its colours, the deleted text struck through, and its images and formulas inside the file.</string>
+    <string name="export_details">Include the repository\'s details: its name, the branches and commits compared, and links to its files on the platform</string>
     <string name="export_share">Share</string>
     <string name="export_save">Save to the device…</string>
     <string name="export_saved">The page was saved</string>

@@ -377,7 +377,8 @@
     <string name="open_folder">فتح المجلد</string>
     <string name="export_page">تصدير صفحة HTML…</string>
     <string name="export_title">تصدير صفحة HTML</string>
-    <string name="export_note">ملف HTML واحد يُفتح في أي متصفح دون هذا التطبيق: المعروض هنا بألوانه، والمحذوف مشطوباً، وشكل المقارنة، وصوره ومعادلاته داخل الملف. روابط ملفات المستودع تذهب إلى صفحتها على المنصة.</string>
+    <string name="export_note">ملف HTML واحد يُفتح في أي متصفح دون هذا التطبيق: المعروض هنا بألوانه، والمحذوف مشطوباً، وصوره ومعادلاته داخل الملف.</string>
+    <string name="export_details">تضمين تفاصيل المستودع: اسمه، والفروع والـ commits المقارَنة، وروابط ملفاته على المنصة</string>
     <string name="export_share">مشاركة</string>
     <string name="export_save">حفظ على الجهاز…</string>
     <string name="export_saved">حُفظت الصفحة</string>

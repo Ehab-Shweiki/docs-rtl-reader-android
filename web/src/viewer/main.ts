@@ -144,8 +144,11 @@ function applyStyle(s: OpenRequest['style']): void {
   tables.setFit(s.tableFit, s.tableFactor);
 }
 
-/** يضع HTML في الصفحة بعد إصلاح الصور النسبية (حتى داخل HTML الخام) قبل أن يبدأ تحميلها. */
-function mount(html: string, rev: string, path: string): void {
+/**
+ * يضع HTML في [el] (الصفحة نفسها، أو نسخة مخفية للتصدير) بعد إصلاح الصور النسبية (حتى داخل HTML
+ * الخام) قبل أن يبدأ تحميلها.
+ */
+function mount(html: string, rev: string, path: string, el: HTMLElement = content): void {
   const tpl = document.createElement('template');
   tpl.innerHTML = html;
   tpl.content.querySelectorAll('img[src], source[srcset]').forEach((el) => {
@@ -154,9 +157,9 @@ function mount(html: string, rev: string, path: string): void {
     const r = resolveResource(src, rev, path);
     if (r) el.setAttribute(attr, r);
   });
-  content.textContent = ''; // replaceChildren غير متاحة في WebView قبل Chrome 86
-  content.appendChild(tpl.content);
-  linkBase = { rev, path };
+  el.textContent = ''; // replaceChildren غير متاحة في WebView قبل Chrome 86
+  el.appendChild(tpl.content);
+  if (el === content) linkBase = { rev, path };
 }
 
 /** المستند المعروض (لا شكله): البحث داخله يبقى إن أُعيد عرضه هو نفسه (إعداد تغيّر)، ويُمحى إن فُتح غيره. */
@@ -218,14 +221,19 @@ interface RenderResult {
   layout?: 'split' | 'inline';
 }
 
-async function render(req: OpenRequest): Promise<RenderResult> {
+/**
+ * يرسم [req] في [el]: الصفحة نفسها، أو عنصر مخفي يُصدَّر منه المستند بشكل مقارنة آخر ([split]) دون
+ * أن يتغيّر ما يراه المستخدم.
+ */
+async function render(req: OpenRequest, el: HTMLElement = content, split: boolean = splitFor(req)): Promise<RenderResult> {
   const md = createRenderer({
     allowHtml: true,
     resolveResource: (src) => resolveResource(src, req.rev, req.path),
   });
+  const shown = el.id === 'content'; // الصفحة نفسها، لا نسخة التصدير
+  const content = el; // ما يلي يكتب في [el]
   content.className = '';
-  const split = splitFor(req);
-  renderedSplit = req.kind === 'mdDiff' || req.kind === 'codeDiff' ? split : undefined;
+  if (shown) renderedSplit = req.kind === 'mdDiff' || req.kind === 'codeDiff' ? split : undefined;
   const layout = split ? 'split' : 'inline';
 
   if (req.kind === 'image') {
@@ -243,7 +251,7 @@ async function render(req: OpenRequest): Promise<RenderResult> {
       fetchText(req.rev, req.path),
       req.kind === 'mdDiff' ? fetchText(req.baseRev, req.basePath ?? req.path) : Promise.resolve(undefined),
     ]);
-    if (text === undefined && req.kind === 'markdown') return missing();
+    if (text === undefined && req.kind === 'markdown') return missing(content);
     const newText = text ?? '';
     const { body, frontMatter } = stripFrontMatter(newText);
     let mode: Direction = req.direction;
@@ -255,9 +263,9 @@ async function render(req: OpenRequest): Promise<RenderResult> {
     const dir = mode === 'auto' ? dominantDirection(body.trim() ? body : stripFrontMatter(base ?? '').body) : mode;
     content.className = 'markdown-body';
     content.setAttribute('dir', dir);
-    comments.setSource(body);
+    if (shown) comments.setSource(body);
     if (req.kind === 'markdown') {
-      mount(frontMatterHtml(newText) + md.render(body, { direction: mode }), req.rev, req.path);
+      mount(frontMatterHtml(newText) + md.render(body, { direction: mode }), req.rev, req.path, content);
       return { dir, dirSource };
     }
     const oldBody = stripFrontMatter(base ?? '').body;
@@ -267,14 +275,14 @@ async function render(req: OpenRequest): Promise<RenderResult> {
     // ملف محذوف: تظهر نسخته القديمة كلها محذوفة، وصوره تُحمَّل من تلك النسخة
     const deleted = text === undefined;
     const banner = deleted ? noticeHtml('fileDeleted', 'File deleted') : base === undefined ? noticeHtml('fileAdded', 'New file') : '';
-    mount(banner + html, deleted ? req.baseRev! : req.rev, deleted ? req.basePath ?? req.path : req.path);
+    mount(banner + html, deleted ? req.baseRev! : req.rev, deleted ? req.basePath ?? req.path : req.path, content);
     return { dir, dirSource, stats, layout };
   }
 
   // ملفات الشيفرة والنصوص
   if (req.kind === 'code') {
     const text = await fetchText(req.rev, req.path);
-    if (text === undefined) return missing();
+    if (text === undefined) return missing(content);
     content.className = 'code-view';
     content.innerHTML = text.length > 2_000_000 ? `<pre class="plain" dir="ltr">${escapeHtml(text)}</pre>` : renderCode(text, req.path);
     return {};
@@ -295,9 +303,9 @@ function noticeHtml(key: string, fallback: string): string {
   return `<div class="notice">${escapeHtml(label(key, fallback))}</div>`;
 }
 
-function missing(): RenderResult {
-  content.className = '';
-  content.innerHTML = noticeHtml('missing', 'File not found in this version');
+function missing(el: HTMLElement): RenderResult {
+  el.className = '';
+  el.innerHTML = noticeHtml('missing', 'File not found in this version');
   return { missing: true };
 }
 
@@ -495,18 +503,37 @@ const EXPORT_CHUNK = 256 * 1024;
  * أو سبب الفشل ({type:'exportError', id, message}).
  */
 async function exportPage(id: number, req: ExportRequest): Promise<void> {
+  let other: HTMLElement | undefined;
   try {
     const shown = current;
     if (!shown || !linkBase) throw new Error('nothing shown');
+    let source = content;
+    let stats = shownStats;
+    // مقارنة تُصدَّر بالشكل الآخر: تُرسم في نسخة مخفية، والمعروض لا يتغيّر
+    const split = req.layout === undefined ? undefined : req.layout === 'split';
+    if (split !== undefined && renderedSplit !== undefined && split !== renderedSplit) {
+      other = document.createElement('div');
+      other.setAttribute('aria-hidden', 'true');
+      other.style.cssText = `position:absolute;left:-20000px;top:0;visibility:hidden;width:${split ? Math.max(1000, content.clientWidth) : content.clientWidth}px`;
+      document.body.appendChild(other);
+      const result = await render(shown, other, split);
+      if (current !== shown) throw new Error('another document was opened');
+      const theme = shown.style?.theme === 'dark' ? 'dark' : 'light';
+      if (other.classList.contains('markdown-body') && other.querySelector(RICH_SELECTOR)) {
+        await Promise.race([enhance(other, theme, () => current === shown, label), new Promise((r) => setTimeout(r, 8000))]);
+      }
+      source = other;
+      stats = result.stats;
+    }
     const html = await buildExport(
       {
-        content,
+        content: source,
         path: linkBase.path,
         rev: linkBase.rev,
         repo: shown.repo,
         theme: shown.style?.theme === 'dark' ? 'dark' : 'light',
         userCss: userStyle.textContent ?? '',
-        stats: shownStats,
+        stats,
       },
       req,
     );
@@ -514,6 +541,8 @@ async function exportPage(id: number, req: ExportRequest): Promise<void> {
     parts.forEach((data, index) => post({ type: 'export', id, index, count: parts.length, data }));
   } catch (e) {
     post({ type: 'exportError', id, message: String((e as Error)?.message ?? e) });
+  } finally {
+    other?.remove();
   }
 }
 

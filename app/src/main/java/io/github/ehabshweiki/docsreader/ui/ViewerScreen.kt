@@ -9,20 +9,19 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.ui.platform.LocalConfiguration
 import io.github.ehabshweiki.docsreader.core.FileChange
 import io.github.ehabshweiki.docsreader.core.FileFilters
 import androidx.compose.foundation.layout.Row
@@ -75,7 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -316,7 +314,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     // تُفتح من ⋮ فوق العارض حتى يُختار ملف
     val diffLoc = loc as? Location.Diff
     val fileLoc = loc as? Location.File
-    val wide = LocalConfiguration.current.screenWidthDp >= 720
+    val wide = wideForSidePanel()
     val changesPanel = diffLoc?.baseRev != null && !diffLoc.files && shown != null
     val treePanel = fileLoc != null
     var overlay by remember(loc) { mutableStateOf(false) }
@@ -341,23 +339,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             }
         }
     }
-    // الشجرة بنسخة الملف المفتوح؛ على رأس الفرع ومعها الملفات المحلية. تبقى ما بقيت النسخة،
-    // فلا تُقرأ من جديد مع كل ملف يُفتح منها
+    // الشجرة بنسخة الملف المفتوح؛ على رأس الفرع ومعها الملفات المحلية. مجلدات الملف تُفتح ليظهر
     val treeRev = fileLoc?.rev
-    val treeOn = panelOn && treePanel
-    val tree by produceState<FileTree?>(null, repo.id, treeRev, repo.branch, repo.lastFetchedAt, treeOn, env.state.settings.fileFilter, env.state.settings.customFilter, if (treeRev == null) localChanges else 0) {
-        if (!treeOn) return@produceState
-        val s = env.state.settings
-        value = withContext(Dispatchers.IO) {
-            val git = vm.repos.get(repo.id) ?: return@withContext null
-            val matches = { p: String -> FileFilters.matches(s.fileFilter, s.customFilter, p) }
-            val local = if (treeRev == null) vm.repos.local(repo.id)?.all().orEmpty().filter(matches) else emptyList()
-            FileTree(git.allFiles(treeRev ?: repo.branch).filter(matches), local)
-        }
-    }
-    // المجلدات المفتوحة في الشجرة: مجلدات الملف المفتوح تُفتح ليظهر
-    var treeOpen by remember(repo.id, treeRev) { mutableStateOf(FileTree.ancestors(path)) }
-    LaunchedEffect(path) { treeOpen = treeOpen + FileTree.ancestors(path) }
+    val tree = rememberFileTree(env, repo, treeRev, panelOn && treePanel)
+    var treeOpen by rememberTreeOpen(repo.id, treeRev, FileTree.ancestors(path))
     fun treeTarget(f: TreeFile) = Location.File(repo.id, f.path, if (f.local) null else treeRev, local = f.local)
     val panel: @Composable (Modifier) -> Unit = { m ->
         if (changesPanel && diffLoc != null) {
@@ -375,6 +360,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                 selected = path,
                 open = treeOpen,
                 onToggle = { p -> treeOpen = if (p in treeOpen) treeOpen - p else treeOpen + p },
+                onExpandAll = { tree?.let { treeOpen = it.folders } },
                 onCollapseAll = { treeOpen = emptySet() },
                 onOpen = { f -> overlay = false; vm.navigate(treeTarget(f)) },
                 menu = { r, close -> TreeMenuItems(env, repo.id, r, treeRev, CompareSide.of(loc), path, isLocal, ::treeTarget) { close(); overlay = false } },
@@ -388,16 +374,20 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     val canExport = PageExport.exportable(shown?.kind) && !ui.loading && ui.error == null
     var exportAsk by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    // خيارا التصدير: شكل المقارنة (يبدأ بما يُعرض)، وتفاصيل المستودع (لا تُضمَّن إلا بإذن)
+    var exportLayout by remember(loc) { mutableStateOf<String?>(null) }
+    var exportDetails by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val exportName = PageExport.fileName(loc, repo.branch)
+    val exportName = PageExport.fileName(loc, repo.branch, exportDetails)
     val exportTitle = if (filesDiff != null) "${baseName(path)} ⇄ ${baseName(filesDiff.basePath ?: path)}" else baseName(path)
     fun runExport(write: suspend (String) -> Unit) {
         if (exporting) return
         exporting = true
         scope.launch {
             val ok = runCatching {
-                val request = withContext(Dispatchers.IO) { PageExporter.request(context, vm.repos.get(repo.id), repo, loc, exportTitle, rtl) }
+                val layout = ui.layout?.let { exportLayout ?: it }
+                val request = withContext(Dispatchers.IO) { PageExporter.request(context, vm.repos.get(repo.id), repo, loc, exportTitle, rtl, exportDetails, layout) }
                 val html = suspendCancellableCoroutine<String?> { c -> webView.exportPage(request) { h, _ -> if (c.isActive) c.resume(h) } }
                     ?: return@runCatching false
                 write(html)
@@ -415,6 +405,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
     if (exportAsk) {
         ExportDialog(
+            layout = ui.layout?.let { exportLayout ?: it },
+            onLayout = { exportLayout = it },
+            details = exportDetails,
+            onDetails = { exportDetails = it },
             onDismiss = { exportAsk = false },
             onShare = {
                 exportAsk = false
@@ -592,12 +586,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
         // العارض ولوحة التعليق يتقاسمان ما بقي من الشاشة. حين تضيق المساحة (لوحة المفاتيح ظاهرة)
         // تأخذ اللوحة ما تحتاجه كله: المهم حينها حقول الكتابة، ونص السطور معروض في اللوحة نفسها.
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-        if (panelOn && wide) {
-            panel(Modifier.width(300.dp).fillMaxHeight())
-            VerticalDivider()
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+        SidePanelLayout(panelOn, wide, onDismiss = { overlay = false }, panel = panel, modifier = Modifier.weight(1f).fillMaxWidth()) {
             val panelMax = if (maxHeight < 420.dp) maxHeight else 360.dp
             Column(Modifier.fillMaxSize()) {
                 if (findOpen) {
@@ -760,20 +749,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                     )
                     ui.commentMode -> CommentHint(addingTo != null) { webView.setCommentMode(false); addingTo = null }
                 }
-    
             }
-            // في الهاتف: اللوحة فوق العارض من جهة البداية، ولمسة خارجها تغلقها
-            if (panelOn && !wide) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f))
-                        .clickable(remember { MutableInteractionSource() }, null) { overlay = false },
-                )
-                Surface(Modifier.fillMaxHeight().width(min(320.dp, maxWidth * 0.85f)).align(Alignment.TopStart), shadowElevation = 8.dp) {
-                    panel(Modifier.fillMaxSize())
-                }
-            }
-        }
         }
     }
 
@@ -835,13 +811,47 @@ private fun TreeMenuItems(
     DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { done(); vm.copyToClipboard(r.path) })
 }
 
-/** اختيار طريقة التصدير: مشاركة الصفحة، أو حفظها في ملف على الجهاز. */
+/**
+ * خيارات التصدير وطريقته: شكل المقارنة ([layout]: «inline» أو «split»، null لغير المقارنات)، وتضمين
+ * تفاصيل المستودع؛ ثم مشاركة الصفحة أو حفظها في ملف على الجهاز.
+ */
 @Composable
-private fun ExportDialog(onDismiss: () -> Unit, onShare: () -> Unit, onSave: () -> Unit) {
+private fun ExportDialog(
+    layout: String?,
+    onLayout: (String) -> Unit,
+    details: Boolean,
+    onDetails: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.export_title)) },
-        text = { Text(stringResource(R.string.export_note)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.export_note))
+                if (layout != null) {
+                    Text(stringResource(R.string.diff_layout), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+                    for ((value, label) in listOf("inline" to R.string.diff_layout_inline, "split" to R.string.diff_layout_split)) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onLayout(value) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = layout == value, onClick = { onLayout(value) })
+                            Text(stringResource(label))
+                        }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).clickable { onDetails(!details) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = details, onCheckedChange = onDetails)
+                    Text(stringResource(R.string.export_details), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
         confirmButton = { TextButton(onClick = onShare) { Text(stringResource(R.string.export_share)) } },
         dismissButton = { TextButton(onClick = onSave) { Text(stringResource(R.string.export_save)) } },
     )
