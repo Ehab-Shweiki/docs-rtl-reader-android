@@ -1,0 +1,75 @@
+package io.github.ehabshweiki.docsreader.core
+
+import kotlinx.serialization.Serializable
+
+/**
+ * ملف في جهة من مقارنة: مساره في مستودع ونسخته ([rev] null: رأس الفرع)، أو ملف محلي أضافه المستخدم
+ * بيده ([local]، بلا نسخة).
+ */
+@Serializable
+data class CompareSide(
+    val repoId: String,
+    val path: String,
+    val rev: String? = null,
+    val local: Boolean = false,
+) {
+    companion object {
+        /** الملف المفتوح في [location]، إن كان ملفاً. */
+        fun of(location: Location): CompareSide? = when (location) {
+            is Location.File -> CompareSide(location.repoId, location.path, if (location.local) null else location.rev, location.local)
+            else -> null
+        }
+    }
+}
+
+/**
+ * مقارنة أي ملفين في المستودع نفسه، لا نسختين من ملف واحد: يبدأ المستخدم من ملف ([CompareSide]) ثم
+ * يختار الآخر. **الملف الذي بدأ منه هو الجهة الجديدة** والمختار هو الأصل، كما في «مقارنة مع» نسخة:
+ * المقارنة تقرأ «هذا الملف مقارنةً بذاك». والجهتان تُبدَّلان بـ [swap].
+ */
+object FileCompare {
+
+    /**
+     * المقارنة بين [main] (الجهة الجديدة) و[other] (الأصل)، أو null إن كانا في مستودعين مختلفين أو
+     * كانا الملف نفسه بالنسخة نفسها. رأس الفرع في جهة الأصل يُكتب باسم [branch]: الأصل null في
+     * [Location.Diff] يعني ملفاً مضافاً لا أصل له.
+     */
+    fun diff(main: CompareSide, other: CompareSide, branch: String): Location.Diff? {
+        if (main.repoId != other.repoId) return null
+        if (sameFile(main, other, branch)) return null
+        return Location.Diff(
+            repoId = main.repoId,
+            path = main.path,
+            rev = if (main.local) LocalFiles.REV else main.rev?.takeIf { it != branch },
+            baseRev = if (other.local) LocalFiles.REV else other.rev ?: branch,
+            basePath = other.path,
+            baseLabel = label(other),
+            files = true,
+        )
+    }
+
+    /** الجهتان مبدّلتان: الأصل يصير الجهة الجديدة. لمقارنة ملفين ([Location.Diff.files]) وحدها. */
+    fun swap(d: Location.Diff, branch: String): Location.Diff? {
+        if (!d.files) return null
+        val base = d.baseRev ?: return null
+        return diff(main = sideOf(d.repoId, d.basePath ?: d.path, base), other = sideOf(d.repoId, d.path, d.rev), branch = branch)
+            ?.copy(asText = d.asText)
+    }
+
+    /** الجهتان الملف نفسه بالنسخة نفسها (رأس الفرع null أو باسمه). */
+    fun sameFile(a: CompareSide, b: CompareSide, branch: String): Boolean =
+        a.repoId == b.repoId && a.path == b.path && a.local == b.local &&
+            (a.local || (a.rev ?: branch) == (b.rev ?: branch))
+
+    /** اسم الملف، ومعه أول سبعة من commit إن كان نسخة محددة (لا فرعاً). */
+    fun label(side: CompareSide): String {
+        val name = side.path.substringAfterLast('/')
+        val rev = side.rev?.takeIf { !side.local && SHA.matches(it) } ?: return name
+        return "$name · ${rev.take(7)}"
+    }
+
+    private fun sideOf(repoId: String, path: String, rev: String?): CompareSide =
+        if (rev == LocalFiles.REV) CompareSide(repoId, path, local = true) else CompareSide(repoId, path, rev)
+
+    private val SHA = Regex("[0-9a-f]{40}")
+}

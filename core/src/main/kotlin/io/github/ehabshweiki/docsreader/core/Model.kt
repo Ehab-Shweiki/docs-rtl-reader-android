@@ -79,7 +79,18 @@ sealed interface Location {
         val asText: Boolean = false,
         /** المسار غير موجود في النسخة الجديدة (ملف محذوف). */
         val deleted: Boolean = false,
-    ) : Location
+        /**
+         * مقارنة ملفين اختارهما المستخدم ([FileCompare])، لا نسختين من ملف واحد. أيّ الجهتين قد تكون
+         * ملفاً محلياً: نسختها حينها [LocalFiles.REV].
+         */
+        val files: Boolean = false,
+    ) : Location {
+        /** الجهة الجديدة ملف محلي خارج git. */
+        val localNew: Boolean get() = rev == LocalFiles.REV
+
+        /** جهة الأصل ملف محلي خارج git. */
+        val localBase: Boolean get() = baseRev == LocalFiles.REV
+    }
 
     /** سجلّ ملف أو مجلد. */
     @Serializable

@@ -94,7 +94,8 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
 
         /** ملف محلي (خارج git) أو، إن لم يوجد، الملف نفسه في git على رأس الفرع. */
         fun readLocal(repoId: String, path: String): ByteArray?
-        fun onLink(tabId: String, target: JSONObject, newTab: Boolean)
+        /** [longPress]: ضغط مطوّل على الرابط، فتُعرض قائمته بدل فتحه. */
+        fun onLink(tabId: String, target: JSONObject, longPress: Boolean)
         fun onScroll(tabId: String, y: Int)
         fun onBrokenAnchor(tabId: String, anchor: String)
 
@@ -208,7 +209,7 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
                 ui.loading = false
                 ui.error = msg.optString("message")
             }
-            "link" -> msg.optJSONObject("target")?.let { host.onLink(tabId, it, msg.optBoolean("newTab")) }
+            "link" -> msg.optJSONObject("target")?.let { host.onLink(tabId, it, msg.optBoolean("longPress")) }
             "scroll" -> host.onScroll(tabId, msg.optInt("y"))
             "brokenAnchor" -> host.onBrokenAnchor(tabId, msg.optString("anchor"))
             "tableWidths" -> {

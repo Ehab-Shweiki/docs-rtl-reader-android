@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
@@ -38,6 +39,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,9 +70,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.OpKind
 import io.github.ehabshweiki.docsreader.R
+import io.github.ehabshweiki.docsreader.AppViewModel
 import io.github.ehabshweiki.docsreader.core.ChangeKind
+import io.github.ehabshweiki.docsreader.core.CompareSide
 import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.FileChange
+import io.github.ehabshweiki.docsreader.core.FileCompare
 import io.github.ehabshweiki.docsreader.core.FileFilterMode
 import io.github.ehabshweiki.docsreader.core.FileFilters
 import io.github.ehabshweiki.docsreader.core.Location
@@ -197,6 +203,12 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         }
     }
 
+    // مقارنة ملفين: الملف الأول اختير، ولمسة ملف هنا (في الشجرة أو في نتائج البحث) تفتح المقارنة به
+    val pickAny by vm.comparePick.collectAsStateWithLifecycle()
+    val picking = pickAny?.takeIf { it.repoId == repo.id }
+    // الرجوع يلغي الاختيار أولاً، والبحث المفتوح يُغلق قبله (معالجه مسجَّل بعده)
+    BackHandler(enabled = picking != null) { vm.cancelComparePick() }
+
     // البحث بالاسم: يُغلق عند الانتقال إلى موضع آخر (مجلد من نتيجة مثلاً)
     // بحث فُتحت منه نتيجة ثم رجع المستخدم: يعود مفتوحاً بنصه ووضعه (محفوظاً في الموضع نفسه)
     var searching by remember(loc) { mutableStateOf(loc.search != null) }
@@ -303,6 +315,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
     ) {
         Breadcrumbs(repo.name, loc.path, onOpen = { path -> vm.navigate(loc.copy(path = path)) }, onCopy = vm::copyToClipboard)
         HorizontalDivider()
+        picking?.let { p -> ComparePickBar(baseName(p.path), onCancel = vm::cancelComparePick) }
         if (loc.path.isEmpty() && loc.rev == null && !searching) {
             repo.lastUpdate?.takeIf { it.changedFiles > 0 && it.branch == repo.branch }?.let { u ->
                 TextButton(
@@ -330,9 +343,16 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             if (s.showLineCounts) d.totals?.let { LineCounts(it.first, it.second, Modifier.padding(horizontal = 16.dp)) }
         }
         val rootLabel = stringResource(R.string.commit_root)
-        val openRow: (DirRow, Boolean) -> Unit = { e, newTab ->
-            rowTarget(repo.id, loc, e, rootLabel)?.let { vm.navigate(it, newTab = newTab, background = newTab) }
+        // اللمسة تفتح الصف، أو تكمل مقارنة ملفين إن كان الأول قد اختير؛ والضغط المطوّل يعرض قائمته
+        val openRow: (DirRow) -> Unit = { e ->
+            val side = if (picking != null) rowSide(repo.id, loc, e) else null
+            if (side != null) vm.finishComparePick(side)
+            else rowTarget(repo.id, loc, e, rootLabel)?.let { vm.navigate(it) }
         }
+        val rowMenu: @Composable (DirRow, () -> Unit) -> Unit = { e, close ->
+            EntryMenuItems(vm, repo.branch, rowSide(repo.id, loc, e), picking, rowTarget(repo.id, loc, e, rootLabel), e.path, close)
+        }
+        val isPicked = { e: DirRow -> picking != null && rowSide(repo.id, loc, e)?.let { FileCompare.sameFile(picking, it, repo.branch) } == true }
         val prefix = if (loc.path.isEmpty()) "" else loc.path + "/"
         when {
             searching -> {
@@ -341,13 +361,17 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 val q = query.trim()
                 // النتيجة تفتح ملفها والبحث فيه جارٍ بالنص نفسه؛ والبحث هنا يُحفظ في الموضع فيعود عند الرجوع
                 val keepSearch = { inText: Boolean -> vm.replace(loc.copy(search = query, searchInText = inText)) }
-                val openHit: (TextHit, Boolean) -> Unit = { h, newTab ->
-                    if (!newTab) keepSearch(true)
-                    vm.navigate(Location.File(repo.id, h.path, loc.rev, line = h.line, lineEnd = h.line, find = q), newTab = newTab, background = newTab)
+                val hitTarget = { h: TextHit -> Location.File(repo.id, h.path, loc.rev, line = h.line, lineEnd = h.line, find = q) }
+                val openHit: (TextHit) -> Unit = { h ->
+                    keepSearch(true)
+                    if (picking != null) vm.finishComparePick(CompareSide(repo.id, h.path, loc.rev)) else vm.navigate(hitTarget(h))
                 }
-                val openFound: (DirRow, Boolean) -> Unit = { e, newTab ->
-                    if (!newTab) keepSearch(false)
-                    openRow(e, newTab)
+                val hitMenu: @Composable (TextHit, () -> Unit) -> Unit = { h, close ->
+                    EntryMenuItems(vm, repo.branch, CompareSide(repo.id, h.path, loc.rev), picking, hitTarget(h), h.path, close)
+                }
+                val openFound: (DirRow) -> Unit = { e ->
+                    keepSearch(false)
+                    openRow(e)
                 }
                 val notes = ArrayList<String>()
                 var empty: String? = null
@@ -387,17 +411,17 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                     notes = notes,
                     empty = empty,
                     onOpenFirst = {
-                        if (textMode) texts?.found?.hits?.firstOrNull()?.let { openHit(it, false) }
-                        else names?.rows?.firstOrNull()?.let { openFound(it, false) }
+                        if (textMode) texts?.found?.hits?.firstOrNull()?.let(openHit)
+                        else names?.rows?.firstOrNull()?.let(openFound)
                     },
                 ) {
                     if (textMode) {
-                        items(texts?.found?.hits.orEmpty(), key = { "${it.path}:${it.line}" }) { h -> TextHitItem(h, openHit) }
+                        items(texts?.found?.hits.orEmpty(), key = { "${it.path}:${it.line}" }) { h -> TextHitItem(h, openHit, hitMenu) }
                     } else {
                         // أين يقع داخل المسار المفتوح: مجلده، إن لم يكن في المجلد المفتوح نفسه
                         items(names?.rows.orEmpty(), key = { (if (it.ghost) "g:" else "") + it.path }) { e ->
                             val parent = e.path.removePrefix(prefix).substringBeforeLast('/', "").ifEmpty { null }
-                            DirRowItem(e, loc.mark, s.showLineCounts, parent, openFound)
+                            DirRowItem(e, loc.mark, s.showLineCounts, parent, openFound, rowMenu, picked = isPicked(e))
                         }
                     }
                 }
@@ -408,7 +432,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             }
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
                 items(d.rows, key = { (if (it.ghost) "g:" else if (it.local) "l:" else "") + it.path }) { e ->
-                    DirRowItem(e, loc.mark, s.showLineCounts, null, openRow, onDelete = { deleteLocal = it })
+                    DirRowItem(e, loc.mark, s.showLineCounts, null, openRow, rowMenu, picked = isPicked(e), onDelete = { deleteLocal = it })
                 }
             }
         }
@@ -444,6 +468,64 @@ private fun rowTarget(repoId: String, loc: Location.Dir, e: DirRow, rootLabel: S
     }
 }
 
+/** الملف الذي يقارَن من صف: لا مجلد ولا محذوف. الملف المحلي بلا نسخة. */
+private fun rowSide(repoId: String, loc: Location.Dir, e: DirRow): CompareSide? = when {
+    e.ghost || (e.kind != EntryKind.FILE && e.kind != EntryKind.SYMLINK) -> null
+    e.local -> CompareSide(repoId, e.path, local = true)
+    else -> CompareSide(repoId, e.path, loc.rev)
+}
+
+/**
+ * شريط اختيار الملف الثاني لمقارنة ملفين: يقول ما تفعله اللمسة الآن، ويلغيها. يبقى ما دام المستخدم
+ * في شجرة المستودع؛ الخروج منها أو الرجوع يلغيه.
+ */
+@Composable
+private fun ComparePickBar(name: String, onCancel: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.CompareArrows, null, Modifier.size(18.dp))
+            Text(
+                stringResource(R.string.compare_pick_banner, name),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+        }
+    }
+}
+
+/**
+ * قائمة الضغط المطوّل على صف أو نتيجة بحث: فتحه في تبويب جديد، ومقارنته بملف آخر، ونسخ مساره.
+ * وأثناء اختيار الملف الثاني لمقارنة: مقارنته بالأول صراحة، أو فتحه دون مقارنة.
+ * [side]: الملف الذي يقارَن (null لمجلد أو محذوف)؛ [target]: ما يفتحه الصف.
+ */
+@Composable
+private fun EntryMenuItems(
+    vm: AppViewModel,
+    branch: String,
+    side: CompareSide?,
+    picking: CompareSide?,
+    target: Location?,
+    path: String,
+    close: () -> Unit,
+) {
+    if (picking != null && side != null && !FileCompare.sameFile(picking, side, branch)) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.compare_with_picked, baseName(picking.path))) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.CompareArrows, null) },
+            onClick = { close(); vm.finishComparePick(side) },
+        )
+        if (target != null) DropdownMenuItem(text = { Text(stringResource(R.string.open)) }, onClick = { close(); vm.navigate(target) })
+    }
+    if (target != null) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.open_in_new_tab)) }, onClick = { close(); vm.navigate(target, newTab = true, background = true) })
+    }
+    if (side != null && picking == null) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.compare_with_file)) }, onClick = { close(); vm.startComparePick(side) })
+    }
+    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { close(); vm.copyToClipboard(path) })
+}
+
 /** صف في الشجرة أو في نتائج البحث. [parent]: مجلده داخل المسار المفتوح، يُعرض في النتائج وحدها. */
 @Composable
 internal fun DirRowItem(
@@ -451,10 +533,16 @@ internal fun DirRowItem(
     mark: Boolean,
     showCounts: Boolean,
     parent: String?,
-    open: (DirRow, newTab: Boolean) -> Unit,
+    open: (DirRow) -> Unit,
+    /** عناصر قائمة الضغط المطوّل، و[close] يغلقها. */
+    menu: @Composable (DirRow, close: () -> Unit) -> Unit,
+    /** الملف الأول في مقارنة ملفين يُختار ثانيها: يُميَّز. */
+    picked: Boolean = false,
     /** حذف ملف محلي (زر في طرف صفه). */
     onDelete: ((DirRow) -> Unit)? = null,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val color = when (e.change) {
         ChangeKind.ADDED, ChangeKind.COPIED -> AddedColor
         ChangeKind.DELETED -> RemovedColor
@@ -478,6 +566,7 @@ internal fun DirRowItem(
         })
         else -> null
     }
+    Box {
     ListItem(
         headlineContent = {
             Text(
@@ -515,12 +604,18 @@ internal fun DirRowItem(
             mark && showCounts && (e.added != null) -> ({ LineCounts(e.added, e.removed) })
             else -> null
         },
+        colors = if (picked) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
         modifier = Modifier.combinedClickable(
             enabled = e.kind != EntryKind.SUBMODULE,
-            onClick = { open(e, false) },
-            onLongClick = { open(e, true) },
+            onClick = { open(e) },
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                menuOpen = true
+            },
         ),
     )
+    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) { menu(e) { menuOpen = false } }
+    }
 }
 
 /** أقل عدد من الحروف يُبحث به في النص: حرف واحد يطابق كل الملفات. */
@@ -528,8 +623,11 @@ private const val MIN_TEXT_QUERY = 2
 
 /** تطابق في نص ملف: السطر والتطابق فيه مظلَّل، ومسار الملف ورقم السطر تحته. */
 @Composable
-private fun TextHitItem(h: TextHit, open: (TextHit, newTab: Boolean) -> Unit) {
+private fun TextHitItem(h: TextHit, open: (TextHit) -> Unit, menu: @Composable (TextHit, close: () -> Unit) -> Unit) {
     val mark = MaterialTheme.colorScheme.tertiaryContainer
+    var menuOpen by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    Box {
     ListItem(
         headlineContent = {
             Text(
@@ -552,8 +650,16 @@ private fun TextHitItem(h: TextHit, open: (TextHit, newTab: Boolean) -> Unit) {
             )
         },
         leadingContent = { Icon(entryIcon(baseName(h.path), EntryKind.FILE), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        modifier = Modifier.combinedClickable(onClick = { open(h, false) }, onLongClick = { open(h, true) }),
+        modifier = Modifier.combinedClickable(
+            onClick = { open(h) },
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                menuOpen = true
+            },
+        ),
     )
+    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) { menu(h) { menuOpen = false } }
+    }
 }
 
 /** يحوّل نتائج البحث إلى صفوف كصفوف الشجرة، بعلامات التغيير وأعداده إن كانت المقارنة معلَّمة. */

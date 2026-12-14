@@ -3,7 +3,7 @@
 # Phase 4: polish
 
 > Status: ✅ built from 2026-12-10 to 2026-12-14 at the owner's request, and released as
-> 0.3.0; the owner's run of phase 3 on a device and on the real GitHub is still to come. Every step is built to the rules of
+> 0.3.0; [P4.18](#p418), added after the release, goes in the next version; the owner's run of phase 3 on a device and on the real GitHub is still to come. Every step is built to the rules of
 > [ADR-0007](../adr/0007-windows-desktop-is-a-target.md): the app is meant to move to
 > Windows desktop later ([phase 5](phase-5-desktop.md)).
 
@@ -28,6 +28,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | <a id="p415"></a>**P4.15** | See where a repository is kept on the device (*Storage location* in its menu on the home screen and in the ⋮ of its files): the folder's path, selectable and copied with a button, the size on the device and the number of files, that the copy is bare (git's database, not separate files) and shallow if so, and that it is the app's private storage. *Switch branch* moved into the same ⋮, so the bar keeps its number of buttons. The layout and the count are `RepoStorage` in `core` | ✅ |
 | <a id="p416"></a>**P4.16** | Add files by hand to the copy of a repository on the device only, outside git's history, each marked as a local file without history: *Add local files…* in the ⋮ of a folder at the branch tip picks files from the device into that folder; a name taken by a file in git or another local file gets a number, so nothing is overwritten or hidden. A local file shows with the badge *Local · no history* in its folder and in the viewer, opens with the viewer's own features (its links and images reach the repository's files), and has no history, comparison or comment; it stays through updates and branch changes, is shown in *Storage location*, and is deleted by hand or with the repository. The rules are `LocalFiles` in `core` | ✅ |
 | <a id="p417"></a>**P4.17** | Choose the layout of a comparison from the viewer: the ⋮ of a comparison offers *Comparison layout* (Automatic, Inline, Side by side), the same setting as in *Settings*, for Markdown, code and text comparisons alike; the toggle between highlighted words and margin bars leaves the ⋮ and stays in *Settings*. Side by side, a file whose raw HTML opens a container in one block and closes it in another (`<div dir="rtl">` at the top of a README, `</div>` at its end) no longer squeezes every row into one half of the page: the HTML of each cell, and of each changed block inline, is balanced (`balanceHtml` in `diff.ts`), and a container left open is opened again in the next cells of its side, so what follows keeps its direction and alignment | ✅ |
+| <a id="p418"></a>**P4.18** | Compare **any two files** of a repository, not only two versions of one file. Three ways in:<br>• from the tree or a search result: a long press -> *Compare with another file…*, then a tap on the other file, in any folder, at the same or another version, or a local file;<br>• from an open file: *Compare with…* -> *Compare with another file…* opens its folder for the tap (a local file goes there at once);<br>• from a link in it: a long press on the link -> *Compare the open file with it*.<br>The file started from is the new side and the chosen one the base; *Swap sides* in the ⋮. **A long press opens a menu** instead of a new tab: in the tree, the search results, the list of changes, and on a link in the viewer; *Open in new tab* is in each menu. The rules are `FileCompare` and `CompareSide` in `core` | ✅ |
 
 ## Exit criteria
 
@@ -38,6 +39,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-14 | P4.18 added and built after the release of 0.3.0, while phase 5 is in progress | the owner asked to compare two files, with one of them open or before opening either, and for a long press to open a menu instead of a new tab |
 | 2026-12-14 | P4.17 added and built after P4.5 | the owner asked for the layout in the ⋮ of a comparison in place of the margin-bars toggle, and reported this repository's README compared side by side in one half of the page |
 | 2026-12-14 | P4.5 built after P4.13, in the extension's repository on the session's branch | the owner asked to continue with the next step |
 | 2026-12-14 | P4.13 built after P4.16 | the owner asked to continue with P4.13 |
@@ -57,6 +59,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
+| this commit | 2026-12-14 | P4.18 | `CompareSide` and `FileCompare` (the new side and the base, the branch's tip written by name on the base side, a local side as `~local`, the same file refused, swapping) and `Location.Diff.files` in `core`; the tree's pick mode (a bar, a tap that compares, Back or leaving the tree cancels it) and the long-press menus of rows, search results and the list of changes; *Compare with another file…* in the sheet of *Compare with…*; *Swap sides* and each file opened alone in the ⋮; a local side in `ViewerRequests`; the link menu (`LinkMenu`, a sheet) |
 | `d87a446` | 2026-12-14 | release | 0.3.0: `versionName` 0.3.0, `versionCode` 4, the notes [0.3.0.md](../releases/0.3.0.md); the release workflow publishes it from this commit |
 | `638995e` | 2026-12-14 | P4.17 | `balanceHtml` (an unclosed tag closed at the end of its block, a stray closing tag dropped, a container carried to the next cell of its side) on every cell side by side and on every changed block inline; *Comparison layout* in the ⋮ of a comparison, three choices (`DIFF_LAYOUTS`, shared with *Settings*), the margin-bars toggle removed from it; 5 Node tests, a browser check of a wrapped file side by side |
 | `bcab2c5` | 2026-12-14 | P4.5 | the records of the carry; the code is `d04c2d9` in [markdown-rtl-diff](https://github.com/Ehab-Shweiki/markdown-rtl-diff): `markersToHtml` (the image description), `githubSlug`, `renderTableDiff`, `alignSteps`, `renderListDiff` without the side-by-side branches, the styles of rows and items in `preview.css`, 23 tests, every `test/*.test.ts` built |

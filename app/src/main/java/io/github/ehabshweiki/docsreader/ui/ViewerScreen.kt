@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.DropdownMenu
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.ehabshweiki.docsreader.LinkMenu
 import io.github.ehabshweiki.docsreader.R
 import kotlinx.coroutines.delay
 import io.github.ehabshweiki.docsreader.core.AppState
@@ -86,6 +88,8 @@ import io.github.ehabshweiki.docsreader.core.SentIndex
 import io.github.ehabshweiki.docsreader.core.Part
 import io.github.ehabshweiki.docsreader.core.CommentMark
 import io.github.ehabshweiki.docsreader.core.CommentTarget
+import io.github.ehabshweiki.docsreader.core.CompareSide
+import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.CommentText
 import io.github.ehabshweiki.docsreader.core.CommentType
 import io.github.ehabshweiki.docsreader.core.LineRange
@@ -121,8 +125,12 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
     val webView = remember(env.tab.id) { env.pool.get(env.tab.id) }
     val ui = webView.ui
-    // ملف محلي أُضيف باليد خارج git: لا تاريخ له ولا مقارنة ولا تعليق
+    // ملف محلي أُضيف باليد خارج git: لا تاريخ له ولا تعليق، ويقارَن بملف آخر وحده
     val isLocal = loc is Location.File && loc.local
+    // مقارنة ملفين (لا نسختين من ملف)، وقد تكون إحدى جهتيها ملفاً محلياً
+    val filesDiff = (loc as? Location.Diff)?.takeIf { it.files }
+    val localNew = (loc as? Location.Diff)?.localNew == true
+    val usesLocal = isLocal || localNew || (loc as? Location.Diff)?.localBase == true
     val localChanges by vm.localChanges.collectAsStateWithLifecycle()
     var deleteLocal by remember(loc) { mutableStateOf(false) }
     val isMarkdown = FileKinds.isMarkdown(path)
@@ -137,10 +145,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     // بناء طلب العرض (قراءة من Git خارج الخيط الرئيسي) ثم عرضه
     val dark = LocalDarkTheme.current
-    LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt, dark, if (isLocal) localChanges else 0) {
+    LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt, dark, if (usesLocal) localChanges else 0) {
         val spec: ViewerSpec? = withContext(Dispatchers.IO) {
             val git = vm.repos.get(repo.id) ?: return@withContext null
-            ViewerRequests.build(env.state, git, repo, loc, env.tab.current.scrollY, labels, dark, local = if (isLocal) vm.repos.local(repo.id) else null)
+            ViewerRequests.build(env.state, git, repo, loc, env.tab.current.scrollY, labels, dark, local = if (usesLocal) vm.repos.local(repo.id) else null)
         }
         if (spec == null) {
             ui.loading = false
@@ -171,7 +179,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         val onGitHub: Set<Pair<CommentTarget, Long?>> = fileRemote.map { it.target to it.id }.toSet()
         allComments.filter { c -> c.repoId == repo.id && c.path == path && c.sent?.let { (it.target to it.remoteId) in onGitHub } != true }
     }
-    val commentable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true && !(loc is Location.Diff && loc.deleted) && !isLocal
+    val commentable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true && !(loc is Location.Diff && loc.deleted) && !isLocal && !localNew
     var marks by remember(loc) { mutableStateOf<List<CommentMark>>(emptyList()) }
     var remoteMarks by remember(loc) { mutableStateOf<List<RemoteMark>>(emptyList()) }
     var editing by remember(loc) { mutableStateOf<Comment?>(null) }
@@ -222,7 +230,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     // تعليقات الـ commit المعروض تُقرأ من GitHub مرة (بصمت إن لم يكن اتصال)
     LaunchedEffect(shown?.commit, env.state.account?.login) {
-        shown?.takeIf { !isLocal }?.let { vm.readCommitComments(repo.id, it.commit) }
+        shown?.takeIf { !isLocal && !localNew }?.let { vm.readCommitComments(repo.id, it.commit) }
     }
 
     // بعد كل عرض وكلما تغيّرت التعليقات: تُحسب مواضعها على النسخة المعروضة وتُرسم
@@ -272,14 +280,26 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
     val quotedExtras = quotedExtraPairs.map { it.second }
 
+    // جهة في مقارنة ملفين: اسم الملف، ونسخته إن كانت commit بعينه، أو أنه محلي
+    val localShort = stringResource(R.string.local_short)
+    fun revLabel(r: String?): String? = when {
+        r == LocalFiles.REV -> localShort
+        r == null || r == repo.branch -> null
+        else -> shortSha(r)
+    }
+    fun sideLabel(p: String, r: String?): String = joinParts(baseName(p), revLabel(r))
     val subtitle = when (loc) {
-        is Location.Diff -> stringResource(R.string.compare_with_label, loc.baseLabel ?: shortSha(loc.baseRev).ifEmpty { "∅" })
+        is Location.Diff -> stringResource(
+            R.string.compare_with_label,
+            if (loc.files) sideLabel(loc.basePath ?: loc.path, loc.baseRev) else loc.baseLabel ?: shortSha(loc.baseRev).ifEmpty { "∅" },
+        )
         else -> joinParts(repo.name, if (isLocal) stringResource(R.string.local_badge) else rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', ""))
     }
 
     // قائمة الملفات الجانبية: للمقارنة بين نسختين، وفي الشاشة الواسعة (لوح أو سطح مكتب) لا في الهاتف
     val diffLoc = loc as? Location.Diff
-    val panelPossible = diffLoc?.baseRev != null && shown != null && LocalConfiguration.current.screenWidthDp >= 720
+    // مقارنة ملفين لا قائمة ملفات متغيّرة لها
+    val panelPossible = diffLoc?.baseRev != null && !diffLoc.files && shown != null && LocalConfiguration.current.screenWidthDp >= 720
     val panelOn = panelPossible && env.state.settings.sidePanel
     val panelChanges by produceState<List<FileChange>?>(null, repo.id, diffLoc?.baseRev, shown?.commit, panelOn, env.state.settings.fileFilter, env.state.settings.customFilter) {
         value = null
@@ -294,10 +314,12 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
     }
     val details = commitDetails(
-        vm, repo.id, shown?.commit?.takeIf { !isLocal },
+        vm, repo.id, shown?.commit?.takeIf { !isLocal && it != LocalFiles.REV },
         listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to path) +
-            (if (loc is Location.Diff && loc.baseRev == null) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: "∅")) else emptyList()),
-        compareRev = (loc as? Location.Diff)?.baseRev,
+            (if (loc is Location.Diff && loc.baseRev == null) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: "∅")) else emptyList()) +
+            (filesDiff?.let { d -> listOf(stringResource(R.string.detail_base_file) to joinParts(d.basePath ?: d.path, revLabel(d.baseRev))) } ?: emptyList()),
+        // مقارنة ملفين: الأصل ملف آخر لا commit آخر
+        compareRev = (loc as? Location.Diff)?.takeIf { !it.files }?.baseRev,
         branch = repo.branch,
     )
     ScreenScaffold(
@@ -324,7 +346,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             } else {
                 if (findable) IconButton(onClick = { findOpen = true; findFocus = true }) { Icon(Icons.Filled.Search, stringResource(R.string.find_in_file)) }
                 else if (!isLocal) IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
-                if (!isLocal) IconButton(onClick = { picker = true }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, stringResource(R.string.compare_with)) }
+                // الملف المحلي لا نسخ له: المقارنة تبدأ مباشرة باختيار ملف آخر
+                IconButton(onClick = {
+                    if (isLocal) CompareSide.of(loc)?.let { vm.startComparePick(it, browse = true) } else picker = true
+                }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, stringResource(R.string.compare_with)) }
             }
             if (isMarkdown && !(loc is Location.File && loc.asSource) && !(loc is Location.Diff && loc.asText)) {
                 Box {
@@ -365,7 +390,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         }
                         is Location.Diff -> {
                             if (findable) DropdownMenuItem(text = { Text(stringResource(R.string.find_in_file)) }, onClick = { menu = false; findOpen = true; findFocus = true })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.compare_with)) }, onClick = { menu = false; picker = true })
+                            if (!localNew) DropdownMenuItem(text = { Text(stringResource(R.string.compare_with)) }, onClick = { menu = false; picker = true })
+                            if (loc.files) DropdownMenuItem(text = { Text(stringResource(R.string.swap_sides)) }, onClick = { menu = false; vm.swapCompare(loc) })
                             if (isMarkdown) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(if (loc.asText) R.string.rendered else R.string.text_diff)) },
@@ -383,11 +409,21 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                 )
                             }
                             HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.view_version)) },
-                                onClick = { menu = false; vm.navigate(Location.File(repo.id, path, loc.rev)) },
-                            )
-                            DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
+                            if (loc.files) {
+                                // كل ملف من الجهتين يُفتح وحده بنسخته
+                                for ((p, r) in listOf(path to loc.rev, (loc.basePath ?: path) to loc.baseRev)) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.open_file_named, sideLabel(p, r))) },
+                                        onClick = { menu = false; vm.navigate(sideFile(repo.id, p, r, repo.branch)) },
+                                    )
+                                }
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.view_version)) },
+                                    onClick = { menu = false; vm.navigate(Location.File(repo.id, path, loc.rev)) },
+                                )
+                            }
+                            if (!localNew) DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
                             if (panelPossible) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(if (panelOn) R.string.hide_files_panel else R.string.show_files_panel)) },
@@ -398,7 +434,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         else -> Unit
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; copyText(context, path) })
-                    webUrl(repo, rev ?: repo.branch, path)?.takeIf { !isLocal }?.let { url ->
+                    webUrl(repo, rev ?: repo.branch, path)?.takeIf { !isLocal && !localNew }?.let { url ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.share_link)) }, onClick = { menu = false; share(context, url) })
                     }
                 }
@@ -628,6 +664,9 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     if (picker) {
         ComparePicker(env, repo, loc, path, rev) { picker = false }
     }
+    // الضغط المطوّل على رابط في هذا التبويب: قائمته بدل فتحه في تبويب جديد
+    val linkMenu by vm.linkMenu.collectAsStateWithLifecycle()
+    linkMenu?.takeIf { it.tabId == env.tab.id }?.let { m -> LinkMenuSheet(env, m, CompareSide.of(loc)) }
     if (deleteLocal) {
         DeleteLocalDialog(baseName(path), onDismiss = { deleteLocal = false }) {
             deleteLocal = false
@@ -636,7 +675,58 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
 }
 
-/** شريط تحت عنوان الملف المحلي: أنه أُضيف باليد خارج git، فلا تاريخ له ولا مقارنة ولا تعليق. */
+/** موضع ملف من جهة في مقارنة ملفين: المحلي بعلامته، ورأس الفرع بلا نسخة (فيتبع التحديث). */
+private fun sideFile(repoId: String, path: String, rev: String?, branch: String): Location.File = when (rev) {
+    LocalFiles.REV -> Location.File(repoId, path, local = true)
+    branch -> Location.File(repoId, path)
+    else -> Location.File(repoId, path, rev)
+}
+
+/**
+ * قائمة الضغط المطوّل على رابط في العارض. رابط في المستودع: فتحه، أو في تبويب جديد، أو مقارنة الملف
+ * المفتوح ([current]) به، أو نسخ مساره. ورابط خارجي: فتحه في المتصفح، أو نسخه، أو مشاركته.
+ */
+@Composable
+private fun LinkMenuSheet(env: ScreenEnv, m: LinkMenu, current: CompareSide?) {
+    val vm = env.vm
+    val context = LocalContext.current
+    val l = m.location
+    val title = m.url ?: when (l) {
+        is Location.File -> l.path
+        is Location.Dir -> l.path.ifEmpty { "/" }
+        else -> ""
+    }
+    fun item(text: String, action: () -> Unit): @Composable () -> Unit = {
+        ListItem(headlineContent = { Text(text) }, modifier = Modifier.clickable { vm.closeLinkMenu(); action() })
+    }
+    ModalBottomSheet(onDismissRequest = vm::closeLinkMenu) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            val items = ArrayList<@Composable () -> Unit>()
+            if (l != null) {
+                items += item(stringResource(R.string.open)) { vm.navigate(l) }
+                items += item(stringResource(R.string.open_in_new_tab)) { vm.navigate(l, newTab = true, background = true) }
+                val other = CompareSide.of(l)
+                if (current != null && other != null) items += item(stringResource(R.string.compare_open_with_link)) { vm.compareFiles(current, other) }
+                items += item(stringResource(R.string.copy_path)) { vm.copyToClipboard(title) }
+            }
+            m.url?.let { url ->
+                items += item(stringResource(R.string.open_in_browser)) { vm.openUrl(url) }
+                items += item(stringResource(R.string.copy_link)) { vm.copyToClipboard(url) }
+                items += item(stringResource(R.string.share_link)) { share(context, url) }
+            }
+            items.forEach { it() }
+        }
+    }
+}
+
+/** شريط تحت عنوان الملف المحلي: أنه أُضيف باليد خارج git، فلا تاريخ له ولا تعليق (ويقارَن بملف آخر). */
 @Composable
 private fun LocalFileBar() {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -736,6 +826,14 @@ private fun ComparePicker(env: ScreenEnv, repo: RepoEntry, loc: Location, path: 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
       Column(Modifier.fillMaxHeight(0.85f)) {
         Text(stringResource(R.string.compare_with), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
+        // ملف آخر في المستودع: تُفتح شجرة مجلد هذا الملف، ولمسة ملف فيها تفتح المقارنة
+        CompareSide.of(loc)?.let { side ->
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.compare_with_file)) },
+                leadingContent = { Icon(Icons.Outlined.FileOpen, null) },
+                modifier = Modifier.clickable { onDismiss(); vm.startComparePick(side, browse = true) },
+            )
+        }
         val o = options
         if (o == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))

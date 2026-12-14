@@ -45,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -433,15 +435,19 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
     }
 }
 
+/** ملف متغيّر في قائمة التغييرات: اللمسة تفتح مقارنته، والضغط المطوّل قائمته (تبويب جديد، نسخته، مساره). */
 @Composable
 private fun ChangeItem(c: FileChange, depth: Int, showDir: Boolean, counts: Boolean, target: Location.Diff, vm: AppViewModel) {
     val context = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val (icon, color) = when (c.kind) {
         ChangeKind.ADDED, ChangeKind.COPIED -> Icons.Filled.AddCircleOutline to AddedColor
         ChangeKind.DELETED -> Icons.Filled.RemoveCircleOutline to RemovedColor
         ChangeKind.RENAMED -> Icons.Filled.DriveFileRenameOutline to ModifiedColor
         ChangeKind.MODIFIED -> Icons.Filled.Edit to ModifiedColor
     }
+    Box {
     ListItem(
         headlineContent = { Text(baseName(c.path), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
@@ -455,7 +461,18 @@ private fun ChangeItem(c: FileChange, depth: Int, showDir: Boolean, counts: Bool
             .padding(start = (depth * 16).dp)
             .combinedClickable(
                 onClick = { vm.navigate(target) },
-                onLongClick = { vm.navigate(target, newTab = true, background = true) },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menu = true
+                },
             ),
     )
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.open_in_new_tab)) }, onClick = { menu = false; vm.navigate(target, newTab = true, background = true) })
+        if (!target.deleted) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.view_version)) }, onClick = { menu = false; vm.navigate(Location.File(target.repoId, target.path, target.rev)) })
+        }
+        DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; vm.copyToClipboard(c.path) })
+    }
+    }
 }

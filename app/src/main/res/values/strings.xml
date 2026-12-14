@@ -68,6 +68,17 @@
     <string name="commits">Commits</string>
     <string name="compare_with">Compare with…</string>
     <string name="compare_with_label">Compared with: %1$s</string>
+    <string name="compare_with_file">Compare with another file…</string>
+    <string name="compare_pick_banner">Tap a file to compare “%1$s” with it</string>
+    <string name="compare_same_file">That is the same file: choose another one</string>
+    <string name="compare_with_picked">Compare “%1$s” with this file</string>
+    <string name="compare_open_with_link">Compare the open file with it</string>
+    <string name="swap_sides">Swap sides</string>
+    <string name="open_file_named">Open %1$s</string>
+    <string name="open_in_browser">Open in browser</string>
+    <string name="copy_link">Copy link</string>
+    <string name="detail_base_file">Base file</string>
+    <string name="local_short">local</string>
     <string name="last_read">Last read</string>
     <string name="changed_since_read">Changed since you last read it (%1$s)</string>
     <string name="show_changes">Show changes</string>
@@ -350,7 +361,7 @@
     <string name="storage_bare_shallow">A bare git copy of the last commit only (shallow): the documents are kept inside git\'s own database (its objects and packs), not as separate files, and the app reads them from there.</string>
     <string name="storage_private">The folder is in the app\'s private storage: a file manager or another app cannot open it. It is removed when the repository is deleted or the app is uninstalled.</string>
     <string name="local_badge">Local · no history</string>
-    <string name="local_file_note">Added by hand on this device, outside git: no history, no comparison, no comments.</string>
+    <string name="local_file_note">Added by hand on this device, outside git: no history and no comments; it can be compared with another file.</string>
     <string name="add_local_files">Add local files…</string>
     <string name="local_added">Local files added: %1$d</string>
     <string name="local_add_failed">Could not add: %1$s</string>

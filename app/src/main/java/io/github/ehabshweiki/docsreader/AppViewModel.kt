@@ -19,6 +19,8 @@ import io.github.ehabshweiki.docsreader.core.CommentMark
 import io.github.ehabshweiki.docsreader.core.CommentPlacement
 import io.github.ehabshweiki.docsreader.core.CommentSender
 import io.github.ehabshweiki.docsreader.core.CommentTarget
+import io.github.ehabshweiki.docsreader.core.CompareSide
+import io.github.ehabshweiki.docsreader.core.FileCompare
 import io.github.ehabshweiki.docsreader.core.SendFailure
 import io.github.ehabshweiki.docsreader.core.Sent
 import io.github.ehabshweiki.docsreader.core.LineRange
@@ -69,7 +71,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -116,6 +120,9 @@ sealed interface AccountRepos {
     data class Failed(val text: String) : AccountRepos
 }
 
+/** قائمة رابط ضُغط عليه مطوّلاً في العارض: موضع في المستودع ([location])، أو عنوان خارجي ([url]). */
+data class LinkMenu(val tabId: String, val location: Location? = null, val url: String? = null)
+
 /** رسالة قصيرة أسفل الشاشة، مع إجراء اختياري. */
 data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
 
@@ -136,6 +143,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** روابط خارجية يفتحها النشاط في المتصفح. */
     private val _external = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val external: SharedFlow<String> = _external
+
+    /**
+     * ملف بدأ منه المستخدم مقارنة ملفين ([FileCompare])، ينتظر أن يختار الآخر من شجرة مستودعه: لمسة
+     * ملف فيها تفتح المقارنة. لا يُحفظ، ويُلغى بالخروج من شجرة ذلك المستودع.
+     */
+    private val _comparePick = MutableStateFlow<CompareSide?>(null)
+    val comparePick: StateFlow<CompareSide?> = _comparePick
+
+    /** قائمة رابط ضُغط عليه مطوّلاً في العارض (بدل فتحه في تبويب جديد مباشرة). */
+    private val _linkMenu = MutableStateFlow<LinkMenu?>(null)
+    val linkMenu: StateFlow<LinkMenu?> = _linkMenu
 
     /** رابط مستودع وصل بالمشاركة، لتعبئة نافذة الإضافة. */
     val addRepoPrefill = MutableStateFlow<String?>(null)
@@ -218,6 +236,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             _remote.drop(1).collect { docs.remoteComments.save(it) }
+        }
+        // اختيار الملف الثاني للمقارنة يجري في شجرة مستودعه: الخروج منها إلى غيرها يلغيه
+        viewModelScope.launch {
+            _state.map { it.workspace.activeTab?.location }.distinctUntilChanged().collect { l ->
+                val p = _comparePick.value ?: return@collect
+                if (l !is Location.Dir || l.repoId != p.repoId) _comparePick.value = null
+            }
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
         // الجدولة تبقى بعد إعادة التشغيل، وتُصحَّح هنا إن اختلفت عن الإعداد (نسخة احتياطية مستعادة مثلاً)
@@ -353,10 +378,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ───────── الروابط من العارض ─────────
 
-    /** يفتح هدف رابط ضغطه المستخدم في العارض: ملف أو مجلد في المستودع، أو رابط خارجي. */
-    fun openLink(tabId: String, target: JSONObject, newTab: Boolean) {
+    /**
+     * يفتح هدف رابط ضغطه المستخدم في العارض: ملف أو مجلد في المستودع، أو رابط خارجي. الضغط المطوّل
+     * ([longPress]) يعرض قائمته ([linkMenu]) بدل فتحه.
+     */
+    fun openLink(tabId: String, target: JSONObject, longPress: Boolean) {
         when (target.optString("kind")) {
-            "external" -> _external.tryEmit(target.getString("url"))
+            "external" -> {
+                val url = target.getString("url")
+                if (longPress) _linkMenu.value = LinkMenu(tabId, url = url) else _external.tryEmit(url)
+            }
             "repo" -> viewModelScope.launch {
                 val tab = _state.value.workspace.tabs.firstOrNull { it.id == tabId } ?: return@launch
                 val current = tab.location
@@ -364,7 +395,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val entry = repoEntry(repoId) ?: return@launch
                 val currentRev = when (current) {
                     is Location.File -> current.rev
-                    is Location.Diff -> current.rev
+                    // مقارنة جهتها الجديدة ملف محلي: روابطه تُقرأ من رأس الفرع كما في الملف المحلي نفسه
+                    is Location.Diff -> current.rev?.takeIf { it != LocalFiles.REV }
                     is Location.Dir -> current.rev
                     else -> null
                 }
@@ -399,10 +431,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     message(str(R.string.link_not_found, path))
                     return@launch
                 }
-                if (newTab) navigate(target2, newTab = true, background = true)
+                if (longPress) _linkMenu.value = LinkMenu(tabId, location = target2)
                 else if (_state.value.workspace.activeTab?.id == tabId) navigate(target2)
             }
         }
+    }
+
+    fun closeLinkMenu() {
+        _linkMenu.value = null
+    }
+
+    // ───────── مقارنة ملفين ─────────
+
+    /**
+     * يبدأ مقارنة [side] بملف آخر يختاره المستخدم من شجرة المستودع. من ملف مفتوح ([browse]) تُفتح
+     * أولاً شجرة مجلده بنسخته؛ ومن الشجرة يبقى حيث هو.
+     */
+    fun startComparePick(side: CompareSide, browse: Boolean = false) {
+        if (browse) navigate(Location.Dir(side.repoId, side.path.substringBeforeLast('/', ""), side.rev))
+        _comparePick.value = side
+    }
+
+    fun cancelComparePick() {
+        _comparePick.value = null
+    }
+
+    /** يكمل المقارنة التي بدأت بـ [startComparePick] بالملف [other]: الملف الأول جهتها الجديدة، و[other] أصلها. */
+    fun finishComparePick(other: CompareSide, newTab: Boolean = false) {
+        val first = _comparePick.value ?: return
+        val entry = repoEntry(first.repoId) ?: return
+        val d = FileCompare.diff(first, other, entry.branch)
+        if (d == null) {
+            message(str(R.string.compare_same_file))
+            return
+        }
+        _comparePick.value = null
+        navigate(d, newTab = newTab, background = newTab)
+    }
+
+    /** يفتح مقارنة [main] بـ [other] مباشرة (من قائمة رابط في العارض). */
+    fun compareFiles(main: CompareSide, other: CompareSide) {
+        val entry = repoEntry(main.repoId) ?: return
+        FileCompare.diff(main, other, entry.branch)?.let { navigate(it) } ?: message(str(R.string.compare_same_file))
+    }
+
+    /** يبدّل جهتي مقارنة ملفين في موضعها (لا خطوة جديدة في السجلّ). */
+    fun swapCompare(d: Location.Diff) {
+        val entry = repoEntry(d.repoId) ?: return
+        FileCompare.swap(d, entry.branch)?.let(::replace)
     }
 
     fun brokenAnchor(anchor: String) = message(str(R.string.anchor_not_found, anchor))

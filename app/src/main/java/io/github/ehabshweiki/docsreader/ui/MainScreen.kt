@@ -130,7 +130,7 @@ fun locationTitle(state: AppState, loc: Location): Pair<String, String?> {
         is Location.Folder -> (state.folders.firstOrNull { it.id == loc.folderId }?.name ?: stringResource(R.string.repositories)) to null
         is Location.Dir -> (if (loc.path.isEmpty()) repo?.name.orEmpty() else baseName(loc.path)) to repo?.name
         is Location.File -> baseName(loc.path) to repo?.name
-        is Location.Diff -> "± ${baseName(loc.path)}" to repo?.name
+        is Location.Diff -> (if (loc.files) "${baseName(loc.path)} ⇄ ${baseName(loc.basePath ?: loc.path)}" else "± ${baseName(loc.path)}") to repo?.name
         is Location.History -> "${stringResource(R.string.history)}: ${baseName(loc.path).ifEmpty { repo?.name.orEmpty() }}" to repo?.name
         is Location.Log -> stringResource(R.string.commits) to repo?.name
         is Location.Changes -> (loc.title ?: stringResource(R.string.view_changes)) to repo?.name

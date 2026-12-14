@@ -86,10 +86,12 @@ renders it and reports `rendered` with the detected direction.
 
 **Follow a link.** The viewer resolves the `href` against the current path
 ([paths.ts](../web/src/core/paths.ts)) and posts `link`. The app checks that the target
-exists in that revision, then pushes a new location on the tab (or opens a new tab on a
-long press). Back pops it and restores the scroll position.
+exists in that revision, then pushes a new location on the tab. A long press shows a menu
+instead (`linkMenu`): open, open in a new tab, compare the open file with it, copy. Back pops it and restores the scroll position.
 
-**Compare.** A `Diff` location names two revisions (and two paths, for renames). The
+**Compare.** A `Diff` location names two revisions (and two paths, for renames, or for two
+different files the user chose: `files`, built by `FileCompare` in `core`; either side can be a
+local file, at `~local`). The
 viewer fetches both sides and renders one document: Markdown as a rendered diff with
 word marks, code as a unified diff with intra-line marks. Markdown blocks are matched
 first; between unchanged blocks, a changed block is paired with the block of its kind in

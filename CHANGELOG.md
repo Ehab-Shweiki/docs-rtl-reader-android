@@ -6,6 +6,20 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.18 Comparing any two files; a long press opens a menu
+
+- **Compare any two files** of a repository, not only two versions of one file:
+  - from the tree or a search result: a long press -> *Compare with another file…*, then a tap
+    on the other file (a bar says so; Back or *Cancel* stops);
+  - from an open file: *Compare with…* -> *Compare with another file…*;
+  - from a link in it: a long press on the link -> *Compare the open file with it*.
+  The file started from is the new side; *Swap sides* in the ⋮. Either file can be at
+  another version, or a local file added by hand.
+- **A long press opens a menu** instead of a new tab, in the tree, the search results, the list
+  of changes and on a link in the viewer. *Open in new tab* is one of its items.
+- **For developers:** `FileCompare` and `CompareSide` in `core`; `Location.Diff.files`; a side
+  at `~local` in a comparison.
+
 Phase 5: the app on Windows desktop, built the way
 [ADR-0009](docs/adr/0009-desktop-compose-and-jcef.md) decides.
 

@@ -68,6 +68,17 @@
     <string name="commits">الإيداعات</string>
     <string name="compare_with">مقارنة مع…</string>
     <string name="compare_with_label">مقارنة مع: %1$s</string>
+    <string name="compare_with_file">مقارنة مع ملف آخر…</string>
+    <string name="compare_pick_banner">اضغط ملفاً لمقارنة «%1$s» به</string>
+    <string name="compare_same_file">هذا هو الملف نفسه: اختر ملفاً آخر</string>
+    <string name="compare_with_picked">مقارنة «%1$s» بهذا الملف</string>
+    <string name="compare_open_with_link">مقارنة الملف المفتوح به</string>
+    <string name="swap_sides">تبديل الجهتين</string>
+    <string name="open_file_named">فتح %1$s</string>
+    <string name="open_in_browser">فتح في المتصفح</string>
+    <string name="copy_link">نسخ الرابط</string>
+    <string name="detail_base_file">الملف الأصل</string>
+    <string name="local_short">محلي</string>
     <string name="last_read">آخر قراءة</string>
     <string name="changed_since_read">تغيّر منذ آخر قراءة لك (%1$s)</string>
     <string name="show_changes">عرض التغييرات</string>
@@ -350,7 +361,7 @@
     <string name="storage_bare_shallow">نسخة git مجرّدة لآخر commit فقط (سطحية): المستندات محفوظة داخل قاعدة بيانات git نفسها (كائناتها وحزمها)، لا ملفاتٍ منفصلة، ومنها يقرؤها التطبيق.</string>
     <string name="storage_private">المجلد في التخزين الخاص بالتطبيق: لا يفتحه مدير الملفات ولا تطبيق آخر. ويُحذف بحذف المستودع أو بإزالة التطبيق.</string>
     <string name="local_badge">محلي · بلا تاريخ</string>
-    <string name="local_file_note">أُضيف باليد على هذا الجهاز خارج git: لا تاريخ له ولا مقارنة ولا تعليق.</string>
+    <string name="local_file_note">أُضيف باليد على هذا الجهاز خارج git: لا تاريخ له ولا تعليق، ويقارَن بملف آخر.</string>
     <string name="add_local_files">إضافة ملفات محلية…</string>
     <string name="local_added">أُضيفت ملفات محلية: %1$d</string>
     <string name="local_add_failed">تعذّرت إضافة: %1$s</string>

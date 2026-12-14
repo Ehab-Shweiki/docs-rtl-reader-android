@@ -618,3 +618,27 @@ run** by hand.
 | MT-303 | Choose a repository, then the bin beside it | It leaves the list, and its folder under `%LOCALAPPDATA%\DocsRtlReader\repos` is deleted | not run |
 | MT-304 | Set Windows to the dark mode, then start the app | The window and the viewer are dark | not run |
 | MT-305 | A repository with `.github` and `.gitignore` at its top | The list shows `.github` and `.gitignore` with the dot first, not `github.` | not run |
+
+## Comparing two files, a long press opens a menu (P4.18)
+
+This repository on the phone. `samples/01-text.md` is *A* and `samples/10-compare.md` is *B*. The rules are
+tested on the JVM and the comparisons in the viewer in Chromium
+([report](reports/2026-12-14-p4.18.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-306 | In `samples`, a long press on *A* | A menu: *Open in new tab*, *Compare with another file…*, *Copy path*; nothing opens | not run |
+| MT-307 | A long press on the folder `samples/code` | *Open in new tab* and *Copy path*, no *Compare* | not run |
+| MT-308 | A long press on *A* -> *Compare with another file…*, then a tap on *B* | A bar under the path: «اضغط ملفاً لمقارنة «01-text.md» به», *A*'s row coloured; the tap opens the comparison: title `01-text.md`, under it «مقارنة مع: 10-compare.md», the tab named `01-text.md ⇄ 10-compare.md`, the changes marked | not run |
+| MT-309 | Start as in MT-308, then *Cancel* in the bar; start again, then Back | The bar goes and a tap opens files again; Back removes the bar and stays in the folder | not run |
+| MT-310 | Start as in MT-308, go to the root, open the search, type `compare`, tap `10-compare.md`; again with the search in text, tapping a result | Each tap opens the comparison of *A* with that file; Back finds the search as it was | not run |
+| MT-311 | Start as in MT-308 and tap *A* itself | «هذا هو الملف نفسه: اختر ملفاً آخر»; the bar stays | not run |
+| MT-312 | Start as in MT-308, then a long press on *B* | *Compare «01-text.md» with this file*, *Open*, *Open in new tab*, *Copy path*; *Open* opens *B* alone and the bar is gone after Back | not run |
+| MT-313 | Open *A*, tap ⇄, then *Compare with another file…* at the top of the sheet, then tap *B* | `samples` opens with the bar; the tap opens the comparison; Back goes to the folder, Back again to *A* | not run |
+| MT-314 | In that comparison, ⋮ -> *Swap sides*; then ⋮ again | Title `10-compare.md`, «مقارنة مع: 01-text.md», added and removed swapped. The ⋮ has *Open 10-compare.md* and *Open 01-text.md*, each opening its file; *Text diff* and the arrows work; on a tablet no side panel of files | not run |
+| MT-315 | Add a local file by hand (⋮ of the folder -> *Add local files…*), open it, tap ⇄, tap *A* | ⇄ goes straight to the folder with the bar; the comparison opens with no comment button; after *Swap sides* the subtitle says «01-text.md · محلي» | not run |
+| MT-316 | History -> a long press on a commit -> *All files of this commit, with what changed marked*, a long press on a file -> *Compare with another file…*, tap another file | Both files at that commit; the subtitle shows the base with its short commit id | not run |
+| MT-317 | In `samples/06-links-images.md`, a long press on a link to another file | A sheet with the path: *Open*, *Open in new tab*, *Compare the open file with it*, *Copy path*; *Compare* opens the comparison of the open file with the linked one | not run |
+| MT-318 | A long press on a link to another site | *Open in browser*, *Copy link*, *Share link*; nothing opens before a choice | not run |
+| MT-319 | An update's list of changed files (or a commit's), a long press on a file | *Open in new tab*, *View this version*, *Copy path* (no *View* for a deleted file) | not run |
+| MT-320 | Close the app with a comparison of two files open in a tab, and start it again | The tab shows the same comparison | not run |

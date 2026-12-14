@@ -71,7 +71,7 @@ object ViewerRequests {
         scrollY: Int,
         labels: JSONObject,
         dark: Boolean = false,
-        /** الملفات المحلية للمستودع، لملف فُتح بـ `local`. */
+        /** الملفات المحلية للمستودع، لملف فُتح بـ `local` أو لمقارنة إحدى جهتيها محلية. */
         local: LocalFiles? = null,
     ): ViewerSpec? {
         val s = state.settings
@@ -135,8 +135,11 @@ object ViewerRequests {
                 ViewerSpec("$location|$commit|$dir|${viewKey(s)}", json, kind, commit, repo.blobId(commit, location.path))
             }
             is Location.Diff -> {
-                val commit = repo.resolveCommit(location.rev ?: entry.branch)?.name ?: return null
-                val base = location.baseRev?.let { repo.resolveCommit(it)?.name }
+                // جهة محلية (مقارنة ملفين): يقرؤها العارض بالمرجع ~local كما يقرأ الملف المحلي
+                val commit = if (location.localNew) LocalFiles.REV.takeIf { local?.isFile(location.path) == true } ?: return null
+                else repo.resolveCommit(location.rev ?: entry.branch)?.name ?: return null
+                val base = if (location.localBase) LocalFiles.REV.takeIf { local?.isFile(location.basePath ?: location.path) == true }
+                else location.baseRev?.let { repo.resolveCommit(it)?.name }
                 val kind = FileKinds.kind(location.path) { false }
                 val dir = direction(state, entry.id, location.path)
                 json.put("kind", when {
@@ -150,7 +153,12 @@ object ViewerRequests {
                     .put("direction", dir.name.lowercase())
                     .put("tableWidths", tableWidths(state, entry.id, location.path))
                 base?.let { json.put("baseRev", it) }
-                ViewerSpec("$location|$commit|$base|$dir|${viewKey(s)}", json, kind, commit, null)
+                // وقت تعديل الملفات المحلية في المفتاح: ملف استُبدل بآخر يُعرض من جديد
+                val stamps = listOfNotNull(
+                    local?.takeIf { location.localNew }?.let { java.io.File(it.root, location.path).lastModified() },
+                    local?.takeIf { location.localBase }?.let { java.io.File(it.root, location.basePath ?: location.path).lastModified() },
+                ).joinToString(",")
+                ViewerSpec("$location|$commit|$base|$stamps|$dir|${viewKey(s)}", json, kind, commit, null)
             }
             else -> null
         }

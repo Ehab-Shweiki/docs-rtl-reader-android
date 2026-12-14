@@ -17,7 +17,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | Step | What | Status |
 | --- | --- | --- |
 | <a id="p51"></a>**P5.1** | **Walking skeleton.** A `desktop` module (Compose for desktop, Arabic right to left) over `core`:<br>• add a repository by its link (a clone with its progress), remove it;<br>• the folders of the branch;<br>• open a file in the viewer and follow its links (a file or folder of the repository inside the app, another site in the system browser).<br>The viewer is `web/` in an embedded Chromium with the same contract as Android (`window.viewer`, messages through `Bridge`, files from an intercepted origin). Chromium's files are inside the build, and the data folder is per system. A smoke check runs the real app on a file; CI runs it on Windows in both drawing modes and builds an MSI | ✅ |
-| <a id="p52"></a>**P5.2** | **Shared screens.** Move what the Android screens still decide into `core` (building the viewer's requests, the tabs and their back stack, the history and comparison lists), then move the screens into a shared Compose module, screen by screen. On the desktop this brings history, comparisons with "since last read", tabs, search, settings and local files | ⬜ |
+| <a id="p52"></a>**P5.2** | **Shared screens.** Move what the Android screens still decide into `core` (building the viewer's requests, the tabs and their back stack, the history and comparison lists), then move the screens into a shared Compose module, screen by screen. On the desktop this brings history, comparisons with "since last read" and between two files ([P4.18](phase-4-polish.md#p418)), tabs, search, settings and local files | ⬜ |
 | <a id="p53"></a>**P5.3** | **GitHub on the desktop.** A `TokenVault` for Windows (DPAPI or the Credential Manager), sign-in by the device flow, private repositories, existing comments, and writing and sending comments | ⬜ |
 | <a id="p54"></a>**P5.4** | **Updates in the background.** Fetch on a schedule while the app runs or sits in the tray, and a Windows notification of what changed since the user last opened each repository (the rules already in `BackgroundUpdates`) | ⬜ |
 | <a id="p55"></a>**P5.5** | **Keyboard and mouse.** A shortcut for every action (Ctrl+F, Ctrl+L, Alt+← and Alt+→, F5, Ctrl+W for a tab), and a right click wherever the phone uses a long press. Panes resized by dragging, and their sizes kept | ⬜ |
@@ -33,6 +33,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-14 | P5.2 also brings the comparison of two files, built on the phone after P5.1; the long-press menus become right-click menus in P5.5 | P4.18's rules are in `core` (`FileCompare`) |
 | 2026-12-14 | Phase started: the way it is built decided ([ADR-0009](../adr/0009-desktop-compose-and-jcef.md)), steps P5.1 to P5.6 written, P5.1 built | the owner asked to publish 0.3.0 and then to move on to the Windows app |
 | 2026-12-10 | Phase created | the owner said the app is meant to move to Windows desktop and asked that the later steps be built on that |
 
@@ -41,5 +42,5 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-14 | P5.1 | Records: the first run of the Windows `desktop` job on `070883d` ([report](../testing/reports/2026-12-14-p5.1.md#windows)). On `windows-latest`, the app drew `README.md` right to left in a native window and offscreen, and `DocsRtlReader-0.3.0.msi` was built |
+| `77bd3d1` | 2026-12-14 | P5.1 | Records: the first run of the Windows `desktop` job on `070883d` ([report](../testing/reports/2026-12-14-p5.1.md#windows)). On `windows-latest`, the app drew `README.md` right to left in a native window and offscreen, and `DocsRtlReader-0.3.0.msi` was built |
 | `070883d` | 2026-12-14 | P5.1 | The `desktop` module:<br>• `Main.kt` (the window), `DesktopModel` (repositories, folders, the open file over `StateStore` and `RepoStorage`), `DesktopRequests` (the viewer's request for a file);<br>• `ChromiumViewer` (JCEF, `bridge.js`, the origin `app.docsreader.invalid` served from resources and git), `DesktopDirs` (the data folder per system), `Bidi` (a name's direction from its first strong letter), `Smoke` (`--smoke`);<br>• the `:desktop:smoke` task;<br>• in CI, the `desktop` job on `windows-latest` with `tools/desktop-smoke.ps1` and an MSI;<br>• `:app:buildWeb` runs with `cmd` on Windows;<br>• 12 JVM tests |
