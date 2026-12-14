@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.Note
 import io.github.ehabshweiki.docsreader.core.NoteFilter
+import io.github.ehabshweiki.docsreader.core.NotePart
 import io.github.ehabshweiki.docsreader.web.NoteSelection
 
 /*
@@ -58,15 +60,61 @@ internal val NOTE_FILTERS = listOf(
     NoteFilter.BOTH to R.string.notes_both,
 )
 
-/** ملاحظة تُكتب الآن: على عبارة جديدة ([selection]) أو تعديل محفوظة ([editing]). */
-class NoteDraft(val selection: NoteSelection?, val editing: Note?) {
+fun NoteSelection.toPart(commit: String) = NotePart(line, lineEnd, phrase, occurrence, context, commit)
+
+/** عبارة في ملاحظة تُكتب. [key] لعبارة جديدة تبقى مظلَّلة في العارض حتى الحفظ، وnull لعبارة محفوظة. */
+class DraftPart(val part: NotePart, val key: String?)
+
+/**
+ * ملاحظة تُكتب الآن: جديدة على العبارة [selection] من النسخة [commit]، أو تعديل محفوظة ([editing]).
+ * تُضاف إليها عبارات أخرى يظلّلها المستخدم وهي مفتوحة، فتشترك في نصها وتاريخها.
+ */
+class NoteDraft(selection: NoteSelection?, val editing: Note?, commit: String?) {
     var body by mutableStateOf(editing?.body.orEmpty())
-    val phrase: String get() = editing?.phrase ?: selection?.phrase.orEmpty()
+    val parts = mutableStateListOf<DraftPart>().apply {
+        editing?.parts?.forEach { add(DraftPart(it, null)) }
+        if (selection != null && commit != null) add(DraftPart(selection.toPart(commit), "k0"))
+    }
+    private var next = 1
+
+    /** العبارة المحدَّدة في العارض هي إحدى عبارات الملاحظة. */
+    fun has(sel: NoteSelection) = parts.any { it.part.line == sel.line && it.part.phrase == sel.phrase && it.part.occurrence == sel.occurrence }
+
+    /** تُضاف عبارة؛ يعود باسمها لتبقى مظلَّلة في العارض. */
+    fun add(sel: NoteSelection, commit: String): String {
+        val key = "k${next++}"
+        parts.add(DraftPart(sel.toPart(commit), key))
+        return key
+    }
 }
 
-/** لوحة كتابة ملاحظة: العبارة، وحقل النص يأخذ التركيز. */
+/** ترتيب عبارة من ملاحظة متعددة العبارات، كما في شارتها في العارض. */
 @Composable
-fun NoteComposer(draft: NoteDraft, maxHeight: Dp, onCancel: () -> Unit, onSave: () -> Unit) {
+private fun PartIndex(i: Int, count: Int) {
+    if (count < 2) return
+    Text(
+        "${i + 1}/$count",
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = QuickNoteColor,
+        modifier = Modifier.padding(end = 6.dp, top = 6.dp),
+    )
+}
+
+/**
+ * لوحة كتابة ملاحظة: عباراتها (تُزال واحدة إن كانت أكثر من واحدة)، وزر يضيف العبارة التي
+ * يحدّدها المستخدم الآن في العارض ([selection])، وحقل النص يأخذ التركيز.
+ */
+@Composable
+fun NoteComposer(
+    draft: NoteDraft,
+    selection: NoteSelection?,
+    maxHeight: Dp,
+    onAdd: (NoteSelection) -> Unit,
+    onRemove: (Int) -> Unit,
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Panel {
@@ -81,10 +129,31 @@ fun NoteComposer(draft: NoteDraft, maxHeight: Dp, onCancel: () -> Unit, onSave: 
                 )
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
-                    Button(onClick = onSave, enabled = draft.body.isNotBlank()) { Text(stringResource(R.string.save)) }
+                    Button(onClick = onSave, enabled = draft.body.isNotBlank() && draft.parts.isNotEmpty()) { Text(stringResource(R.string.save)) }
                 }
             }
-            Quote("«${draft.phrase}»", maxLines = 3)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                draft.parts.forEachIndexed { i, p ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        PartIndex(i, draft.parts.size)
+                        Column(Modifier.weight(1f)) { Quote("«${p.part.phrase}»", maxLines = 3) }
+                        if (draft.parts.size > 1) {
+                            IconButton(onClick = { onRemove(i) }) { Icon(Icons.Filled.Close, stringResource(R.string.note_remove_phrase)) }
+                        }
+                    }
+                }
+            }
+            // عبارة أخرى محدَّدة في العارض: تُضاف إلى هذه الملاحظة
+            if (selection != null && !draft.has(selection)) {
+                TextButton(onClick = { onAdd(selection) }) { Text("+ " + stringResource(R.string.note_add_phrase)) }
+            } else {
+                Text(
+                    stringResource(R.string.note_more_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                )
+            }
             OutlinedTextField(
                 value = draft.body,
                 onValueChange = { draft.body = it },
@@ -108,14 +177,16 @@ private fun stateLabel(state: String?): String? = when (state) {
 }
 
 /**
- * ملاحظات عبارة لمسها المستخدم، أو كل ملاحظات الملف: لكل منها عبارتها وحالها، وما كُتبت عليه إن
- * تغيّر، ونصها، وأزرارها. [states]: حال كل ملاحظة كما وجدها العارض.
+ * ملاحظات عبارة لمسها المستخدم، أو كل ملاحظات الملف: لكل منها عباراتها وحالها، وما كُتبت عليه إن
+ * تغيّر، ونصها، وأزرارها. [states]: حال كل ملاحظة كما وجدها العارض، و[partStates] حال كل عبارة منها.
+ * عبارات الملاحظة الواحدة تُعرض متتالية بترتيبها (1/3) كما في شاراتها، تحت تاريخ واحد.
  */
 @Composable
 fun NoteList(
     title: String,
     notes: List<Note>,
     states: Map<String, String>,
+    partStates: Map<String, List<String>>,
     maxHeight: Dp,
     onEdit: (Note) -> Unit,
     onDelete: (Note) -> Unit,
@@ -154,16 +225,33 @@ fun NoteList(
                                 modifier = Modifier.padding(start = 8.dp),
                             )
                         }
-                        Column(Modifier.padding(top = 6.dp)) { Quote("«${n.phrase}»", maxLines = 2) }
-                        // ما كُتبت عليه، إن لم يبقَ كما كان
-                        if (moved && n.context.isNotBlank()) {
-                            Text(
-                                stringResource(R.string.note_was_on),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                            Quote(n.context, maxLines = 4)
+                        val parts = n.parts
+                        val each = partStates[n.id].orEmpty()
+                        // حال العبارات إن اختلفت: لكل عبارة حالها تحتها
+                        val mixed = parts.size > 1 && each.filter { it.isNotEmpty() }.distinct().size > 1
+                        parts.forEachIndexed { k, p ->
+                            val partState = each.getOrNull(k)?.takeIf { it.isNotEmpty() } ?: state
+                            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Top) {
+                                PartIndex(k, parts.size)
+                                Column(Modifier.weight(1f)) {
+                                    Quote("«${p.phrase}»", maxLines = 2)
+                                    if (mixed) {
+                                        stateLabel(partState)?.let {
+                                            Text(it, style = MaterialTheme.typography.labelSmall, color = if (partState == "gone") GoneColor else QuickNoteColor)
+                                        }
+                                    }
+                                    // ما كُتبت عليه، إن لم يبقَ كما كان
+                                    if (partState != null && partState != "same" && p.context.isNotBlank()) {
+                                        Text(
+                                            stringResource(R.string.note_was_on),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                        Quote(p.context, maxLines = if (parts.size > 1) 2 else 4)
+                                    }
+                                }
+                            }
                         }
                         Text(n.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp, end = 8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

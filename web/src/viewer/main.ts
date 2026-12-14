@@ -421,6 +421,8 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     return;
   }
+  // لمسة في غير ملاحظة تُطفئ إبراز عبارات الملاحظة الملموسة قبلها
+  notes.focus([]);
   const fold = el.closest?.('tr.fold') as HTMLElement | null;
   if (fold) {
     content.querySelectorAll(`.f${fold.dataset.fold}`).forEach((r) => r.classList.remove('folded'));
@@ -572,8 +574,10 @@ const api = {
   removeElement: comments.removeElement,
   clearSelection: comments.clearSelection,
   setNotes: (list: NotePlace[], filter?: NoteFilter) => notes.setNotes(list, filter),
-  holdNoteSelection: notes.hold,
+  holdNoteSelection: (key?: string) => notes.hold(key),
+  dropNoteSelection: notes.drop,
   releaseNoteSelection: notes.release,
+  focusNotes: notes.focus,
   clearNoteSelection: notes.clearSelection,
   scrollY: () => Math.round(window.scrollY),
   _tableEditing: tables._active,

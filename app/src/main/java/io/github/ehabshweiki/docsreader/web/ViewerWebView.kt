@@ -69,6 +69,8 @@ class ViewerUi {
     var tappedNotes by mutableStateOf<List<String>>(emptyList())
     /** حال كل ملاحظة في المعروض (same, changed, removed, gone)، كما وجدها العارض. */
     var noteStates by mutableStateOf<Map<String, String>>(emptyMap())
+    /** حال كل عبارة من الملاحظة بترتيبها؛ لملاحظة على عدة عبارات. */
+    var notePartStates by mutableStateOf<Map<String, List<String>>>(emptyMap())
     /** البحث داخل الملف: عدد التطابقات، والحالي منها (من 0، أو -1)، وسبب رفض تعبير نمطي. */
     var findCount by mutableIntStateOf(0)
     var findIndex by mutableIntStateOf(-1)
@@ -87,6 +89,7 @@ class ViewerUi {
         noteSelection = null
         tappedNotes = emptyList()
         noteStates = emptyMap()
+        notePartStates = emptyMap()
         loading = true
         error = null
         stats = null
@@ -306,6 +309,11 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
             }
             "noteStates" -> msg.optJSONObject("states")?.let { o ->
                 ui.noteStates = o.keys().asSequence().associateWith { o.optString(it) }
+                val parts = msg.optJSONObject("parts")
+                ui.notePartStates = parts?.keys()?.asSequence()?.associateWith { id ->
+                    val a = parts.optJSONArray(id)
+                    if (a == null) emptyList() else (0 until a.length()).map { a.optString(it, "") }
+                }.orEmpty()
             }
         }
     }
@@ -383,15 +391,24 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
     fun setComments(marks: JSONArray) = call("setComments($marks)")
 
     /**
-     * الملاحظات السريعة على المعروض: [{id, phrase, occurrence, context, line, lineEnd}] أو {…, from, to}
-     * لما تغيّرت سطوره. [filter]: current أو previous أو both. يبلّغ العارض حال كل منها (noteStates).
+     * الملاحظات السريعة على المعروض، عبارةً عبارة: [{id, part, parts, phrase, occurrence, context, line,
+     * lineEnd}] أو {…, from, to} لما تغيّرت سطوره. [filter]: current أو previous أو both. يبلّغ العارض
+     * حال كل ملاحظة وكل عبارة منها (noteStates).
      */
     fun setNotes(notes: JSONArray, filter: String) = call("setNotes($notes, ${JSONObject.quote(filter)})")
 
-    /** تُكتب ملاحظة على العبارة المحدَّدة: تبقى مظلَّلة حتى [releaseNoteSelection]. */
-    fun holdNoteSelection() = call("holdNoteSelection()")
+    /**
+     * تُكتب ملاحظة على العبارة المحدَّدة: تبقى مظلَّلة حتى [releaseNoteSelection]. [key] يسمّيها لتُزال
+     * وحدها بـ [dropNoteSelection] إن أُزيلت من الملاحظة قبل حفظها.
+     */
+    fun holdNoteSelection(key: String) = call("holdNoteSelection(${JSONObject.quote(key)})")
+
+    fun dropNoteSelection(key: String) = call("dropNoteSelection(${JSONObject.quote(key)})")
 
     fun releaseNoteSelection() = call("releaseNoteSelection()")
+
+    /** تُبرز عبارات الملاحظات [ids] كلها في المعروض (لا شيء: يُطفأ الإبراز). */
+    fun focusNotes(ids: List<String>) = call("focusNotes(${JSONArray(ids)})")
 
     /** يُفصل عن أي حاوية سابقة قبل إعادة استخدامه في شجرة Compose. */
     fun detach() {

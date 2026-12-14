@@ -293,7 +293,9 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     // لمسة على شارة تعليق تغلق قائمة الملاحظات كلها أيضاً
     LaunchedEffect(ui.tappedComments) { if (ui.tappedComments.isNotEmpty()) allNotesOpen = false }
     fun cancelNote() {
-        if (noteDraft?.editing == null) webView.releaseNoteSelection()
+        // العبارات المضافة ولم تُحفظ يزول تظليلها، وإبراز عبارات الملاحظة المعدَّلة
+        webView.releaseNoteSelection()
+        webView.focusNotes(emptyList())
         noteDraft = null
     }
     LaunchedEffect(shown?.key, ui.renderCount, fileNotes, noteFilter) {
@@ -301,14 +303,19 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         if (ui.loading || !commentable) return@LaunchedEffect
         val placed = vm.placeNotes(repo.id, path, spec.commit, fileNotes)
         val list = JSONArray()
+        // كل عبارة وحدها، بترتيبها في ملاحظتها وعدد عباراتها
         for (p in placed) {
-            val o = JSONObject().put("id", p.note.id).put("phrase", p.note.phrase).put("occurrence", p.note.occurrence).put("context", p.note.context)
-            when (val f = p.follow) {
-                is NoteFollow.Same -> o.put("line", f.range.line).put("lineEnd", f.range.lineEnd)
-                is NoteFollow.Changed -> o.put("from", f.from).put("to", f.to)
-                null -> Unit
+            val parts = p.note.parts
+            parts.forEachIndexed { i, part ->
+                val o = JSONObject().put("id", p.note.id).put("part", i).put("parts", parts.size)
+                    .put("phrase", part.phrase).put("occurrence", part.occurrence).put("context", part.context)
+                when (val f = p.follows.getOrNull(i)) {
+                    is NoteFollow.Same -> o.put("line", f.range.line).put("lineEnd", f.range.lineEnd)
+                    is NoteFollow.Changed -> o.put("from", f.from).put("to", f.to)
+                    null -> Unit
+                }
+                list.put(o)
             }
-            list.put(o)
         }
         webView.setNotes(list, noteFilter.name.lowercase())
     }
@@ -488,12 +495,13 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // عبارة محدَّدة: ملاحظة سريعة عليها، لا تُرسَل إلى GitHub
                 val sel = ui.noteSelection
-                if (idle && sel != null) {
+                val at = shown?.commit
+                if (idle && sel != null && at != null) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             closeNotes()
-                            noteDraft = NoteDraft(sel, null)
-                            webView.holdNoteSelection()
+                            noteDraft = NoteDraft(sel, null, at)
+                            webView.holdNoteSelection("k0")
                         },
                         icon = { Icon(Icons.AutoMirrored.Outlined.StickyNote2, null) },
                         text = { Text(stringResource(R.string.note_add)) },
@@ -692,25 +700,37 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                 when {
                     noteDraft != null -> NoteComposer(
                         draft = noteDraft!!,
+                        selection = ui.noteSelection.takeIf { spec != null },
                         maxHeight = panelMax,
+                        // عبارة أخرى تُضاف: من النسخة المعروضة، وتبقى مظلَّلة حتى الحفظ
+                        onAdd = { s -> spec?.let { webView.holdNoteSelection(noteDraft!!.add(s, it.commit)) } },
+                        onRemove = { i ->
+                            val d = noteDraft!!
+                            d.parts.getOrNull(i)?.let { p ->
+                                p.key?.let(webView::dropNoteSelection)
+                                d.parts.removeAt(i)
+                            }
+                        },
                         onCancel = { cancelNote() },
                         onSave = {
                             val d = noteDraft ?: return@NoteComposer
                             val now = System.currentTimeMillis()
+                            val parts = d.parts.map { it.part }
                             val e = d.editing
-                            val sel = d.selection
                             if (e != null) {
-                                vm.saveNote(e.copy(body = d.body.trim(), updatedAt = now))
-                            } else if (sel != null && spec != null) {
+                                vm.saveNote(e.copy(body = d.body.trim(), updatedAt = now).withParts(parts))
+                            } else if (parts.isNotEmpty()) {
+                                val first = parts[0]
                                 vm.saveNote(
                                     Note(
-                                        id = vm.newCommentId(), repoId = repo.id, path = path, commit = spec.commit,
-                                        line = sel.line, lineEnd = sel.lineEnd, phrase = sel.phrase, occurrence = sel.occurrence,
-                                        context = sel.context, body = d.body.trim(), createdAt = now,
-                                    ),
+                                        id = vm.newCommentId(), repoId = repo.id, path = path, commit = first.commit!!,
+                                        line = first.line, lineEnd = first.lineEnd, phrase = first.phrase, occurrence = first.occurrence,
+                                        context = first.context, body = d.body.trim(), createdAt = now,
+                                    ).withParts(parts),
                                 )
-                                webView.releaseNoteSelection()
                             }
+                            webView.releaseNoteSelection()
+                            webView.focusNotes(emptyList())
                             noteDraft = null
                         },
                     )
@@ -718,8 +738,13 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         title = if (allNotesOpen) stringResource(R.string.notes_of_file, fileNotes.size) else stringResource(R.string.notes),
                         notes = notesShown,
                         states = ui.noteStates,
+                        partStates = ui.notePartStates,
                         maxHeight = panelMax,
-                        onEdit = { n -> closeNotes(); noteDraft = NoteDraft(null, n) },
+                        onEdit = { n ->
+                            closeNotes()
+                            noteDraft = NoteDraft(null, n, shown?.commit)
+                            webView.focusNotes(listOf(n.id))
+                        },
                         onDelete = { n -> vm.deleteNote(n.id) },
                         onOpenVersion = { n -> closeNotes(); vm.navigate(Location.File(repo.id, path, n.commit, line = n.line, lineEnd = n.lineEnd)) },
                         onClose = { closeNotes() },

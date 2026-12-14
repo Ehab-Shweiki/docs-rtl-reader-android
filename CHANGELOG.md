@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.23 One quick note on several phrases
+
+- **Several phrases in one note**: while a note is written, highlight another phrase and tap *Add the
+  selected phrase*; a phrase can be removed with its ×. The phrases share the note's text and date.
+- **Shown together, lightly**: each phrase has its own 📝 with its order (`1/3`); a tap on one brings
+  out all the phrases of its note, and the list shows them in order under one date.
+- **For developers:** `NotePart`, `Note.more`, `Note.parts`, `Note.withParts`, `NotePlace.more`; the
+  viewer takes `part` and `parts` for each phrase, `holdNoteSelection(key)`, `dropNoteSelection` and
+  `focusNotes`, and reports the state of each phrase in `noteStates.parts`.
+
 ### P4.22 A changed table row shown old then new, not the whole table
 
 - **A table row whose changed words went into bold** (or out of it) no longer turns the whole table

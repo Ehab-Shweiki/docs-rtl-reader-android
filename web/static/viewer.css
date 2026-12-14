@@ -205,6 +205,11 @@ mark.nt-pending { background: var(--cm-sel-bg); color: inherit; outline: 1px sol
 /* ما كُتبت عليه حُذف: علامة صغيرة باهتة حيث كان */
 .nt-badge.nt-gone { background: none; border: 1px dashed var(--nt-gone); opacity: 0.75; filter: grayscale(1); }
 .nt-badge-row { margin: -8px 0 12px; }
+/* ملاحظة على عدة عبارات: ترتيب العبارة في شارتها، ولمسة على إحداها تُبرز عباراتها كلها */
+.nt-badge .nt-of { margin-inline-start: 3px; font-size: 0.82em; font-weight: 600; color: var(--nt-line); font-variant-numeric: tabular-nums; }
+mark.nt-mark.nt-focus { background: var(--nt-bg); box-shadow: 0 0 0 2px var(--nt-line); }
+.nt-badge.nt-focus { background: var(--nt-line); color: var(--bg); }
+.nt-badge.nt-focus .nt-of { color: inherit; }
 
 /* ───────── ملاءمة الجداول وتغيير عرض العمود ───────── */
 :root { --tw-col: rgba(9, 105, 218, 0.1); }

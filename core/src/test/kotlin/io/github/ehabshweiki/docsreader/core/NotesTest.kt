@@ -106,14 +106,52 @@ class NotesTest {
     }
 
     @Test
+    fun aNoteOnSeveralPhrasesPlacesEachFromItsOwnVersion() {
+        // عبارتان على النسخة القديمة، وثالثة أُضيفت وهي معروضة على الجديدة
+        val base = note("n1", 3, "كلمة مهمة")
+        val n = base.withParts(
+            listOf(
+                base.parts[0],
+                NotePart(5, 5, "والعبارة الباقية فيها", context = old.lines()[4], commit = oldCommit),
+                NotePart(3, 3, "سطر جديد", context = new.lines()[2], commit = newCommit),
+            ),
+        )
+        assertEquals(oldCommit, n.commit)
+        // نسخة العبارة الثانية هي نسخة الملاحظة فلا تُكتب مرتين، والثالثة نسختها معها
+        assertEquals(listOf(null, newCommit), n.more.map { it.commit })
+        assertEquals(listOf(oldCommit, oldCommit, newCommit), n.parts.map { it.commit })
+        val placed = NotePlacement.place(listOf(n), newCommit) { c -> if (c == oldCommit) old else if (c == newCommit) new else null }.single()
+        assertEquals(
+            listOf(NoteFollow.Same(LineRange(5, 5)), NoteFollow.Changed(6, 7), NoteFollow.Same(LineRange(3, 3))),
+            placed.follows,
+        )
+        assertEquals(placed.follows[0], placed.follow)
+    }
+
+    @Test
+    fun removingTheFirstPhraseMovesTheNoteToTheNextOne() {
+        val base = note("n1", 3, "كلمة مهمة")
+        val n = base.withParts(listOf(base.parts[0], NotePart(3, 3, "سطر جديد", context = "سطر جديد في الأعلى.", commit = newCommit)))
+        val rest = n.withParts(n.parts.drop(1))
+        assertEquals(newCommit, rest.commit)
+        assertEquals("سطر جديد", rest.phrase)
+        assertEquals(emptyList<NotePart>(), rest.more)
+        assertEquals(n.createdAt, rest.createdAt)
+    }
+
+    @Test
     fun storeKeepsNotesAcrossInstancesAndABrokenFileIsKeptAside() {
         val dir = Files.createTempDirectory("notes").toFile()
         try {
             val file = File(dir, "notes.json")
             assertEquals(emptyList<Note>(), NoteStore(file).load())
-            val list = listOf(note("n1", 3, "كلمة مهمة", occurrence = 1), note("n2", 5, "والعبارة الباقية فيها"))
+            val two = note("n2", 5, "والعبارة الباقية فيها").let { it.withParts(it.parts + NotePart(9, 9, "فقرة أخيرة", context = "فقرة أخيرة.")) }
+            val list = listOf(note("n1", 3, "كلمة مهمة", occurrence = 1), two)
             NoteStore(file).save(list)
             assertEquals(list, NoteStore(file).load())
+            // ملف كُتب قبل العبارات المتعددة يُقرأ كما هو: عبارة واحدة
+            file.writeText(file.readText().replace(Regex(""","more":\[[^\]]*\]"""), ""))
+            assertEquals(listOf(list[0], two.copy(more = emptyList())), NoteStore(file).load())
             file.writeText("{ليس JSON")
             assertEquals(emptyList<Note>(), NoteStore(file).load())
             assertEquals("{ليس JSON", File(dir, "notes.json.broken").readText())

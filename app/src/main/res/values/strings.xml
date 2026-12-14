@@ -407,4 +407,7 @@
     <string name="note_state_gone">What it was on was deleted</string>
     <string name="note_was_on">Written on:</string>
     <string name="note_open_version">Open its version</string>
+    <string name="note_add_phrase">Add the selected phrase</string>
+    <string name="note_more_hint">Highlight another phrase to add it to this note</string>
+    <string name="note_remove_phrase">Remove this phrase</string>
 </resources>

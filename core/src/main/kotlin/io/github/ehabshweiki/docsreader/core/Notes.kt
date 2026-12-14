@@ -10,9 +10,10 @@ import org.eclipse.jgit.diff.RawTextComparator
 import java.io.File
 
 /**
- * ملاحظة سريعة: نص يكتبه المستخدم على عبارة ظلّلها داخل عنصر من ملف. تبقى على الجهاز ولا تُرسَل
- * إلى GitHub. لكل عبارة ملاحظتها. موضعها commit وسطور العنصر فيه، والعبارة وترتيب ظهورها في نص
- * العنصر، ونص العنصر كله حين كُتبت: بها تُتبَّع في النسخ الأخرى من الملف.
+ * ملاحظة سريعة: نص يكتبه المستخدم على عبارة ظلّلها داخل عنصر من ملف، أو على عدة عبارات معاً. تبقى
+ * على الجهاز ولا تُرسَل إلى GitHub. موضع كل عبارة commit وسطور عنصرها فيه، والعبارة وترتيب ظهورها في
+ * نص العنصر، ونص العنصر كله حين كُتبت: بها تُتبَّع في النسخ الأخرى من الملف.
+ * العبارة الأولى في حقول الملاحظة نفسها، والتي أُضيفت معها في [more]؛ تشترك كلها في النص والتاريخ.
  */
 @Serializable
 data class Note(
@@ -33,6 +34,40 @@ data class Note(
     val body: String,
     val createdAt: Long,
     val updatedAt: Long = createdAt,
+    /** العبارات الأخرى للملاحظة نفسها، بعد الأولى. */
+    val more: List<NotePart> = emptyList(),
+) {
+    val range: LineRange get() = LineRange(line, lineEnd)
+
+    /** عباراتها كلها بالترتيب، لكلٍّ نسختها. */
+    val parts: List<NotePart>
+        get() = listOf(NotePart(line, lineEnd, phrase, occurrence, context, commit)) + more.map { it.copy(commit = it.commit ?: commit) }
+
+    /** الملاحظة نفسها بعبارات [parts] (لكلٍّ نسختها، أو نسخة الملاحظة): الأولى في حقولها والباقي في [more]. */
+    fun withParts(parts: List<NotePart>): Note {
+        require(parts.isNotEmpty()) { "a note has a phrase" }
+        val first = parts[0]
+        val c = first.commit ?: commit
+        return copy(
+            commit = c, line = first.line, lineEnd = first.lineEnd, phrase = first.phrase, occurrence = first.occurrence,
+            context = first.context,
+            more = parts.drop(1).map { p -> p.copy(commit = (p.commit ?: commit).takeIf { it != c }) },
+        )
+    }
+}
+
+/**
+ * عبارة من ملاحظة: سطور عنصرها، والعبارة كما تُقرأ، وأي ظهور لها فيه، ونص العنصر. [commit] نسختها
+ * إن خالفت نسخة الملاحظة (أُضيفت وهي معروضة على نسخة أخرى)، وإلا null.
+ */
+@Serializable
+data class NotePart(
+    val line: Int,
+    val lineEnd: Int,
+    val phrase: String,
+    val occurrence: Int = 0,
+    val context: String,
+    val commit: String? = null,
 ) {
     val range: LineRange get() = LineRange(line, lineEnd)
 }
@@ -108,8 +143,13 @@ object NoteTracking {
     }
 }
 
-/** ملاحظة وموضعها في النسخة المعروضة. [follow] null: لا يُعرف موضعها (نسختها غير موجودة محلياً). */
-data class NotePlace(val note: Note, val follow: NoteFollow?)
+/**
+ * ملاحظة وموضع كل عبارة منها في النسخة المعروضة: [follow] للأولى و[more] للباقية بترتيبها.
+ * null: لا يُعرف موضعها (نسختها غير موجودة محلياً).
+ */
+data class NotePlace(val note: Note, val follow: NoteFollow?, val more: List<NoteFollow?> = emptyList()) {
+    val follows: List<NoteFollow?> get() = listOf(follow) + more
+}
 
 object NotePlacement {
     /**
@@ -119,15 +159,16 @@ object NotePlacement {
     fun place(notes: List<Note>, commit: String, read: (commit: String) -> String?): List<NotePlace> {
         val texts = HashMap<String, String?>()
         fun text(c: String): String? = if (c in texts) texts[c] else runCatching { read(c) }.getOrNull().also { texts[c] = it }
+        fun follow(p: NotePart): NoteFollow? {
+            val c = p.commit!!
+            if (c == commit) return NoteFollow.Same(p.range)
+            val old = text(c)
+            val new = text(commit)
+            return if (old == null || new == null) null else NoteTracking.follow(old, new, p.range)
+        }
         return notes.map { n ->
-            val follow = if (n.commit == commit) {
-                NoteFollow.Same(n.range)
-            } else {
-                val old = text(n.commit)
-                val new = text(commit)
-                if (old == null || new == null) null else NoteTracking.follow(old, new, n.range)
-            }
-            NotePlace(n, follow)
+            val follows = n.parts.map(::follow)
+            NotePlace(n, follows[0], follows.drop(1))
         }
     }
 }

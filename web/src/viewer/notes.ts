@@ -6,6 +6,8 @@
  *   changed  العنصر تغيّر وبقيت العبارة فيه أو بقي يشبه ما كان
  *   removed  العبارة في نص محذوف تعرضه المقارنة
  *   gone     لا العبارة ولا العنصر: علامة صغيرة حيث كان
+ * ملاحظة على عدة عبارات تصل كل عبارة منها وحدها، بـ part ترتيبها وparts عددها: تُرسم كل عبارة بشارة
+ * فيها ترتيبها (1/3)، ولمسة على إحداها تُبرز عباراتها كلها.
  * الحفظ ونص الملاحظة عند التطبيق؛ العارض يعرف المواضع فقط.
  */
 import { Block, trimBlock } from '../core/blocks';
@@ -14,6 +16,9 @@ import { placeBadge } from './comments';
 
 export interface NotePlace extends NoteText {
   id: string;
+  /** ترتيب العبارة في ملاحظتها (من 0) وعدد عباراتها؛ غائبان: عبارة واحدة. */
+  part?: number;
+  parts?: number;
   /** سطور العنصر في المعروض إن لم تتغيّر (line من 1، والنهاية داخلة). */
   line?: number;
   lineEnd?: number;
@@ -115,8 +120,6 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
   let source: string[] | undefined;
   let last = '';
   let timer: number | undefined;
-  /** العبارة التي تُكتب عليها ملاحظة الآن: تبقى مظلَّلة وإن زال تحديد المتصفح. */
-  let held = false;
 
   /** العناصر التي لها سطور في النسخة المعروضة. */
   function elements(): HTMLElement[] {
@@ -174,8 +177,9 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
     };
   }
 
+  // أثناء كتابة ملاحظة يُبلَّغ التحديد أيضاً: عبارة أخرى تُضاف إليها
   function report(): void {
-    if (blocked() || held) return;
+    if (blocked()) return;
     const s = selected();
     const msg = { type: 'noteSelect', ...(s ?? {}) };
     const key = JSON.stringify(msg);
@@ -191,9 +195,9 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
 
   /**
    * تُكتب ملاحظة على العبارة المحدَّدة: تُظلَّل بعلامة تبقى بعد زوال تحديد المتصفح (لوحة الكتابة
-   * تأخذ التركيز)، حتى [release].
+   * تأخذ التركيز)، حتى [release]. [key] يسمّي العبارة لتُزال وحدها بـ [drop] إن أُزيلت من الملاحظة.
    */
-  function hold(): void {
+  function hold(key = ''): void {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) return;
     const r = sel.getRangeAt(0);
@@ -205,15 +209,19 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
       wrap([n], s, e, () => {
         const m = document.createElement('mark');
         m.className = 'nt-pending';
+        m.dataset.key = key;
         return m;
       });
     }
-    held = true;
     sel.removeAllRanges();
   }
 
+  /** عبارة أُزيلت من الملاحظة قبل حفظها: يزول تظليلها وحدها. */
+  function drop(key: string): void {
+    unwrap(`mark.nt-pending[data-key="${CSS.escape(key)}"]`, content);
+  }
+
   function release(): void {
-    held = false;
     unwrap('mark.nt-pending', content);
     window.getSelection()?.removeAllRanges();
     last = '';
@@ -313,10 +321,29 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
     return b;
   }
 
-  function addId(badge: HTMLElement, id: string): void {
-    const ids = [...(badge.dataset.ids ?? '').split(','), id].filter(Boolean);
+
+  /**
+   * تُضاف إلى الشارة ملاحظة (أو عبارة منها). شارة لعبارة واحدة من ملاحظة متعددة العبارات تُظهر
+   * ترتيبها (1/3)؛ وشارة تجمع أكثر من ملاحظة تُظهر عددها.
+   */
+  function addId(badge: HTMLElement, n: NotePlace): void {
+    const ids = [...(badge.dataset.ids ?? '').split(','), n.id].filter(Boolean);
     badge.dataset.ids = ids.join(',');
-    badge.textContent = ids.length > 1 ? `📝 ${ids.length}` : '📝';
+    const unique = new Set(ids);
+    if (unique.size > 1) {
+      badge.textContent = `📝 ${unique.size}`;
+      delete badge.dataset.part;
+      return;
+    }
+    badge.textContent = '📝';
+    if ((n.parts ?? 1) > 1) {
+      badge.dataset.part = String(n.part ?? 0);
+      const of = document.createElement('span');
+      of.className = 'nt-of';
+      of.dir = 'ltr';
+      of.textContent = `${(n.part ?? 0) + 1}/${n.parts}`;
+      badge.append(of);
+    }
   }
 
   function clear(): void {
@@ -325,18 +352,29 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
     unwrap('mark.nt-mark', content);
   }
 
+  /** تُبرز عبارات الملاحظات [ids] كلها وشاراتها (ما يربط عبارات ملاحظة واحدة)، وتُطفأ غيرها. */
+  function focus(ids: string[]): void {
+    content.querySelectorAll('.nt-focus').forEach((e) => e.classList.remove('nt-focus'));
+    if (!ids.length) return;
+    const want = new Set(ids);
+    content.querySelectorAll<HTMLElement>('mark.nt-mark, .nt-badge').forEach((e) => {
+      if ((e.dataset.ids ?? '').split(',').some((i) => want.has(i))) e.classList.add('nt-focus');
+    });
+  }
+
   /**
    * يرسم الملاحظات ويبلّغ حال كل منها (noteStates)، ما رُسم منها وما لم يُرسم. [filter] يختار ما يُرسم.
    * يُستدعى بعد كل عرض وكلما تغيّرت الملاحظات أو الاختيار.
    */
   function setNotes(notes: NotePlace[], filter: NoteFilter = 'both'): void {
     clear();
-    const states: Record<string, NoteState> = {};
+    // حال كل عبارة، ثم حال الملاحظة: حال عباراتها إن اتفقت، وإلا «تغيّرت»
+    const parts: Record<string, NoteState[]> = {};
     // شارة واحدة لكل عنصر ولكل حال، تعدّ ملاحظاتها
     const onElement = new Map<HTMLElement, Map<NoteState, HTMLElement>>();
     for (const n of notes) {
       const f = locate(n);
-      states[n.id] = f.state;
+      (parts[n.id] ??= [])[n.part ?? 0] = f.state;
       const draw = filter === 'both' || (filter === 'current') === (f.state === 'same');
       if (!draw) continue;
       if (f.group && f.range) {
@@ -344,6 +382,7 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
           const m = document.createElement('mark');
           m.className = `nt-mark nt-${f.state}`;
           m.dataset.ids = n.id;
+          if ((n.parts ?? 1) > 1) m.dataset.part = String(n.part ?? 0);
           return m;
         });
         const lastMark = marks[marks.length - 1];
@@ -351,10 +390,10 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
         // عبارتان تنتهيان معاً: شارة واحدة
         const after = lastMark.nextSibling as HTMLElement | null;
         if (after?.classList?.contains(`nt-${f.state}`) && after.classList.contains('nt-badge')) {
-          addId(after, n.id);
+          addId(after, n);
         } else {
           const badge = badgeFor(f.state);
-          addId(badge, n.id);
+          addId(badge, n);
           lastMark.parentNode?.insertBefore(badge, lastMark.nextSibling);
         }
       } else if (f.at) {
@@ -367,10 +406,15 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
           byState.set(f.state, badge);
           placeBadge(f.at, badge, 'nt-badge-row');
         }
-        addId(badge, n.id);
+        addId(badge, n);
       }
     }
-    post({ type: 'noteStates', states });
+    const states: Record<string, NoteState> = {};
+    for (const [id, list] of Object.entries(parts)) {
+      const known = list.filter(Boolean);
+      states[id] = known.every((x) => x === known[0]) ? known[0] : 'changed';
+    }
+    post({ type: 'noteStates', states, parts });
   }
 
   /** لمسة على شارة ملاحظة أو على عبارة عليها ملاحظة (لا داخل رابط): يفتح التطبيق ملاحظاتها. */
@@ -385,7 +429,9 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
       // عبارات متداخلة: كل ملاحظة على النص الملموس
       for (let m: HTMLElement | null = mark!; m; m = m.parentElement?.closest<HTMLElement>('mark.nt-mark') ?? null) ids.add(m.dataset.ids ?? '');
     }
-    post({ type: 'notes', ids: Array.from(ids).filter(Boolean) });
+    const list = Array.from(ids).filter(Boolean);
+    focus(list);
+    post({ type: 'notes', ids: list });
     return true;
   }
 
@@ -394,7 +440,6 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
   }
 
   function reset(): void {
-    held = false;
     source = undefined;
     if (last) {
       last = '';
@@ -402,5 +447,15 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
     }
   }
 
-  return { setNotes, tap, hold, release, setSource, reset, clearSelection: () => window.getSelection()?.removeAllRanges() };
+  return {
+    setNotes,
+    tap,
+    focus,
+    hold,
+    drop,
+    release,
+    setSource,
+    reset,
+    clearSelection: () => window.getSelection()?.removeAllRanges(),
+  };
 }

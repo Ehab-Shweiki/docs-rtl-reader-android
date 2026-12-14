@@ -715,3 +715,16 @@ contract, clause 3). The diff is tested in Node and in Chromium ([report](report
 | MT-356 | Compare the two versions, *Inline* | One table: the changed row in red with only its deleted words struck, and right under it the new row in green with its added words marked and its bold; the other changed rows once with their words marked. In comment mode the red row picks nothing and the green one is picked on its line | not run |
 | MT-357 | The same comparison, *Side by side* | One table on each side, the row marked in each | not run |
 | MT-358 | Export the comparison as a page, *Inline* | The page shows the table as in MT-356 | not run |
+
+## One quick note on several phrases (P4.23)
+
+This repository on a phone, `samples/01-text.md` as *A*. The notes are tested in core and in Chromium
+([report](reports/2026-12-14-p4.23.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-359 | In *A* highlight a phrase, *Note*; then, with the panel open, highlight a phrase in another paragraph | Under the phrases, *+ Add the selected phrase*; without a new selection, a line saying to highlight another phrase | not run |
+| MT-360 | *+ Add the selected phrase*, then add a third, write the note and *Save* | The panel lists the phrases as 1/3, 2/3, 3/3, each marked in the page while written; after saving each phrase is marked with its own 📝 and its order | not run |
+| MT-361 | Tap the second phrase | The three phrases and their marks are brought out together; the panel shows the note with its three phrases in order under one date | not run |
+| MT-362 | *Edit*, remove the first phrase with its ×, *Save* | The note keeps two phrases, now 1/2 and 2/2, and its date | not run |
+| MT-363 | Open an older version of *A* where one of the paragraphs was different | Each phrase where it is found; the note in the list with the state of each phrase when they differ | not run |

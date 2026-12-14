@@ -1189,25 +1189,36 @@ await check('a phrase highlighted outside comment mode is sent with its element,
   await page.waitForTimeout(400);
 });
 
-await check('while a note is written its phrase stays marked though the selection is gone, and the mark goes after', async () => {
+await check('while a note is written its phrase stays marked; another phrase highlighted then is sent, kept under its own name, and can be dropped alone', async () => {
   await selectText('كلمة مهمة', 1);
   await page.waitForTimeout(400);
   const text = await page.evaluate(() => document.getElementById('content').textContent);
-  await page.evaluate(() => window.viewer.holdNoteSelection());
+  await page.evaluate(() => window.viewer.holdNoteSelection('k0'));
+  const pending = () => page.evaluate(() => Array.from(document.querySelectorAll('mark.nt-pending')).map((m) => `${m.dataset.key}:${m.textContent}`));
   const held = await page.evaluate(() => ({
-    marks: Array.from(document.querySelectorAll('mark.nt-pending')).map((m) => m.textContent),
     before: offsetIn(document.querySelector('mark.nt-pending')),
     selection: window.getSelection().toString(),
   }));
-  assert.deepEqual(held.marks, ['كلمة مهمة']);
+  assert.deepEqual(await pending(), ['k0:كلمة مهمة']);
   assert.equal(held.before, FIXED.lastIndexOf('كلمة مهمة'), 'the second repeat is marked');
   assert.equal(held.selection, '');
-  const n = (await msgs('noteSelect')).length;
+  // التحديد زال: لا عبارة محدَّدة الآن، والعبارة باقية مظلَّلة
   await page.waitForTimeout(400);
-  assert.equal((await msgs('noteSelect')).length, n, 'nothing is sent while the note is written');
+  assert.deepEqual(await last('noteSelect'), { type: 'noteSelect' });
+  // عبارة أخرى تُحدَّد والملاحظة تُكتب: تُبلَّغ لتُضاف إليها، وتُظلَّل باسمها
+  const n = (await msgs('noteSelect')).length;
+  await selectText('فقرة أخيرة');
+  const second = await noteSelect(n);
+  assert.equal(second.phrase, 'فقرة أخيرة');
+  assert.equal(second.line, 9);
+  await page.evaluate(() => window.viewer.holdNoteSelection('k1'));
+  assert.deepEqual(await pending(), ['k0:كلمة مهمة', 'k1:فقرة أخيرة']);
+  await page.evaluate(() => window.viewer.dropNoteSelection('k1'));
+  assert.deepEqual(await pending(), ['k0:كلمة مهمة'], 'only the dropped phrase goes');
   await page.evaluate(() => window.viewer.releaseNoteSelection());
   assert.equal(await page.locator('mark.nt-pending').count(), 0);
   assert.equal(await page.evaluate(() => document.getElementById('content').textContent), text);
+  await page.waitForTimeout(400);
   assert.deepEqual(await last('noteSelect'), { type: 'noteSelect' });
 });
 
@@ -1263,6 +1274,36 @@ await check('in a comparison of the two versions, notes of the old one are found
     }, layout);
     await shot(`notes-diff-${layout}`);
   }
+});
+
+await check('a note on two phrases: each drawn with its order, a tap on one brings out both, and each phrase has its own state', async () => {
+  await open({ kind: 'markdown', path: 'docs/notes.md' });
+  // الأولى على فقرة باقية، والثانية على فقرة حُذفت؛ وملاحظة أخرى بعبارة واحدة
+  const list = [
+    { ...NOTES[0], id: 'm1', part: 0, parts: 2 },
+    { ...NOTES[2], id: 'm1', part: 1, parts: 2 },
+    { ...NOTES[4] },
+  ];
+  await clear();
+  await page.evaluate((l) => window.viewer.setNotes(l, 'both'), list);
+  const msg = await last('noteStates');
+  assert.deepEqual(msg.states, { m1: 'changed', n5: 'same' }, 'a note whose phrases differ reads as changed');
+  assert.deepEqual(msg.parts, { m1: ['same', 'gone'], n5: ['same'] });
+  const badges = () => page.evaluate(() => Array.from(document.querySelectorAll('.nt-badge')).map((b) => `${b.dataset.ids}:${b.textContent}`).sort());
+  assert.deepEqual(await badges(), ['m1:📝1/2', 'm1:📝2/2', 'n5:📝']);
+  await page.locator('mark.nt-mark[data-ids="m1"]').first().tap();
+  assert.deepEqual((await last('notes')).ids, ['m1']);
+  const focused = () => page.evaluate(() => Array.from(document.querySelectorAll('.nt-focus')).map((e) => `${e.tagName}:${e.dataset.ids}`).sort());
+  assert.deepEqual(await focused(), ['MARK:m1', 'SPAN:m1', 'SPAN:m1'], 'its phrase and both of its marks');
+  await shot('notes-two-phrases');
+  await page.locator('h1').first().tap();
+  assert.deepEqual(await focused(), [], 'a tap elsewhere puts it out');
+  // الحالية: العبارة الباقية وحدها من الملاحظة
+  await page.evaluate((l) => window.viewer.setNotes(l, 'current'), list);
+  assert.deepEqual(await badges(), ['m1:📝1/2', 'n5:📝']);
+  await page.evaluate(() => window.viewer.focusNotes(['m1']));
+  assert.deepEqual(await focused(), ['MARK:m1', 'SPAN:m1']);
+  await page.evaluate(() => window.viewer.focusNotes([]));
 });
 
 await check('an exported page leaves the notes out and keeps their text', async () => {

@@ -916,7 +916,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun placeNotes(repoId: String, path: String, commit: String, notes: List<Note>): List<NotePlace> {
         if (notes.isEmpty()) return emptyList()
         return withContext(Dispatchers.IO) {
-            val git = repos.get(repoId) ?: return@withContext notes.map { NotePlace(it, null) }
+            val git = repos.get(repoId) ?: return@withContext notes.map { NotePlace(it, null, it.more.map { null }) }
             NotePlacement.place(notes, commit) { c -> git.readFile(c, path)?.toString(Charsets.UTF_8) }
         }
     }

@@ -155,11 +155,13 @@ the file's comments sit on the commit shown (`CommentPlacement`: same commit, or
 followed through a diff) and sends the marks to the viewer; those whose lines changed
 are counted as outdated instead.
 
-**Quick notes.** Outside comment mode the viewer watches the browser's selection: a phrase inside one
+**Quick notes.** Outside comment mode (and while a note is written, to add a phrase to it) the viewer
+watches the browser's selection: a phrase inside one
 element is posted as `noteSelect` with the element's lines, the phrase as read (spaces run together),
 which of its repeats it is, and the element's text. *Note* asks the viewer to keep the phrase marked
 while the note is written. A `Note` keeps the commit, the lines, the phrase, its repeat and the
-element's text, in `notes.json`. After every render the app places the file's notes on the commit
+element's text, in `notes.json`; a note on several phrases keeps the others in `more` (`NotePart`),
+with the same text and date, and each phrase is placed and drawn on its own (`part`, `parts`). After every render the app places the file's notes on the commit
 shown (`NotePlacement`): the same lines if they did not change (`NoteTracking`, through a diff of the
 two versions), otherwise the lines that took their place. The viewer looks for the phrase there
 (`findNote` in [notes.ts](../web/src/core/notes.ts): without diacritics or tatweel, the repeat
