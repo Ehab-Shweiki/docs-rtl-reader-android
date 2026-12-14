@@ -2,25 +2,27 @@
 # يتحقق من أن الإصدار جاهز للنشر، ويستخرج نص صفحة الإصدار من ملف ملاحظاته.
 #
 # الاستعمال (من جذر المستودع):
-#   tools/release-check.sh <version> [--tagged] [--skip-tag] [--body <file>]
+#   tools/release-check.sh <version> [--tagged] [--skip-tag] [--replace] [--body <file>]
 #
 #   <version>    مثل 0.2.0 (بلا v)
 #   --tagged     الوسم v<version> موجود ويشير إلى الكوميت الحالي (دُفع الوسم بيد المالك)
 #   --skip-tag   لا يفحص الوسم (بعد أن فحصته خطوة سابقة)
+#   --replace    إعادة نشر بطلب المالك: الوسم v<version> يجب أن يكون موجوداً، فيُحذف ثم يُنشر من جديد
 #   --body FILE  يكتب نص صفحة الإصدار: ما في docs/releases/<version>.md بعد عنوانه الأول
 #
 # بلا --tagged ولا --skip-tag: الوسم v<version> يجب ألا يكون موجوداً (إصدار جديد من Actions).
 # يخرج بالرمز 1 مع شرح ما ينقص. انظر docs/releases/README.md.
 set -euo pipefail
 
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 [ $# -ge 1 ] || usage
 version="$1"; shift
-tagged=0; skip_tag=0; body=""
+tagged=0; skip_tag=0; replace=0; body=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --tagged) tagged=1 ;;
     --skip-tag) skip_tag=1 ;;
+    --replace) replace=1 ;;
     --body) shift; body="${1:?--body needs a file}" ;;
     *) usage ;;
   esac
@@ -56,7 +58,13 @@ grep -qm1 '^# ' "$notes" || fail "$notes has no first-level heading"
 
 if [ "$skip_tag" -eq 0 ]; then
   tag="refs/tags/v$version"
-  if [ "$tagged" -eq 1 ]; then
+  if [ "$replace" -eq 1 ]; then
+    # يُعاد نشر ما نُشر فقط: رقم لم يُنشر بعد يُنشر بلا replace
+    if ! git rev-parse -q --verify "$tag" >/dev/null; then
+      git remote get-url origin >/dev/null 2>&1 && git ls-remote --exit-code --tags origin "$tag" >/dev/null 2>&1 \
+        || fail "tag v$version does not exist: there is nothing to replace; run without replace"
+    fi
+  elif [ "$tagged" -eq 1 ]; then
     git rev-parse -q --verify "$tag" >/dev/null || fail "tag v$version does not exist"
     [ "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)" ] || fail "tag v$version does not point at this commit"
   else

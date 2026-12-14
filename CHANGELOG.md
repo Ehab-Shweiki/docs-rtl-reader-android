@@ -6,12 +6,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
-Nothing yet.
+### Release: publishing a version again
+
+- *Run workflow* of the release workflow has a **replace** input: at the owner's request, a
+  version already published is checked (its tag must exist), built, and only then its release
+  and tag are deleted and it is published again from the chosen commit. `tools/release-check.sh`
+  takes `--replace` for the same check. Nothing runs it by itself.
 
 ## [0.3.0] - 2026-12-14, phase 4: polish
 
-Published by the release workflow, first from `d87a446` (P4.1 - P4.17), then again under the same
-version at the owner's request from the commit that records it, with P4.18 - P4.23. Notes:
+Published by the release workflow, first from `d87a446` (P4.1 - P4.17); to be published again under
+the same version at the owner's request, with P4.18 - P4.23, by *Run workflow* with *replace*. Notes:
 [docs/releases/0.3.0.md](docs/releases/0.3.0.md). P5.1 is the desktop app, built in the same
 repository but not part of the APK.
 

@@ -17,7 +17,7 @@
 | Release APK and bundle (R8) | `./gradlew :app:assembleRelease :app:bundleRelease` | same |
 | Lint | `./gradlew :app:lintDebug` | same |
 | Links between the documents | `python3 tools/check-links.py` | Python 3 |
-| A release is ready to publish | `tools/release-check.sh <version> --skip-tag` | bash, git |
+| A release is ready to publish | `tools/release-check.sh <version> --skip-tag` (`--replace` for a version published again) | bash, git |
 | The viewer page in a browser, when it changed | see [testing - viewer check](testing/README.md#viewer-check) | Playwright with Chromium |
 | Tests on a device or emulator | see [testing - on a device](testing/README.md#on-a-device) | a running device |
 

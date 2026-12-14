@@ -3,7 +3,7 @@
 # Phase 4: polish
 
 > Status: ✅ built from 2026-12-10 to 2026-12-14 at the owner's request, and released as
-> 0.3.0, published again at the owner's request with [P4.18](#p418) - [P4.23](#p423), added after its first publication; the owner's run of phase 3 on a device and on the real GitHub is still to come. Every step is built to the rules of
+> 0.3.0, to be published again at the owner's request with [P4.18](#p418) - [P4.23](#p423), added after its first publication (the owner runs the release workflow with *replace*); the owner's run of phase 3 on a device and on the real GitHub is still to come. Every step is built to the rules of
 > [ADR-0007](../adr/0007-windows-desktop-is-a-target.md): the app is meant to move to
 > Windows desktop later ([phase 5](phase-5-desktop.md)).
 
@@ -69,7 +69,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-14 | release | 0.3.0 published again at the owner's request with P4.18 - P4.23, under the same version: the notes [0.3.0.md](../releases/0.3.0.md) with what the republish adds, the first release and its tag deleted, the release workflow run again from this commit |
+| this commit | 2026-12-14 | chore | the release workflow's *replace* input and `tools/release-check.sh --replace`: a published version checked, built, then its release and tag deleted and published again; GitHub refused this session the deletion itself |
+| `222bfeb` | 2026-12-14 | release | the records of publishing 0.3.0 again at the owner's request with P4.18 - P4.23, under the same version: the notes [0.3.0.md](../releases/0.3.0.md) with what the republish adds, `CHANGELOG`, the releases page |
 | `1b2e810` | 2026-12-14 | P4.23 | `NotePart` and `Note.more`, `Note.parts`, `Note.withParts`; `NotePlace.more` (a place for each phrase); in the viewer `part` and `parts` on each phrase, the order in its mark, `focus` on a tap, `hold(key)` and `drop(key)` while a note is written, the states of each phrase in `noteStates`; in the app `NoteDraft` with its phrases, *Add the selected phrase*, the phrases in `NoteList`; 2 JVM tests (1 changed), 1 browser check (1 changed) |
 | `bdf9de9` | 2026-12-14 | P4.22 | `markersToHtml(html, split)`: a mark split at a tag that crosses it (`splitMarkers`); in `renderTableDiff` a changed row whose merged cells cross their formatting becomes a pair (`pair`: the old row and the new one under it, each marked with `markSide`), rows replaced entirely old above new, the table converted with `split`; the inline fallback of a block and the blocks side by side marked on each side with `split`; 5 Node tests (1 changed), 2 browser checks |
 | `5057952` | 2026-12-14 | P4.21 | `Note`, `NoteStore` (`notes.json`), `NoteTracking` (the lines of an element in another version, or the lines that took their place) and `NotePlacement` in `core`, `ViewSettings.noteFilter`; in the viewer `notes.ts`: the phrase highlighted outside comment mode (`noteSelect`), kept marked while a note is written, each note found on its phrase in the version shown or in deleted text of a comparison, with its state (`noteStates`), a mark, a badge or a faded mark, a tap (`notes`), the matching in `core/notes.ts` (folded text, the repeat, likeness); `data-side` on the cells of a code comparison side by side; in the app the *Note* button, `NoteComposer`, `NoteList`, the notes shown and *Notes on this file* in the ⋮; 7 JVM tests, 7 Node tests, 5 browser checks |
