@@ -574,3 +574,15 @@ it is **not run**.
 | MT-286 | The end of the same comparison | The section *فقرة ستُحذف* and its paragraph struck as removed; the heading *عنوان تغيّر اسمه* with only *سيتغيّر* -> *تغيّر* marked; the added section last | not run |
 | MT-287 | The same comparison on a wide screen (side by side), then with margin bars in the settings | The removed item on the old side only, the added on the new side only; with margin bars the items keep their colours and no word is marked | not run |
 | MT-288 | Tap a removed item in comment mode, then an added one | The removed item cannot be picked; the added one is picked on its own line | not run |
+
+## The VS Code extension's side preview (P4.5)
+
+In VS Code, with the extension built from the branch `claude/android-docs-review-app-o86ym0` of
+[markdown-rtl-diff](https://github.com/Ehab-Shweiki/markdown-rtl-diff) (commit `d04c2d9`) and this repository open. Its unit and integration tests pass
+([report](reports/2026-12-14-p4.5.md)); these cases are **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-289 | In a new git folder, commit the first version of the sample as `x.md` (`git show ddb7201:samples/10-compare.md`), then write the second version (`76891ac`) over it without committing; open `x.md`, the side preview (Ctrl+K Ctrl+R), and turn its diff on (against Git HEAD) | The list item by item and the table row by row, as in MT-285; the heading *عنوان تغيّر اسمه* renamed and the section before it removed | not run |
+| MT-290 | Change the description of an image in a Markdown file and look at the preview's diff | The image is shown, its description not broken by diff marks | not run |
+| MT-291 | A heading `## snake_case  name` and a link `[x](#snake_case--name)` in the preview | The link goes to the heading, as on GitHub | not run |

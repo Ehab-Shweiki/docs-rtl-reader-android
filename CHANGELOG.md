@@ -9,6 +9,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.5 Fixes carried to the VS Code extension
+
+- No change in this app. The fixes of its comparison (tables row by row, lists item by item, a
+  changed block paired with the most alike, a changed image description, heading ids as GitHub
+  makes them) were carried to the side preview of the VS Code extension
+  [markdown-rtl-diff](https://github.com/Ehab-Shweiki/markdown-rtl-diff), on its branch
+  `claude/android-docs-review-app-o86ym0`.
+
 ### P4.13 Lists item by item, changed blocks paired by likeness
 
 - A changed **list** is compared **item by item**, as a table is row by row: an item removed stays in

@@ -17,6 +17,9 @@ the two projects move separately.
 ## Consequences
 
 - No release coupling between the extension and the app.
-- A fix on one side has to be carried to the other by hand. Known case: the word-diff
-  fix for a changed image description (2026-12-06) is in the app and not yet in the
-  extension ([progress - waits](../progress.md#where-we-are)).
+- A fix on one side has to be carried to the other by hand. The fixes made in the app up
+  to 2026-12-14 (the image description, GitHub heading ids, tables row by row, lists item
+  by item, blocks paired by likeness) were carried to the extension's side preview in
+  [P4.5](../roadmap/phase-4-polish.md#p45); the functions are kept the same in both, the
+  extension's without the side-by-side branches. Features of the app's viewer (side by
+  side, formulas and diagrams, fitting tables, find) stay in the app.
