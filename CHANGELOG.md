@@ -9,6 +9,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.1 Background updates
+
+- **Update the repositories in the background** (Settings -> *Background updates*): every 1, 3, 6, 12
+  or 24 hours, on Wi-Fi only if chosen. A repository updated by hand in the last half of the interval
+  is not fetched again.
+- **A notification of what changed since you last opened each repository**: one repository's opens its
+  changed files, several open the home screen. Checks that come before you look add up into one
+  update; the home card shows it in bold until the repository is opened. Android 13 asks to allow
+  notifications; without them the repositories are still updated.
+
 ### P4.12 Sample documents
 
 - **[`samples/`](samples/README.md)**: documents that try every part of the viewer at length (mixed

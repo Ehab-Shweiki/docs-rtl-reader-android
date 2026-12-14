@@ -28,8 +28,8 @@ import io.github.ehabshweiki.docsreader.core.GitHubAuth
 import io.github.ehabshweiki.docsreader.core.GitHubEndpoints
 import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
 import io.github.ehabshweiki.docsreader.core.GitHubException
-import io.github.ehabshweiki.docsreader.core.GitHubSession
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.withGit
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
@@ -48,11 +48,12 @@ import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TableWidths
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.core.TokenSet
-import io.github.ehabshweiki.docsreader.core.UpdateRecord
 import io.github.ehabshweiki.docsreader.core.ViewSettings
 import io.github.ehabshweiki.docsreader.core.Workspace
 import io.github.ehabshweiki.docsreader.core.gitErrorKind
 import io.github.ehabshweiki.docsreader.core.normalizeRepoUrl
+import io.github.ehabshweiki.docsreader.background.UpdateNotifications
+import io.github.ehabshweiki.docsreader.background.UpdateSchedule
 import io.github.ehabshweiki.docsreader.data.Progress
 import io.github.ehabshweiki.docsreader.data.ProgressReporter
 import kotlinx.coroutines.Dispatchers
@@ -118,7 +119,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val docs = app as DocsApp
     val repos get() = docs.repos
 
-    private val _state = MutableStateFlow(sanitize(docs.store.load()))
+    // الحالة المشتركة في العملية (يكتب فيها التحديث في الخلفية أيضاً)
+    private val _state = docs.state.also { it.update(::sanitize) }
     val state: StateFlow<AppState> = _state
 
     private val _operations = MutableStateFlow<Map<String, Operation>>(emptyMap())
@@ -173,15 +175,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** عناوين GitHub: الحقيقية دائماً في نسخة الإصدار. */
-    val endpoints: GitHubEndpoints get() = DebugHooks.endpoints(getApplication())
+    val endpoints: GitHubEndpoints get() = docs.endpoints
 
     /** معرّف تطبيق GitHub لتسجيل الدخول، أو null إن لم يُهيَّأ هذا البناء له. */
-    private val clientId: String? get() = DebugHooks.clientId(getApplication())
+    private val clientId: String? get() = docs.clientId
 
     val canSignInWithGitHub: Boolean get() = clientId != null
 
-    // الرمز يُقرأ من المخزن المشفَّر مرة واحدة ويبقى في الذاكرة فقط، ويتجدد قبل انتهائه إن كان من تطبيق GitHub
-    private val session = GitHubSession(docs.tokens, { clientId?.let { GitHubAuth(it, endpoints) } })
+    // جلسة واحدة في العملية مع التحديث في الخلفية (DocsApp.session)
+    private val session get() = docs.session
 
     private var deviceJob: Job? = null
 
@@ -214,6 +216,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _remote.drop(1).collect { docs.remoteComments.save(it) }
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+        // الجدولة تبقى بعد إعادة التشغيل، وتُصحَّح هنا إن اختلفت عن الإعداد (نسخة احتياطية مستعادة مثلاً)
+        UpdateSchedule.apply(app, _state.value.settings.background)
     }
 
     override fun onCleared() {
@@ -283,6 +287,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun markOpened(repoId: String?) {
         if (repoId == null) return
+        // ما جاء في الخلفية صار مرئياً: الفحص التالي يبدأ من آخره، والإشعار لا يذكره
+        if (_state.value.repo(repoId)?.lastUpdate?.unseen == true) {
+            updateRepo(repoId) { it.copy(lastUpdate = it.lastUpdate?.copy(unseen = false)) }
+            // الإشعار يزول حين لا يبقى فيه مستودع لم يُرَ
+            if (_state.value.repos.none { it.lastUpdate?.unseen == true }) UpdateNotifications.cancel(getApplication())
+        }
         val now = System.currentTimeMillis()
         val last = _state.value.repo(repoId)?.lastOpenedAt
         if (repoId == lastOpenedRepo && last != null && now - last < OPENED_REFRESH_MS) return
@@ -487,17 +497,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val repo = repos.get(id) ?: error("repository not found")
-                    val updates = withGit(entry.url) { repo.fetch(credentials = it, monitor = reporter) }
-                    val u = updates.firstOrNull { it.name == entry.branch }
-                    if (u?.newId == null) null
-                    else {
-                        val files = repo.changedFiles(u.oldId, u.newId!!, withStats = true)
-                        val counted = files.filter { it.added != null }
-                        UpdateRecord(
-                            entry.branch, u.oldId, u.newId!!, System.currentTimeMillis(), files.size,
-                            added = counted.takeIf { it.isNotEmpty() }?.sumOf { it.added!! },
-                            removed = counted.takeIf { it.isNotEmpty() }?.sumOf { it.removed!! },
-                        )
+                    // لا يجلب التحديث في الخلفية في المستودع نفسه في الأثناء
+                    repos.exclusive(id) {
+                        val updates = withGit(entry.url) { repo.fetch(credentials = it, monitor = reporter) }
+                        // ما جاء في الخلفية ولم يُرَ يُضَمّ إلى هذا التحديث، ويراه المستخدم الآن في الرسالة
+                        repo.updateRecord(updates, entry.branch, repoEntry(id)?.lastUpdate, System.currentTimeMillis(), unseen = false)
                     }
                 }
             }
@@ -599,17 +603,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * ينفّذ استنساخاً أو تحديثاً ببيانات الدخول لعنوان المستودع: للمستودعات على GitHub فقط، وعبر https.
      * رمز رُفض قبل موعده يُجدَّد وتُعاد العملية مرة واحدة. يُستدعى خارج الخيط الرئيسي.
      */
-    private fun <T> withGit(url: String, block: (GitCredentials?) -> T): T {
-        val token = token()
-        val credentials = GitCredentials.forUrl(url, token, endpoints)
-        return try {
-            block(credentials)
-        } catch (e: Exception) {
-            if (token == null || credentials == null || gitErrorKind(e) != GitErrorKind.AUTH) throw e
-            val fresh = session.renewAfterRejection(token) ?: throw e
-            block(GitCredentials.forUrl(url, fresh, endpoints))
-        }
-    }
+    private fun <T> withGit(url: String, block: (GitCredentials?) -> T): T = session.withGit(url, endpoints, token(), block)
 
     private suspend fun tokenRejected(): Boolean = withContext(Dispatchers.IO) {
         val result = withGitHub { it.user() } ?: return@withContext true
@@ -1079,7 +1073,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateSettings(f: (ViewSettings) -> ViewSettings) = _state.update { it.copy(settings = f(it.settings)) }
+    fun updateSettings(f: (ViewSettings) -> ViewSettings) {
+        val before = _state.value.settings.background
+        _state.update { it.copy(settings = f(it.settings)) }
+        val after = _state.value.settings.background
+        if (after != before) UpdateSchedule.apply(getApplication(), after)
+    }
+
+    /** من الإشعار: تغييرات مستودع واحد، أو الصفحة الرئيسية إن كانت لأكثر من مستودع. */
+    fun openFromNotification(repoId: String?) {
+        val entry = repoEntry(repoId)
+        val record = entry?.lastUpdate
+        val target = if (entry != null && record != null) Location.Changes(entry.id, record.fromRev, record.toRev, entry.name) else Location.Home
+        val at = activeTab?.location
+        if (at != target) navigate(target, newTab = at != Location.Home && target != Location.Home)
+    }
 
     /** يحفظ عروض أعمدة جدول غيّرها المستخدم في الملف المعروض في التبويب. */
     fun setTableWidths(tabId: String, path: String, key: String, widths: List<Float?>) {

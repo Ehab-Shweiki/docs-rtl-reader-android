@@ -154,6 +154,7 @@ except these, which are known and guarded:
 | `ProcessHandle` | JGit's garbage collector; automatic GC is switched off |
 | `javax.management.*`, `java.lang.management.*` | JGit's monitoring, only when enabled in git config |
 | `InputStream.nullInputStream` (method reference), `java.sql.Timestamp.from` | `PatchApplier` and `ProposedTimestamp`, never used by the app |
+| `StringBuilder.indexOf`, `setCharAt`, `setLength` | public on every Android version; `api-versions.xml` lists them under a hidden parent class, so the script does not see them |
 
 The script is [tools/api-scan.py](../../tools/api-scan.py):
 

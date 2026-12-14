@@ -2,6 +2,10 @@
 
 package io.github.ehabshweiki.docsreader.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,12 +23,19 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.BuildConfig
 import io.github.ehabshweiki.docsreader.R
+import io.github.ehabshweiki.docsreader.background.UpdateNotifications
+import io.github.ehabshweiki.docsreader.core.BackgroundUpdates
 import io.github.ehabshweiki.docsreader.core.DiffLayout
 import io.github.ehabshweiki.docsreader.core.TableFit
 import io.github.ehabshweiki.docsreader.core.TextDirection
@@ -119,6 +130,8 @@ fun SettingsScreen(env: ScreenEnv) {
                 }
             }
             HorizontalDivider()
+            BackgroundSettings(s.background) { b -> vm.updateSettings { it.copy(background = b) } }
+            HorizontalDivider()
             Text(stringResource(R.string.about), style = MaterialTheme.typography.titleSmall)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
         }
@@ -149,4 +162,43 @@ private fun TableSettings(fit: TableFit, factor: Float, onChange: (TableFit, Flo
         )
     }
     Text(stringResource(R.string.tables_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * التحديث في الخلفية: تشغيله، وكل كم ساعة، وعلى Wi-Fi فقط. عند تشغيله في أندرويد 13 فأحدث يُطلب إذن
+ * الإشعارات؛ وإن رُفض يبقى التحديث بلا إشعار، ويُقال ذلك تحت الخيارات.
+ */
+@Composable
+private fun BackgroundSettings(b: BackgroundUpdates, onChange: (BackgroundUpdates) -> Unit) {
+    val context = LocalContext.current
+    var notificationsOn by remember { mutableStateOf(UpdateNotifications.enabled(context)) }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsOn = UpdateNotifications.enabled(context)
+    }
+    Text(stringResource(R.string.bg_title), style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.bg_enable), Modifier.weight(1f))
+        Switch(checked = b.enabled, onCheckedChange = { on ->
+            onChange(b.copy(enabled = on))
+            if (on && Build.VERSION.SDK_INT >= 33 && !notificationsOn) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        })
+    }
+    if (!b.enabled) return
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        BackgroundUpdates.HOURS.forEachIndexed { i, h ->
+            SegmentedButton(
+                selected = b.everyHours == h,
+                onClick = { onChange(b.copy(everyHours = h)) },
+                shape = SegmentedButtonDefaults.itemShape(i, BackgroundUpdates.HOURS.size),
+            ) { Text(stringResource(R.string.bg_hours, h), maxLines = 1) }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.bg_unmetered), Modifier.weight(1f))
+        Switch(checked = b.unmeteredOnly, onCheckedChange = { c -> onChange(b.copy(unmeteredOnly = c)) })
+    }
+    Text(stringResource(R.string.bg_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!notificationsOn) {
+        Text(stringResource(R.string.bg_notifications_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
 }

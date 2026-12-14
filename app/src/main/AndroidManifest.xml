@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- لمعرفة عودة الاتصال: تُرسَل حينها التعليقات التي تنتظر -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- التحديث في الخلفية: إشعار بما تغيّر (أندرويد 13 فأحدث يسأل المستخدم)، وجدولة تبقى بعد إعادة التشغيل -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".DocsApp"
@@ -35,5 +38,10 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".background.UpdateJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
     </application>
 </manifest>

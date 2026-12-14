@@ -347,4 +347,46 @@ class GitRepoTest {
             assertTrue(slow.truncated)
         }
     }
+
+    @Test
+    fun twoBackgroundChecksAddUpUntilTheRepositoryIsOpened() {
+        write("a.md", "أ\n")
+        val first = commit("first")
+        cloneIt().use { repo ->
+            write("a.md", "أ\nب\n")
+            commit("second")
+            // فحص أول في الخلفية: ملف واحد
+            val one = repo.updateRecord(repo.fetch(), "main", null, 10L, unseen = true)!!
+            assertEquals(first, one.fromRev)
+            assertEquals(1, one.changedFiles)
+            assertTrue(one.unseen)
+
+            write("b.md", "ج\n")
+            val third = commit("third")
+            // فحص ثانٍ قبل أن يفتح المستخدم المستودع: يبدأ من حيث بدأ الأول، فيذكر الملفين
+            val two = repo.updateRecord(repo.fetch(), "main", one, 20L, unseen = true)!!
+            assertEquals(first, two.fromRev)
+            assertEquals(third, two.toRev)
+            assertEquals(2, two.changedFiles)
+            assertEquals(2, two.added)
+
+            // فُتح المستودع: الفحص التالي يبدأ من آخر ما رآه
+            val seen = two.copy(unseen = false)
+            write("c.md", "د\n")
+            commit("fourth")
+            val three = repo.updateRecord(repo.fetch(), "main", seen, 30L, unseen = true)!!
+            assertEquals(third, three.fromRev)
+            assertEquals(1, three.changedFiles)
+
+            // لا جديد: لا سجلّ
+            assertNull(repo.updateRecord(repo.fetch(), "main", three, 40L, unseen = true))
+            // تحديث من الواجهة يضم ما لم يُرَ، ويراه المستخدم في الرسالة
+            write("d.md", "هـ\n")
+            commit("fifth")
+            val manual = repo.updateRecord(repo.fetch(), "main", three, 50L, unseen = false)!!
+            assertEquals(third, manual.fromRev)
+            assertEquals(2, manual.changedFiles)
+            assertFalse(manual.unseen)
+        }
+    }
 }

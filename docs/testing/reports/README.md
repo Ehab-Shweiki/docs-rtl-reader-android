@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-14 | P4.12 | 67 pass (not changed), 44 browser checks (1 new) | 132 pass (not changed) | not run (no emulator) | MT-253 **not run**: no emulator in this session | [the comparison sample](2026-12-14-p4.12.md#compare) |
+| this commit | 2026-12-14 | P4.1 | not changed | 137 pass (5 new) | not run (no emulator) | MT-254 - MT-263 **not run**: no emulator in this session | [P4.1](2026-12-14-p4.1.md) |
+| `76891ac` | 2026-12-14 | P4.12 | 67 pass (not changed), 44 browser checks (1 new) | 132 pass (not changed) | not run (no emulator) | MT-253 **not run**: no emulator in this session | [the comparison sample](2026-12-14-p4.12.md#compare) |
 | `ddb7201` | 2026-12-14 | P4.12 | 67 pass (not changed), 43 browser checks (2 new) | 132 pass (not changed) | not run (no emulator) | MT-248 - MT-253 **not run**: no emulator in this session | [P4.12](2026-12-14-p4.12.md) |
 | `300aed6` | 2026-12-14 | P4.11 | 67 pass (5 new), 41 browser checks (4 new) | 132 pass (1 new) | not run (no emulator) | MT-235 - MT-247 **not run**: no emulator in this session | [P4.11](2026-12-14-p4.11.md) |
 | `c326242` | 2026-12-14 | P4.10 | 62 pass (not changed) | 131 pass (6 new) | not run (no emulator) | MT-227 - MT-234 **not run**: no emulator in this session | [P4.10](2026-12-14-p4.10.md) |

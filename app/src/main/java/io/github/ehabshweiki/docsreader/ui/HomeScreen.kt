@@ -286,7 +286,9 @@ private fun RepoCard(
                         TextButton(onClick = onShowUpdate, contentPadding = PaddingValues(horizontal = 0.dp)) {
                             Icon(Icons.Outlined.NewReleases, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.files_changed, u.changedFiles))
+                            // ما جاء في الخلفية ولم يُفتح المستودع بعده: بارز، ويقول إنه منذ آخر فتح
+                            if (u.unseen) Text(stringResource(R.string.files_changed_unseen, u.changedFiles), fontWeight = FontWeight.Bold)
+                            else Text(stringResource(R.string.files_changed, u.changedFiles))
                         }
                         if (showCounts) LineCounts(u.added, u.removed)
                     }

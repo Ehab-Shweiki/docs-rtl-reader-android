@@ -52,6 +52,7 @@
     <string name="never_updated">لم يُحدَّث بعد</string>
     <string name="up_to_date">المستودع محدَّث</string>
     <string name="files_changed">تغيّر %1$d ملفاً في آخر تحديث</string>
+    <string name="files_changed_unseen">جديد منذ آخر مرة فتحته، الملفات المتغيرة: %1$d</string>
     <string name="updated_files">تغيّر %2$d ملفاً في %1$s</string>
     <string name="error_network">لا يوجد اتصال بالخادم.</string>
     <string name="error_generic">فشلت العملية: %1$s</string>
@@ -183,6 +184,16 @@
     <string name="theme_system">النظام</string>
     <string name="theme_light">فاتحة</string>
     <string name="theme_dark">داكنة</string>
+    <string name="bg_title">التحديث في الخلفية</string>
+    <string name="bg_enable">افحص المستودعات بحثاً عن تغييرات</string>
+    <string name="bg_hours">%1$d س</string>
+    <string name="bg_unmetered">على Wi-Fi فقط (شبكة غير محسوبة)</string>
+    <string name="bg_hint">يُجلب كل مستودع لم يُحدَّث في نصف هذه المدة الأخير. ويذكر إشعار ما تغيّر منذ آخر مرة فتحت فيها المستودع، ويزول بفتحه.</string>
+    <string name="bg_notifications_off">الإشعارات متوقفة لهذا التطبيق: تُحدَّث المستودعات مع ذلك، بلا إشعار.</string>
+    <string name="notif_channel_updates">تحديثات المستودعات</string>
+    <string name="notif_channel_updates_desc">ما تغيّر في مستودعاتك منذ آخر مرة فتحتها</string>
+    <string name="notif_repos_changed">مستودعات فيها تغييرات جديدة: %1$d</string>
+    <string name="notif_since_opened">منذ آخر مرة فتحته</string>
     <string name="about">حول التطبيق</string>
     <string name="version">الإصدار %1$s</string>
     <string name="label_front_matter">ترويسة الملف</string>

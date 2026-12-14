@@ -325,6 +325,25 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
         }
     }
 
+    /**
+     * سجلّ تحديث الفرع [branch] بعد جلب أعاد [updates]، أو null إن لم يتغيّر. يبدأ من حيث يبدأ التحديث
+     * السابق إن لم يره المستخدم بعد ([updateStart])، ويَعُدّ الملفات والسطور على المدى كله.
+     */
+    fun updateRecord(updates: List<RefUpdate>, branch: String, previous: UpdateRecord?, now: Long, unseen: Boolean): UpdateRecord? {
+        val u = updates.firstOrNull { it.name == branch } ?: return null
+        val to = u.newId ?: return null
+        val from = updateStart(previous, branch, u.oldId)
+        if (from == to) return null
+        val files = changedFiles(from, to, withStats = true)
+        val counted = files.filter { it.added != null }
+        return UpdateRecord(
+            branch, from, to, now, files.size,
+            added = counted.takeIf { it.isNotEmpty() }?.sumOf { it.added!! },
+            removed = counted.takeIf { it.isNotEmpty() }?.sumOf { it.removed!! },
+            unseen = unseen,
+        )
+    }
+
     /** الملفات التي تغيّرت بين نسختين، مع كشف إعادة التسمية. oldRev = null يعني مقارنة بلا أصل (commit جذري). */
     fun changedFiles(oldRev: String?, newRev: String, withStats: Boolean = false): List<FileChange> {
         RevWalk(repository).use { rw ->

@@ -50,7 +50,15 @@ class RepoManager(private val root: File) {
     private val dirs = ConcurrentHashMap<String, File>()
     private val open = ConcurrentHashMap<String, GitRepo>()
 
+    private val locks = ConcurrentHashMap<String, Any>()
+
     fun dirFor(entry: RepoEntry): File = File(root, entry.dirName)
+
+    /**
+     * يجلب في المستودع وحده: تحديث من الواجهة وآخر في الخلفية لا يكتبان مراجع المستودع نفسه معاً.
+     * يُستدعى خارج الخيط الرئيسي.
+     */
+    fun <T> exclusive(id: String, block: () -> T): T = synchronized(locks.getOrPut(id) { Any() }) { block() }
 
     /** يسجّل المستودعات المعروفة حتى يجدها العارض بالمعرّف. */
     fun register(entries: List<RepoEntry>) {

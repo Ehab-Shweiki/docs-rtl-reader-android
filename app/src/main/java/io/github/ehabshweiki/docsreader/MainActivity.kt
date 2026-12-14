@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.ehabshweiki.docsreader.background.UpdateNotifications
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.ThemeMode
@@ -71,8 +72,13 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** رابط مستودع وصل بالمشاركة من تطبيق آخر: تُفتح شاشة الإضافة معبّأة به. */
+    /** رابط مستودع وصل بالمشاركة من تطبيق آخر: تُفتح شاشة الإضافة معبّأة به. أو ضغطة على إشعار التحديث. */
     private fun handleIntent(intent: Intent?) {
+        // إشعار التحديث في الخلفية: تغييرات المستودع، أو الصفحة الرئيسية لأكثر من مستودع
+        if (intent?.action == UpdateNotifications.ACTION_OPEN) {
+            vm.openFromNotification(intent.getStringExtra(UpdateNotifications.EXTRA_REPO))
+            return
+        }
         if (intent?.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val url = Regex("""((?:https?|git)://\S+|git@\S+)""").find(text)?.value ?: return

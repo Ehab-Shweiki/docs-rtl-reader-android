@@ -496,3 +496,22 @@ one is drawn in a browser by the [viewer check](README.md#viewer-check), which c
 | MT-251 | `03-diagrams.md` on a phone held upright, then turned | 20 diagrams drawn; the long chain of boxes, the packet and the timeline scroll sideways instead of becoming too small to read; the three at the end show their text and a red box with the reason, the broken one with its line and a caret | not run |
 | MT-252 | `09-forced-ltr.md`; the direction button | The Arabic text left to right; *Front matter* folded at the top; the direction menu says it is set in the file | not run |
 | MT-253 | `10-compare.md`: ⋮ -> *File history*, compare the two versions; again on a wide screen | Changed words marked inside their lines, the added and removed items, rows, paragraph and block, the renamed heading, the changed formula and diagram drawn on both sides; side by side on the wide screen | not run |
+
+## Background updates (P4.1)
+
+Two repositories cloned from a server the test machine can push to (or the fake GitHub), and a
+commit pushed to each between the steps. The decisions are JVM tests
+([report](reports/2026-12-14-p4.1.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-254 | Settings -> *Background updates*: turn on *Check the repositories for changes* on Android 13 or later | Android asks to allow notifications; the interval (1 h to 24 h, 6 h chosen) and *Only on Wi-Fi* appear | not run |
+| MT-255 | Refuse the notifications | A red line says the repositories are still updated, without a notification | not run |
+| MT-256 | With notifications allowed: push a commit to one repository, then run the job (`adb shell cmd jobscheduler run -f io.github.ehabshweiki.docsreader 1001`) | A notification *name: N files changed*, *Since you last opened it* and the line counts; the home card says *New since you last opened it* in bold | not run |
+| MT-257 | Push another commit to the same repository, run the job again, without opening the app | One notification, with the files of **both** commits; the card counts both | not run |
+| MT-258 | Tap the notification | The app opens on that repository's changed files, from before the first commit to after the second | not run |
+| MT-259 | Back to the home screen | The card is no longer bold; the next check counts from here | not run |
+| MT-260 | Push to both repositories, run the job | *Repositories with new changes: 2*, a line for each; a tap opens the home screen; opening one repository keeps the notification, opening the second removes it | not run |
+| MT-261 | Run the job with nothing new | No notification | not run |
+| MT-262 | *Update* a repository by hand, then run the job at once | That repository is not fetched again (updated less than half the interval ago) | not run |
+| MT-263 | Restart the phone; `adb shell dumpsys jobscheduler \| grep docsreader` | The job is still scheduled; turning the switch off removes it | not run |

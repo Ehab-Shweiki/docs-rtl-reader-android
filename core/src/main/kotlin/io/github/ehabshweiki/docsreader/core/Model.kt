@@ -205,6 +205,11 @@ data class UpdateRecord(
     /** مجموع السطور المضافة والمحذوفة في التحديث؛ null في تحديث سُجّل قبل أن تُحسب، أو إن لم يوجد ملف نصي. */
     val added: Int? = null,
     val removed: Int? = null,
+    /**
+     * جاء في فحص في الخلفية ولم يفتح المستخدم المستودع منذ ذلك: الفحص التالي يضيف إليه بدل أن يبدأ
+     * من جديد ([updateStart])، ويذكره الإشعار.
+     */
+    val unseen: Boolean = false,
 )
 
 @Serializable
@@ -266,6 +271,8 @@ data class ViewSettings(
     val diffLayout: DiffLayout = DiffLayout.AUTO,
     /** خيارات البحث في النص (تعبير نمطي، كلمة كاملة، حالة الأحرف): في الملفات وداخل الملف المفتوح. */
     val searchOptions: SearchOptions = SearchOptions(),
+    /** تحديث المستودعات في الخلفية مع إشعار بما تغيّر. */
+    val background: BackgroundUpdates = BackgroundUpdates(),
 )
 
 /** شكل المقارنة في العارض. التلقائي يختار جنباً إلى جنب حين تكون الصفحة 840 بكسلاً فأعرض. */
