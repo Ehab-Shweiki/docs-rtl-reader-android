@@ -6,6 +6,18 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.3.0] - 2026-12-14, phase 4: polish
+
+Published by the release workflow, first from `d87a446` (P4.1 - P4.17), then again under the same
+version at the owner's request from the commit that records it, with P4.18 - P4.23. Notes:
+[docs/releases/0.3.0.md](docs/releases/0.3.0.md). P5.1 is the desktop app, built in the same
+repository but not part of the APK.
+
+Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
+move to Windows desktop.
+
 ### P4.23 One quick note on several phrases
 
 - **Several phrases in one note**: while a note is written, highlight another phrase and tap *Add the
@@ -118,14 +130,6 @@ Phase 5: the app on Windows desktop, built the way
   and a spelling dictionary, and the switches the app passes now stop these. It still
   asks for the profile's Google accounts and checks Chrome's AI mode. Chrome policies set
   by the installer are to stop those two (P5.6).
-
-## [0.3.0] - 2026-12-14, phase 4: polish
-
-Published by the release workflow when the commit that raised `versionName` reached the
-default branch. Notes: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
-
-Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
-move to Windows desktop.
 
 ### P4.17 The layout in a comparison's ⋮, side by side over the whole width
 

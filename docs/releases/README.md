@@ -37,6 +37,12 @@ the run's page has the artifact `docs-rtl-reader` (release APK, debug APK, bundl
 A release is **never replaced**: a mistake gets the next version. The check runs the
 same way on your machine: `tools/release-check.sh 0.2.0 --skip-tag`.
 
+The one exception is the owner's own request to publish a version again with what was built
+after it (0.3.0, 2026-12-14). Its notes and the `CHANGELOG` are updated first, in one commit;
+then the release and its tag are deleted, and *Run workflow* publishes the version again from
+that commit. Nothing does this by itself: `tools/release-needed.sh` still answers `false` while
+the tag exists.
+
 ## The notes file
 
 `docs/releases/<version>.md` is the text of the release page, in Arabic (it is read by
@@ -70,7 +76,7 @@ time (copy the last file); *what was not tried yet* is the honest list from
 
 | Version | Notes | Status |
 | --- | --- | --- |
-| 0.3.0 | [0.3.0.md](0.3.0.md) | phase 4 (P4.1 - P4.17); published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch |
+| 0.3.0 | [0.3.0.md](0.3.0.md) | phase 4 (P4.1 - P4.17); published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch, then published again at the owner's request with P4.18 - P4.23 (*Run workflow*) |
 | 0.2.1 | [0.2.1.md](0.2.1.md) | phase 3 up to P3.15; published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch (the automatic path) |
 | 0.2.0 | [0.2.0.md](0.2.0.md) | published by the owner, tag `v0.2.0` on `4239d08` (phase 3 up to P3.10, the GitHub App's client id and slug in the build) |
 | 0.1.1 | no notes file (published before this folder) | published by the owner, tag `v0.1.1` on `ff41742` (phase 3 up to P3.6); the APK inside still says versionName 0.1.0 |
