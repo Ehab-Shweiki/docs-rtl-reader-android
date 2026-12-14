@@ -32,8 +32,8 @@ the way it is built open until the phase started:
      inserts into `viewer.html` when it serves the page. It forwards the messages to
      JCEF's `window.cefQuery`;
    - files come from the origin `https://app.docsreader.invalid`. This is a name
-     reserved by RFC 2606, so a request to it never reaches the network: a JCEF
-     resource handler answers every request itself. `/assets/web/*` comes from the
+     reserved by RFC 2606, so no server answers it: a JCEF resource handler answers
+     every request itself (Chromium may still look the name up first). `/assets/web/*` comes from the
      app's resources and `/repo/<id>/<rev>/<path>` comes from git;
    - a link to another site opens in the system browser, and the page itself never
      navigates away.
@@ -53,13 +53,21 @@ the way it is built open until the phase started:
    and the same `repos/` layout (`RepoStorage`) as Android.
 5. **How Chromium draws.** On Windows and macOS it draws in a native window. On Linux
    it draws offscreen, because there a native window inside Compose's `SwingPanel`
-   gets no size. `DOCS_READER_OFFSCREEN=true|false` overrides the default. Three
+   gets no size. `DOCS_READER_OFFSCREEN=true|false` overrides the default. These
    switches are always passed:
    - `--no-first-run`;
-   - `--disable-background-networking`;
-   - `--disable-component-update`.
+   - `--disable-background-networking` and `--disable-component-update`;
+   - `--disable-features=NetworkTimeServiceQuerying` (the network clock);
+   - `--disable-sync`, `--disable-domain-reliability`,
+     `--disable-client-side-phishing-detection`, `--no-service-autorun`,
+     `--disable-default-apps`, `--disable-field-trial-config`, `--metrics-recording-only`
+     (with them the spelling dictionary is not downloaded).
 
-   The viewer is local pages and needs nothing from Google's services.
+   The viewer is local pages and needs nothing from Google's services. Two requests are
+   still sent at start, by services of the Chrome runtime that no switch stops: the
+   profile's Google accounts and a check of Chrome's AI mode
+   ([report](../testing/reports/2026-12-14-p5.1.md#google)). Chrome policies set by the
+   installer are to stop them (P5.6).
 6. **Checked by running the real app.** `--smoke <repository> <file> [image]` runs
    these steps in order:
    1. clones the repository into a temporary folder;
@@ -93,6 +101,9 @@ Windows user would meet it on the first start too.
   follow Chromium's with JCEF's delay.
 - **One viewer.** A fix to the viewer reaches Android and the desktop together. The
   desktop never needs a copy.
+- **Chromium is Chrome.** CEF 152 runs Chrome's own services in the app's profile. The
+  switches above stop most of what they ask from Google at start; what is left needs
+  Chrome policies (P5.6).
 - **Two drawing modes to keep working.** The smoke check covers both on Windows.
 - **Duplicated screens for now.** Until P5.2 moves them, some screens exist twice: the
   Android ones, and the desktop's own in `desktop/`.

@@ -21,7 +21,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | <a id="p53"></a>**P5.3** | **GitHub on the desktop.** A `TokenVault` for Windows (DPAPI or the Credential Manager), sign-in by the device flow, private repositories, existing comments, and writing and sending comments | ⬜ |
 | <a id="p54"></a>**P5.4** | **Updates in the background.** Fetch on a schedule while the app runs or sits in the tray, and a Windows notification of what changed since the user last opened each repository (the rules already in `BackgroundUpdates`) | ⬜ |
 | <a id="p55"></a>**P5.5** | **Keyboard and mouse.** A shortcut for every action (Ctrl+F, Ctrl+L, Alt+← and Alt+→, F5, Ctrl+W for a tab), and a right click wherever the phone uses a long press. Panes resized by dragging, and their sizes kept | ⬜ |
-| <a id="p56"></a>**P5.6** | **Packaging.** An MSI with a trimmed Java runtime and the upgrade id kept between versions, attached to a release by the release workflow. Code signing if the owner provides a certificate | ⬜ |
+| <a id="p56"></a>**P5.6** | **Packaging.** An MSI with a trimmed Java runtime and the upgrade id kept between versions, attached to a release by the release workflow. Chrome policies for the embedded Chromium (no Google sign-in, no AI mode), so that it asks Google for nothing at start. Code signing if the owner provides a certificate | ⬜ |
 
 ## Exit criteria
 
@@ -33,6 +33,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-14 | P5.6 also sets Chrome policies for the embedded Chromium | two requests to Google at start are left after the P5.1 fix, and no switch stops them ([report](../testing/reports/2026-12-14-p5.1.md#google)) |
 | 2026-12-14 | P5.2 also brings the comparison of two files, built on the phone after P5.1; the long-press menus become right-click menus in P5.5 | P4.18's rules are in `core` (`FileCompare`) |
 | 2026-12-14 | Phase started: the way it is built decided ([ADR-0009](../adr/0009-desktop-compose-and-jcef.md)), steps P5.1 to P5.6 written, P5.1 built | the owner asked to publish 0.3.0 and then to move on to the Windows app |
 | 2026-12-10 | Phase created | the owner said the app is meant to move to Windows desktop and asked that the later steps be built on that |
@@ -42,5 +43,6 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
+| this commit | 2026-12-14 | P5.1 | Fix: eight more Chromium switches stop the network clock and the spelling dictionary at start; the record that no outside connection was left is corrected, with the two requests that remain and what the app costs (start, memory, size) ([report](../testing/reports/2026-12-14-p5.1.md#google)) |
 | `77bd3d1` | 2026-12-14 | P5.1 | Records: the first run of the Windows `desktop` job on `070883d` ([report](../testing/reports/2026-12-14-p5.1.md#windows)). On `windows-latest`, the app drew `README.md` right to left in a native window and offscreen, and `DocsRtlReader-0.3.0.msi` was built |
 | `070883d` | 2026-12-14 | P5.1 | The `desktop` module:<br>• `Main.kt` (the window), `DesktopModel` (repositories, folders, the open file over `StateStore` and `RepoStorage`), `DesktopRequests` (the viewer's request for a file);<br>• `ChromiumViewer` (JCEF, `bridge.js`, the origin `app.docsreader.invalid` served from resources and git), `DesktopDirs` (the data folder per system), `Bidi` (a name's direction from its first strong letter), `Smoke` (`--smoke`);<br>• the `:desktop:smoke` task;<br>• in CI, the `desktop` job on `windows-latest` with `tools/desktop-smoke.ps1` and an MSI;<br>• `:app:buildWeb` runs with `cmd` on Windows;<br>• 12 JVM tests |

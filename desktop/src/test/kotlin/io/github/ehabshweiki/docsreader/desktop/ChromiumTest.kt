@@ -27,4 +27,15 @@ class ChromiumTest {
         assertTrue("--no-first-run" in Chromium.SWITCHES)
         assertTrue("--disable-background-networking" in Chromium.SWITCHES)
     }
+
+    @Test
+    fun startupRequestsToGoogleAreTurnedOff() {
+        // ما ظهر في سجلّ شبكة Chromium عند بدئه: الساعة، وقاموس الإملاء (يمنعه أحد خيارات الخدمات)
+        assertTrue("--disable-features=NetworkTimeServiceQuerying" in Chromium.SWITCHES)
+        for (s in listOf("--disable-component-update", "--disable-sync", "--disable-default-apps", "--disable-field-trial-config")) {
+            assertTrue(s, s in Chromium.SWITCHES)
+        }
+        // خيار واحد لكل اسم: Chromium يأخذ آخر قيمة لـ --disable-features فقط
+        assertEquals(1, Chromium.SWITCHES.count { it.startsWith("--disable-features=") })
+    }
 }

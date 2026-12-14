@@ -32,7 +32,7 @@ Phase 5: the app on Windows desktop, built the way
   - Links to the repository's files open inside the app; links to other sites open in
     the browser.
 - The viewer runs in an embedded Chromium. Its files and the repository's files are
-  served by the app itself, from a reserved address that never reaches the network.
+  served by the app itself, from a reserved address that no server answers.
   Chromium's files ship inside the build.
 - Data lives in `%LOCALAPPDATA%\DocsRtlReader` on Windows (`DOCS_READER_HOME`
   overrides it), with the same `state.json` and `repos/` layout as the phone.
@@ -43,8 +43,11 @@ Phase 5: the app on Windows desktop, built the way
   - The `build` workflow has a `desktop` job on Windows: tests, the smoke check in both
     drawing modes, and an MSI installer.
 - **Fixed before anyone met it:** Chromium 152 hung or exited on its first start with a
-  new data folder, and it contacted Google's servers at start. Both are fixed by the
-  switches the app now always passes.
+  new data folder. The switches the app now always passes fix it.
+- **Requests to Google at start.** Chromium asked Google for updates, the network clock
+  and a spelling dictionary, and the switches the app passes now stop these. It still
+  asks for the profile's Google accounts and checks Chrome's AI mode. Chrome policies set
+  by the installer are to stop those two (P5.6).
 
 ## [0.3.0] - 2026-12-14, phase 4: polish
 
