@@ -104,6 +104,30 @@ test('broken structure falls back to block-level', () => {
   assert.doesNotMatch(html, /[-]/);
 });
 
+test('a mark that crosses a tag is split at it when asked, not refused', () => {
+  // علامة إضافة تبدأ قبل <strong> وتنتهي داخله، وأخرى يقع <em> كله داخلها
+  const html = '<p>a\uE101b<strong>c\uE102d</strong> e\uE101<em>f</em>\uE102</p>';
+  assert.equal(markersToHtml(html), undefined);
+  assert.equal(
+    markersToHtml(html, true),
+    '<p>a<ins class="diff-ins">b</ins><strong><ins class="diff-ins">c</ins>d</strong> e<ins class="diff-ins"><em>f</em></ins></p>',
+  );
+  // ما يبقى من علامة فارغة بعد القسمة لا يُلفّ، والحذف كذلك
+  assert.equal(markersToHtml('<p>\uE103<strong>\uE104x</strong></p>', true), '<p><strong>x</strong></p>');
+  // وسوم غير متوازنة في الأصل: لا قسمة
+  assert.equal(markersToHtml('<p>\uE101a<b>b\uE102</p>', true), undefined);
+});
+
+test('a paragraph whose words crossed bold shows the old above the new, each with its own words marked', () => {
+  const { html } = renderDiff(md(), 'حسب النموذج المرفق كملحق أ للعقد.\n', 'حسب النموذج المرفق ك**ملحق أ** للعقد.\n', {});
+  assert.match(html, /diff-modified-split/);
+  const [oldPart, newPart] = html.split('<div class="diff-added">');
+  assert.match(oldPart, /<del class="diff-del">كملحق<\/del> أ للعقد/);
+  assert.doesNotMatch(oldPart, /<ins/);
+  assert.match(newPart, /<ins class="diff-ins">ك<\/ins><strong><ins class="diff-ins">ملحق<\/ins> أ<\/strong> للعقد/);
+  assert.doesNotMatch(newPart, /<del/);
+});
+
 test('code block diff', () => {
   const { html } = renderDiff(md(), '```\nlet a = 1\n```\n', '```\nlet a = 2\n```\n', {});
   assert.match(html, /<del class="diff-del">1<\/del><ins class="diff-ins">2<\/ins>/);

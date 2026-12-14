@@ -703,3 +703,15 @@ the viewer in Chromium ([report](reports/2026-12-14-p4.21.md)); in the app it is
 | MT-353 | ⋮ -> *Current*, then *Previous*, then *Both* | Only the notes on text as it was, then only the others, then all; the choice is kept for other files | not run |
 | MT-354 | ⋮ -> *Notes on this file (n)* | All the notes of the file, with their state, what each was written on when it changed, and its version | not run |
 | MT-355 | Delete a note, then *Undo* in the message; export the file as a page | The note goes and comes back; the exported page has the text and no note | not run |
+
+## A table row whose words went into bold (P4.22)
+
+A repository with a file whose table changed, between two versions, words that went into bold at the same time (the owner's
+contract, clause 3). The diff is tested in Node and in Chromium ([report](reports/2026-12-14-p4.22.md)); in the app it is
+**not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-356 | Compare the two versions, *Inline* | One table: the changed row in red with only its deleted words struck, and right under it the new row in green with its added words marked and its bold; the other changed rows once with their words marked. In comment mode the red row picks nothing and the green one is picked on its line | not run |
+| MT-357 | The same comparison, *Side by side* | One table on each side, the row marked in each | not run |
+| MT-358 | Export the comparison as a page, *Inline* | The page shows the table as in MT-356 | not run |

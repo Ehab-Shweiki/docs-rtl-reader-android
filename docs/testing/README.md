@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | Viewer tests | RTL detection, rendered diff, code diff, link resolution, slugs | `cd web && npm test` | Node; CI |
 | Core tests | Git layer against real temporary repositories; navigation model; state store; the GitHub client against a local fake server; comments (store, line tracking between versions) | `./gradlew :core:test` | JVM; CI |
-| Viewer check | The built viewer page in a real browser: picking blocks and lines, comment marks, fitting tables and changing a column's width, side-by-side comparisons, formulas and diagrams, find in the file, a page exported and opened alone, quick notes on highlighted phrases | [viewer check](#viewer-check) | headless Chromium with Playwright |
+| Viewer check | The built viewer page in a real browser: picking blocks and lines, comment marks, fitting tables and changing a column's width, side-by-side comparisons, formulas and diagrams, find in the file, a page exported and opened alone, quick notes on highlighted phrases, a table row whose words went into bold | [viewer check](#viewer-check) | headless Chromium with Playwright |
 | Device tests | The git layer and the token store on a real Android runtime | [on a device](#on-a-device) | emulator or phone |
 | API scan | No call to an Android API above minSdk in the built APK | [API-level scan](#api-level-scan) | any machine with the SDK |
 | Manual tests | What a person sees: screens, the viewer, navigation | [manual.md](manual.md) | emulator or phone |

@@ -6,6 +6,18 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.22 A changed table row shown old then new, not the whole table
+
+- **A table row whose changed words went into bold** (or out of it) no longer turns the whole table
+  into the old table and the new one. Inline, the old row is shown with its deleted words struck and
+  the new one right under it with its added words marked; side by side, the row is marked in each
+  table.
+- **A row replaced entirely** shows the old row above and the new one under it (it was the other way).
+- **A paragraph that changed with its formatting**, shown as the old one above the new one, now marks
+  its deleted and added words.
+- **For developers:** `markersToHtml(html, split)` splits a mark at a tag that crosses it;
+  `renderTableDiff` shows such a row as a pair (`pair`).
+
 ### P4.21 Quick notes on highlighted phrases, followed across versions
 
 - **Quick notes**, kept on the device and never sent: highlight a phrase with a finger inside a

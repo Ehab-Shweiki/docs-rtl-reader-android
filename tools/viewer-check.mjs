@@ -121,6 +121,18 @@ FILES['old/docs/notes.md'] = [
   'فقرة ستُحذف كلها مع عبارتها الخاصة.', '',
   'فقرة أخيرة.',
 ].join('\n') + '\n';
+// جدول تعريفات كما في عقد: كلمات تغيّرت ودخلت مع تغييرها في تنسيق غامق، وصف تغيّرت كلماته وحدها
+FILES['old/docs/terms.md'] = [
+  '# تعريفات',
+  '',
+  '| المصطلح | تعريفه |',
+  '| --- | --- |',
+  '| "**أمر العمل**" | اتفاق التشغيل حسب النموذج المرفق كملحق أ للعقد; |',
+  '| "**المشروع**" | كما يحدده أمر العمل; |',
+  '| "**المهندس**" | من تعيّنه الشركة مهندساً لها; |',
+  '',
+].join('\n');
+FILES['docs/terms.md'] = FILES['old/docs/terms.md'].replace('كملحق أ للعقد', 'ك**ملحق أ** للعقد').replace('مهندساً لها', 'مهندساً للمشروع');
 FILES['docs/notes.md'] = [
   '# ملاحظات', '',
   'سطر جديد في الأعلى.', '',
@@ -1260,6 +1272,44 @@ await check('an exported page leaves the notes out and keeps their text', async 
   // الصفحة تحمل viewer.css كله وفيه أصناف الملاحظات؛ المستند نفسه بلا علامة منها
   assert.doesNotMatch(html, /class="[^"]*\bnt-(mark|badge|elem|pending)|📝/);
   assert.match(html, /وكلمة مهمة أخرى/);
+});
+
+// ───────── جدول تغيّر تنسيق كلماته ─────────
+await check('a table row whose changed words went into bold: one table, the old row and the new one right under it', async () => {
+  await page.setViewportSize({ width: 400, height: 760 });
+  await open({ kind: 'mdDiff', path: 'docs/terms.md', baseRev: 'old', basePath: 'docs/terms.md', style: diffStyle('inline') });
+  assert.equal(await page.locator('table').count(), 1, 'one table, not the old and the new');
+  assert.equal(await page.locator('.diff-modified-split').count(), 0);
+  const rows = await page.locator('table tr').evaluateAll((trs) => trs.map((tr) => `${tr.className.replace('code-line', '').trim()}:${tr.textContent.replace(/\s+/g, ' ').trim()}`));
+  assert.deepEqual(rows.map((r) => r.split(':')[0]), ['', 'diff-removed', 'diff-added', '', 'diff-mod']);
+  assert.match(rows[1], /كملحق أ للعقد/);
+  assert.match(rows[2], /كملحق أ للعقد/, 'the new row reads as written, its bold drawn');
+  // في الجديد: «ك» و«ملحق» مضافتان، و«ملحق أ» بخط غامق
+  const added = page.locator('tr.diff-added');
+  assert.deepEqual(await added.locator('ins').allTextContents(), ['ك', 'ملحق']);
+  assert.equal(await added.locator('strong').last().textContent(), 'ملحق أ');
+  assert.deepEqual(await page.locator('tr.diff-removed del').allTextContents(), ['كملحق']);
+  // القديم لا يُختار للتعليق، والجديد على سطره
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await clear();
+  await page.locator('tr.diff-removed').tap();
+  assert.equal(await last('select'), undefined);
+  await added.tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 5, lineEnd: 5 });
+  await page.evaluate(() => window.viewer.setCommentMode(false));
+  await shot('8-table-bold-inline');
+});
+
+await check('side by side, that row is marked in each table instead of the two whole tables', async () => {
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await open({ kind: 'mdDiff', path: 'docs/terms.md', baseRev: 'old', basePath: 'docs/terms.md', style: diffStyle('split') });
+  const row = page.locator('.sbs-row.sbs-modified');
+  assert.equal(await row.count(), 1);
+  assert.deepEqual(await row.locator('.sbs-old del').allTextContents(), ['كملحق', 'لها']);
+  assert.deepEqual(await row.locator('.sbs-new ins').allTextContents(), ['ك', 'ملحق', 'للمشروع']);
+  assert.equal(await row.locator('.sbs-new tr.diff-mod').count(), 2);
+  await shot('8-table-bold-split');
+  await page.setViewportSize({ width: 400, height: 760 });
 });
 
 assert.deepEqual(errors, [], 'page errors');

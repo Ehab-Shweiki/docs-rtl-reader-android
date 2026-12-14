@@ -97,7 +97,9 @@ word marks, code as a unified diff with intra-line marks. Markdown blocks are ma
 first; between unchanged blocks, a changed block is paired with the block of its kind in
 the other version that shares the most words with it (`alignSteps` in
 [diff.ts](../web/src/core/diff.ts)), a changed table is compared row by row and a changed
-list item by item. Side by side, each block is a cell of a row; the raw HTML of a cell, and of
+list item by item. A changed row whose word marks would cross its formatting (words that went into
+bold) is shown inline as the old row and the new one under it, each with its own words marked; on
+one side only, a mark that crosses the edge of an element is split there (`markersToHtml(html, true)`). Side by side, each block is a cell of a row; the raw HTML of a cell, and of
 a changed block inline, is balanced (`balanceHtml`), and a container left open is opened again in
 the next cells of its side, so a `<div dir="rtl">` closed only at the end of a file does not
 swallow the rows after it.
