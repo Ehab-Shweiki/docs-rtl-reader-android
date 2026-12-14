@@ -342,4 +342,11 @@
     <string name="folder_unseen">تغييرات جديدة: %1$d</string>
     <string name="folder_empty">هذا المجلد فارغ. انقل إليه مستودعاً من قائمته (⋮ ← نقل إلى مجلد…)، أو أضف واحداً بالزر في الأسفل.</string>
     <string name="update_folder">تحديث مستودعات هذا المجلد</string>
+    <string name="storage_location">مكان الحفظ على الجهاز</string>
+    <string name="storage_size">الحجم على الجهاز: %1$s</string>
+    <string name="storage_files">الملفات: %1$d</string>
+    <string name="storage_measuring">يُحسب الحجم…</string>
+    <string name="storage_bare">نسخة git مجرّدة: المستندات محفوظة داخل قاعدة بيانات git نفسها (كائناتها وحزمها)، لا ملفاتٍ منفصلة، ومنها يقرؤها التطبيق. وفيها كل commit جُلب.</string>
+    <string name="storage_bare_shallow">نسخة git مجرّدة لآخر commit فقط (سطحية): المستندات محفوظة داخل قاعدة بيانات git نفسها (كائناتها وحزمها)، لا ملفاتٍ منفصلة، ومنها يقرؤها التطبيق.</string>
+    <string name="storage_private">المجلد في التخزين الخاص بالتطبيق: لا يفتحه مدير الملفات ولا تطبيق آخر. ويُحذف بحذف المستودع أو بإزالة التطبيق.</string>
 </resources>

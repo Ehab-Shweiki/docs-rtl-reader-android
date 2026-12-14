@@ -9,6 +9,13 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.15 Where a repository is kept
+
+- **Storage location** in a repository's menu (on the home screen, and in the new ⋮ of its files):
+  the folder's path on the device, copied with a button, its size and number of files, and what is in
+  it (a bare git copy, shallow if so, in the app's private storage).
+- *Switch branch* in the files screen moved into that ⋮.
+
 ### P4.14 Folders for the repositories
 
 - **Folders on the home screen** for many repositories: *New folder* in the bar, then a repository's

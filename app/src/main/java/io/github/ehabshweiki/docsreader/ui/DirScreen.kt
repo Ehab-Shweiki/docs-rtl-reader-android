@@ -22,10 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,6 +117,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
     val rev = loc.rev ?: repo.branch
     val s = env.state.settings
     var branchDialog by remember { mutableStateOf(false) }
+    var storageDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val data by produceState<DirData?>(null, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
@@ -264,10 +269,11 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             IconButton(onClick = {
                 vm.navigate(if (loc.path.isEmpty()) Location.Log(repo.id, loc.rev) else Location.History(repo.id, loc.path, loc.rev))
             }) { Icon(Icons.Filled.History, stringResource(R.string.history)) }
-            if (loc.rev == null) {
-                IconButton(onClick = { branchDialog = true }) { Icon(Icons.AutoMirrored.Filled.CallSplit, stringResource(R.string.switch_branch)) }
-            }
             FilesOptions(env, withViewToggle = false, withCounts = loc.mark)
+            RepoMenu(
+                onBranch = if (loc.rev == null) ({ branchDialog = true }) else null,
+                onStorage = { storageDialog = true },
+            )
         },
     ) {
         Breadcrumbs(repo.name, loc.path, onOpen = { path -> vm.navigate(loc.copy(path = path)) }, onCopy = vm::copyToClipboard)
@@ -382,6 +388,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             }
         }
     }
+    if (storageDialog) StorageDialog(repo, vm.repos.dirFor(repo), onCopy = vm::copyToClipboard, onDismiss = { storageDialog = false })
     if (branchDialog) {
         BranchDialog(env, repo, onDismiss = { branchDialog = false }) { b ->
             vm.switchBranch(repo.id, b)
@@ -575,5 +582,28 @@ private fun Crumb(text: String, current: Boolean, onClick: () -> Unit, onLongCli
             color = if (current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
             fontWeight = if (current) FontWeight.SemiBold else null,
         )
+    }
+}
+
+/** قائمة المستودع في شاشة الملفات (⋮): تبديل الفرع (على رأس الفرع فقط)، ومكان الحفظ على الجهاز. */
+@Composable
+private fun RepoMenu(onBranch: (() -> Unit)?, onStorage: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onBranch != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.switch_branch)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallSplit, null) },
+                    onClick = { open = false; onBranch() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.storage_location)) },
+                leadingIcon = { Icon(Icons.Outlined.SdStorage, null) },
+                onClick = { open = false; onStorage() },
+            )
+        }
     }
 }

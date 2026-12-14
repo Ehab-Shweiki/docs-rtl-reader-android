@@ -531,3 +531,15 @@ Five repositories or more on the home screen. The rules are JVM tests
 | MT-269 | Change the order (added, last opened, name, both ways) on the home screen | Folders and repositories each follow it; inside a folder the same order | not run |
 | MT-270 | With background updates on (P4.1), a change in a repository that is in a folder | The folder card shows *New changes: 1* in bold; inside it, the repository is bold | not run |
 | MT-271 | Folder ⋮ -> *Rename folder*, then *Remove folder* | The new name on the card and in the tab; after removing, its repositories are on the home screen again, none deleted; a tab that was on the folder goes back | not run |
+
+## Where a repository is kept (P4.15)
+
+One full clone and one shallow clone. The layout and the count are JVM tests
+([report](reports/2026-12-14-p4.15.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-272 | Home: a repository's ⋮ -> *Storage location* | The path `/data/user/0/io.github.ehabshweiki.docsreader/files/repos/...` left to right; *Measuring the size…*, then the size and the number of files; the text says the copy is bare and in the app's private storage | not run |
+| MT-273 | The copy button, then paste in another app | The path pasted whole | not run |
+| MT-274 | Open a repository; ⋮ in its bar | *Switch branch* and *Storage location*, the same dialog; at an old commit only *Storage location* | not run |
+| MT-275 | The shallow clone's *Storage location* | It says the copy holds the last commit only; the size is smaller than the full clone's | not run |

@@ -342,4 +342,11 @@
     <string name="folder_unseen">New changes: %1$d</string>
     <string name="folder_empty">This folder is empty. Move a repository here from its menu (⋮ → Move to folder…), or add one with the button below.</string>
     <string name="update_folder">Update this folder\'s repositories</string>
+    <string name="storage_location">Storage location</string>
+    <string name="storage_size">Size on the device: %1$s</string>
+    <string name="storage_files">Files: %1$d</string>
+    <string name="storage_measuring">Measuring the size…</string>
+    <string name="storage_bare">A bare git copy: the documents are kept inside git\'s own database (its objects and packs), not as separate files, and the app reads them from there. Every commit that was fetched is in it.</string>
+    <string name="storage_bare_shallow">A bare git copy of the last commit only (shallow): the documents are kept inside git\'s own database (its objects and packs), not as separate files, and the app reads them from there.</string>
+    <string name="storage_private">The folder is in the app\'s private storage: a file manager or another app cannot open it. It is removed when the repository is deleted or the app is uninstalled.</string>
 </resources>

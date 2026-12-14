@@ -7,6 +7,7 @@ import io.github.ehabshweiki.docsreader.core.GitHubAuth
 import io.github.ehabshweiki.docsreader.core.GitHubEndpoints
 import io.github.ehabshweiki.docsreader.core.GitHubSession
 import io.github.ehabshweiki.docsreader.core.RemoteCommentStore
+import io.github.ehabshweiki.docsreader.core.RepoStorage
 import io.github.ehabshweiki.docsreader.core.StateStore
 import io.github.ehabshweiki.docsreader.data.RepoManager
 import io.github.ehabshweiki.docsreader.data.TokenStore
@@ -45,7 +46,7 @@ class DocsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        repos = RepoManager(File(filesDir, "repos"))
+        repos = RepoManager(RepoStorage.reposRoot(filesDir))
         store = StateStore(File(filesDir, "state.json"))
         tokens = TokenStore(File(filesDir, "account.bin"))
         comments = CommentStore(File(filesDir, "comments.json"))
