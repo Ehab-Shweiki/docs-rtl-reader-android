@@ -15,6 +15,25 @@ export interface CommentMark {
 
 type Post = (msg: Record<string, unknown>) => void;
 
+/**
+ * يضع الشارة حيث تُرى: آخر سطر الفقرة أو البند، أو آخر خانة في سطر جدول أو شيفرة، أو بعد الكتلة
+ * في سطر صنفه [rowClass]. للتعليقات وللملاحظات.
+ */
+export function placeBadge(el: HTMLElement, badge: HTMLElement, rowClass = 'cm-badge-row'): void {
+  if (el.tagName === 'TR') {
+    (el.lastElementChild ?? el).appendChild(badge);
+  } else if (/^(P|H[1-6]|LI|TD|TH|DD|DT)$/.test(el.tagName)) {
+    const nested = Array.from(el.children).find((c) => /^(UL|OL)$/.test(c.tagName));
+    if (nested) el.insertBefore(badge, nested);
+    else el.appendChild(badge);
+  } else {
+    const row = document.createElement('div');
+    row.className = rowClass;
+    row.appendChild(badge);
+    el.parentNode?.insertBefore(row, el.nextSibling);
+  }
+}
+
 export function createComments(content: HTMLElement, post: Post) {
   let mode = false;
   let anchor: Block | undefined;
@@ -198,22 +217,6 @@ export function createComments(content: HTMLElement, post: Post) {
     mode = !!on;
     document.body.classList.toggle('commenting', mode);
     if (!mode) clearSelection();
-  }
-
-  /** يضع الشارة حيث تُرى: آخر سطر الفقرة أو البند، أو آخر خانة في سطر جدول أو شيفرة، أو بعد الكتلة. */
-  function placeBadge(el: HTMLElement, badge: HTMLElement): void {
-    if (el.tagName === 'TR') {
-      (el.lastElementChild ?? el).appendChild(badge);
-    } else if (/^(P|H[1-6]|LI|TD|TH|DD|DT)$/.test(el.tagName)) {
-      const nested = Array.from(el.children).find((c) => /^(UL|OL)$/.test(c.tagName));
-      if (nested) el.insertBefore(badge, nested);
-      else el.appendChild(badge);
-    } else {
-      const row = document.createElement('div');
-      row.className = 'cm-badge-row';
-      row.appendChild(badge);
-      el.parentNode?.insertBefore(row, el.nextSibling);
-    }
   }
 
   /** يرسم علامات التعليقات المحفوظة. يُستدعى بعد كل عرض وكلما تغيّرت التعليقات. */

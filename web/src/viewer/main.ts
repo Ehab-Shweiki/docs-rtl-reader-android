@@ -7,6 +7,7 @@ import { renderDiff, Granularity } from '../core/diff';
 import { Direction, dominantDirection, stripFrontMatter } from '../core/rtl';
 import { renderCode, renderCodeDiff } from '../core/code';
 import { createComments } from './comments';
+import { createNotes, NoteFilter, NotePlace } from './notes';
 import { createTables, SavedWidths } from './tables';
 import { enhance } from './rich';
 import { createFind, FindQuery } from './find';
@@ -93,6 +94,7 @@ function post(msg: Record<string, unknown>): void {
 }
 
 const comments = createComments(content, post);
+const notes = createNotes(content, post, () => comments.mode);
 const tables = createTables(content, { post, blocked: () => comments.mode, label: (k, f) => label(k, f) });
 
 function rawUrl(rev: string, path: string): string {
@@ -175,6 +177,7 @@ async function open(req: OpenRequest): Promise<void> {
   shownStats = undefined;
   linkBase = { rev: req.rev, path: req.path };
   comments.reset();
+  notes.reset();
   tables.setDocument({ kind: req.kind, path: req.path, widths: req.tableWidths });
   applyStyle(req.style);
   document.body.dataset.kind = req.kind;
@@ -263,7 +266,10 @@ async function render(req: OpenRequest, el: HTMLElement = content, split: boolea
     const dir = mode === 'auto' ? dominantDirection(body.trim() ? body : stripFrontMatter(base ?? '').body) : mode;
     content.className = 'markdown-body';
     content.setAttribute('dir', dir);
-    if (shown) comments.setSource(body);
+    if (shown) {
+      comments.setSource(body);
+      notes.setSource(body);
+    }
     if (req.kind === 'markdown') {
       mount(frontMatterHtml(newText) + md.render(body, { direction: mode }), req.rev, req.path, content);
       return { dir, dirSource };
@@ -411,7 +417,7 @@ function targetFor(a: HTMLAnchorElement): LinkTarget | undefined {
 document.addEventListener('click', (e) => {
   const el = e.target as Element;
   // شارة تعليق، أو اختيار كتلة في وضع التعليق: لا يُتبع رابط ولا يُفتح طيّ
-  if (comments.tapBadge(el) || comments.tap(el)) {
+  if (comments.tapBadge(el) || comments.tap(el) || notes.tap(el)) {
     e.preventDefault();
     return;
   }
@@ -565,6 +571,10 @@ const api = {
   undoAdd: comments.undoAdd,
   removeElement: comments.removeElement,
   clearSelection: comments.clearSelection,
+  setNotes: (list: NotePlace[], filter?: NoteFilter) => notes.setNotes(list, filter),
+  holdNoteSelection: notes.hold,
+  releaseNoteSelection: notes.release,
+  clearNoteSelection: notes.clearSelection,
   scrollY: () => Math.round(window.scrollY),
   _tableEditing: tables._active,
   // للاختبار والتشخيص

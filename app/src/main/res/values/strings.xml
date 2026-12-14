@@ -387,4 +387,24 @@
     <string name="export_base_side">Base: %1$s</string>
     <string name="export_no_base">nothing (the file was added)</string>
     <string name="export_footer">Exported from %1$s on %2$s</string>
+    <!-- الملاحظات السريعة (P4.21) -->
+    <string name="note_add">Note</string>
+    <string name="note_new">Quick note</string>
+    <string name="note_edit">Edit the note</string>
+    <string name="note_hint">Your note on this phrase</string>
+    <string name="note_saved">Note saved on this device</string>
+    <string name="note_updated">Note updated</string>
+    <string name="note_deleted">Note deleted</string>
+    <string name="notes">Notes</string>
+    <string name="notes_of_file">Notes on this file (%1$d)</string>
+    <string name="notes_shown">Notes shown</string>
+    <string name="notes_current">Current: on text as it was</string>
+    <string name="notes_previous">Previous: on text that changed or was deleted</string>
+    <string name="notes_both">Both</string>
+    <string name="note_state_same">On the text as it was</string>
+    <string name="note_state_changed">Its element changed since</string>
+    <string name="note_state_removed">Its phrase was deleted in this comparison</string>
+    <string name="note_state_gone">What it was on was deleted</string>
+    <string name="note_was_on">Written on:</string>
+    <string name="note_open_version">Open its version</string>
 </resources>

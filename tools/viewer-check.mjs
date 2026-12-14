@@ -113,6 +113,22 @@ FILES['docs/unsafe.md'] = [
 ].join('\n');
 FILES['old/docs/guide.md'] = FILES['docs/guide.md'].replace('ولها سطر ثانٍ.', 'ولها سطر قديم.').replace('فقرة أخيرة.\n', '').replace('| أ | 1 |\n', '| أ | 1 |\n| ب | 2 |\n');
 
+// الملاحظات السريعة: النسختان نفسهما في NotesTest (core)
+FILES['old/docs/notes.md'] = [
+  '# ملاحظات', '',
+  'فقرة ثابتة فيها كلمة مهمة وكلمة مهمة أخرى.', '',
+  'فقرة ستتغيّر: النص القديم هنا، والعبارة الباقية فيها.', '',
+  'فقرة ستُحذف كلها مع عبارتها الخاصة.', '',
+  'فقرة أخيرة.',
+].join('\n') + '\n';
+FILES['docs/notes.md'] = [
+  '# ملاحظات', '',
+  'سطر جديد في الأعلى.', '',
+  'فقرة ثابتة فيها كلمة مهمة وكلمة مهمة أخرى.', '',
+  'فقرة تغيّرت: النص الجديد هنا، والعبارة الباقية فيها.', '',
+  'فقرة أخيرة.',
+].join('\n') + '\n';
+
 /** النسخة الأولى من ملف في git، أو undefined إن لم يكن السجل كاملاً (استنساخ سطحي). */
 function firstVersion(file) {
   try {
@@ -1077,6 +1093,173 @@ await check('raw HTML that tries to run a script runs neither in the viewer nor 
   } finally {
     await ctx.close();
   }
+});
+
+// ───────── الملاحظات السريعة (P4.21) ─────────
+const FIXED = 'فقرة ثابتة فيها كلمة مهمة وكلمة مهمة أخرى.';
+const WAS = 'فقرة ستتغيّر: النص القديم هنا، والعبارة الباقية فيها.';
+const DELETED = 'فقرة ستُحذف كلها مع عبارتها الخاصة.';
+// كما يرسلها التطبيق لملاحظات كُتبت على النسخة القديمة، بمواضع NotePlacement في النسخة الجديدة
+const NOTES = [
+  { id: 'n1', line: 5, lineEnd: 5, phrase: 'كلمة مهمة', occurrence: 1, context: FIXED },
+  { id: 'n2', from: 6, to: 7, phrase: 'والعبارة الباقية فيها', occurrence: 0, context: WAS },
+  { id: 'n3', from: 6, to: 7, phrase: 'عبارتها الخاصة', occurrence: 0, context: DELETED },
+  { id: 'n4', from: 6, to: 7, phrase: 'النص القديم', occurrence: 0, context: WAS },
+  { id: 'n5', line: 9, lineEnd: 9, phrase: 'فقرة أخيرة', occurrence: 0, context: 'فقرة أخيرة.' },
+  // نسختها غير موجودة: تُطلب في المستند كله
+  { id: 'n6', phrase: 'سطر جديد في الأعلى', occurrence: 0, context: 'سطر جديد في الأعلى.' },
+  { id: 'n7', phrase: 'عبارة لم تكن هنا أبداً', occurrence: 0, context: 'عبارة لم تكن هنا أبداً.' },
+];
+/** يحدّد نصاً كما يفعل المستخدم بإصبعه: الظهور [nth] (من 0) لـ [text] في الصفحة. */
+async function selectText(text, nth = 0) {
+  await page.evaluate(([text, nth]) => {
+    const walker = document.createTreeWalker(document.getElementById('content'), NodeFilter.SHOW_TEXT);
+    let seen = 0;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      for (let i = n.nodeValue.indexOf(text); i >= 0; i = n.nodeValue.indexOf(text, i + 1)) {
+        if (seen++ < nth) continue;
+        const r = document.createRange();
+        r.setStart(n, i);
+        r.setEnd(n, i + text.length);
+        const s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        return;
+      }
+    }
+    throw new Error(`no text ${text}`);
+  }, [text, nth]);
+}
+async function noteSelect(after) {
+  await page.waitForFunction((n) => window.__msgs.filter((m) => m.type === 'noteSelect').length > n, after, { timeout: 3000 });
+  return last('noteSelect');
+}
+const noteMarks = () => page.evaluate(() => Array.from(document.querySelectorAll('mark.nt-mark')).map((m) => `${m.dataset.ids}:${m.className.replace('nt-mark ', '')}:${m.textContent}`));
+const noteBadges = () => page.evaluate(() => Array.from(document.querySelectorAll('.nt-badge')).map((b) => `${b.dataset.ids}:${b.className.replace('nt-badge ', '')}:${b.closest('[data-line]')?.dataset.line ?? '-'}`));
+async function setNotes(list, filter) {
+  await clear();
+  await page.evaluate(([l, f]) => window.viewer.setNotes(l, f), [list, filter]);
+  return (await last('noteStates')).states;
+}
+
+await open({ kind: 'markdown', path: 'docs/notes.md' });
+// موضع علامة في نص فقرتها
+await page.evaluate(() => {
+  window.offsetIn = (m) => {
+    const r = document.createRange();
+    r.setStart(m.parentElement, 0);
+    r.setEndBefore(m);
+    return r.toString().length;
+  };
+});
+
+await check('a phrase highlighted outside comment mode is sent with its element, which of its repeats it is, and the element as read', async () => {
+  const before = (await msgs('noteSelect')).length;
+  await selectText('كلمة مهمة', 1);
+  assert.deepEqual(await noteSelect(before), { type: 'noteSelect', line: 5, lineEnd: 5, phrase: 'كلمة مهمة', occurrence: 1, context: FIXED });
+  // من فقرة إلى أخرى: لا عنصر واحد يحملها
+  await page.evaluate(() => {
+    const ps = document.querySelectorAll('#content p');
+    const r = document.createRange();
+    r.setStart(ps[0].firstChild, 2);
+    r.setEnd(ps[1].firstChild, 4);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(r);
+  });
+  assert.deepEqual(await noteSelect(before + 1), { type: 'noteSelect' });
+  // في وضع التعليق يُحدَّد النص لجملة التعليق، لا لملاحظة
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  const inMode = (await msgs('noteSelect')).length;
+  await selectText('فقرة أخيرة');
+  await page.waitForTimeout(500);
+  assert.equal((await msgs('noteSelect')).length, inMode);
+  await page.evaluate(() => { window.viewer.setCommentMode(false); window.getSelection().removeAllRanges(); });
+  await page.waitForTimeout(400);
+});
+
+await check('while a note is written its phrase stays marked though the selection is gone, and the mark goes after', async () => {
+  await selectText('كلمة مهمة', 1);
+  await page.waitForTimeout(400);
+  const text = await page.evaluate(() => document.getElementById('content').textContent);
+  await page.evaluate(() => window.viewer.holdNoteSelection());
+  const held = await page.evaluate(() => ({
+    marks: Array.from(document.querySelectorAll('mark.nt-pending')).map((m) => m.textContent),
+    before: offsetIn(document.querySelector('mark.nt-pending')),
+    selection: window.getSelection().toString(),
+  }));
+  assert.deepEqual(held.marks, ['كلمة مهمة']);
+  assert.equal(held.before, FIXED.lastIndexOf('كلمة مهمة'), 'the second repeat is marked');
+  assert.equal(held.selection, '');
+  const n = (await msgs('noteSelect')).length;
+  await page.waitForTimeout(400);
+  assert.equal((await msgs('noteSelect')).length, n, 'nothing is sent while the note is written');
+  await page.evaluate(() => window.viewer.releaseNoteSelection());
+  assert.equal(await page.locator('mark.nt-pending').count(), 0);
+  assert.equal(await page.evaluate(() => document.getElementById('content').textContent), text);
+  assert.deepEqual(await last('noteSelect'), { type: 'noteSelect' });
+});
+
+await check("notes written on an older version, on the file as it is now: each on its phrase with what became of its element", async () => {
+  const text = await page.evaluate(() => document.getElementById('content').textContent);
+  const states = await setNotes(NOTES, 'both');
+  assert.deepEqual(states, { n1: 'same', n2: 'changed', n3: 'gone', n4: 'changed', n5: 'same', n6: 'changed', n7: 'gone' });
+  assert.deepEqual(await noteMarks(), [
+    'n6:nt-changed:سطر جديد في الأعلى',
+    'n1:nt-same:كلمة مهمة',
+    'n2:nt-changed:والعبارة الباقية فيها',
+    'n5:nt-same:فقرة أخيرة',
+  ]);
+  // الثانية من «كلمة مهمة»
+  assert.equal(await page.evaluate(() => offsetIn(document.querySelector('mark[data-ids="n1"]'))), FIXED.lastIndexOf('كلمة مهمة'));
+  // العبارة لم تبقَ والعنصر يشبه ما كان: عليه كله (n4)؛ وما حُذف: علامة صغيرة حيث كان (n3)؛ ولا موضع لـ n7
+  assert.deepEqual(await noteBadges(), ['n6:nt-changed:2', 'n1:nt-same:4', 'n2:nt-changed:6', 'n3:nt-gone:6', 'n4:nt-changed:6', 'n5:nt-same:8']);
+  assert.equal(await page.locator('p.nt-elem[data-line="6"]').count(), 1);
+  await shot('notes-file');
+  await clear();
+  await page.locator('.nt-badge.nt-gone').tap();
+  assert.deepEqual((await last('notes')).ids, ['n3']);
+  await page.locator('mark[data-ids="n2"]').tap();
+  assert.deepEqual((await last('notes')).ids, ['n2']);
+  // الحالية: ما بقي نصه كما كان؛ السابقة: ما تغيّر أو حُذف. والحال تُبلَّغ للكل
+  assert.deepEqual(Object.keys(await setNotes(NOTES, 'current')).length, 7);
+  assert.deepEqual((await noteMarks()).map((m) => m.split(':')[0]), ['n1', 'n5']);
+  assert.equal(await page.locator('.nt-badge').count(), 2);
+  await setNotes(NOTES, 'previous');
+  assert.deepEqual((await noteBadges()).map((b) => b.split(':')[0]), ['n6', 'n2', 'n3', 'n4']);
+  await setNotes([], 'both');
+  assert.equal(await page.locator('mark.nt-mark, .nt-badge, .nt-elem').count(), 0);
+  assert.equal(await page.evaluate(() => document.getElementById('content').textContent), text, 'the text is as it was');
+});
+
+await check('in a comparison of the two versions, notes of the old one are found in what changed and in what was deleted, inline and side by side', async () => {
+  for (const layout of ['inline', 'split']) {
+    await open({ kind: 'mdDiff', path: 'docs/notes.md', baseRev: 'old', basePath: 'docs/notes.md', style: diffStyle(layout) });
+    const states = await setNotes(NOTES.slice(0, 5), 'both');
+    // ما حُذف يُرى في المقارنة: العبارة عليه، لا علامة صغيرة
+    assert.deepEqual(states, { n1: 'same', n2: 'changed', n3: 'removed', n4: 'removed', n5: 'same' }, layout);
+    // عبارة قد تقطعها حدود المحذوف: أجزاؤها معاً، وold إن كان منها شيء في المحذوف وحده
+    const where = await page.evaluate(() => {
+      const out = {};
+      for (const m of document.querySelectorAll('mark.nt-mark')) {
+        const [text, side] = (out[m.dataset.ids] ?? '|new').split('|');
+        out[m.dataset.ids] = `${text}${m.textContent}|${side === 'old' || m.closest('del, .diff-removed, .sbs-old') ? 'old' : 'new'}`;
+      }
+      return out;
+    });
+    assert.deepEqual(where, {
+      n1: 'كلمة مهمة|new', n2: 'والعبارة الباقية فيها|new', n3: 'عبارتها الخاصة|old', n4: 'النص القديم|old', n5: 'فقرة أخيرة|new',
+    }, layout);
+    await shot(`notes-diff-${layout}`);
+  }
+});
+
+await check('an exported page leaves the notes out and keeps their text', async () => {
+  await open({ kind: 'markdown', path: 'docs/notes.md' });
+  await setNotes(NOTES, 'both');
+  const html = await exported();
+  // الصفحة تحمل viewer.css كله وفيه أصناف الملاحظات؛ المستند نفسه بلا علامة منها
+  assert.doesNotMatch(html, /class="[^"]*\bnt-(mark|badge|elem|pending)|📝/);
+  assert.match(html, /وكلمة مهمة أخرى/);
 });
 
 assert.deepEqual(errors, [], 'page errors');

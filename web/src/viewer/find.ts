@@ -1,7 +1,7 @@
 /**
  * البحث داخل المستند المعروض: يُعلِّم كل تطابق بعنصر mark، والحالي منها بلون آخر، ويتنقل بينها.
  * يُطابَق نص كل كتلة (فقرة، خلية، سطر شيفرة) متصلاً وإن قسّمته عناصر التنسيق، فيوجد «a **b**» بـ «a b».
- * لا يُبحث في نص المعادلات المرسومة ولا المخططات ولا شارات التعليقات.
+ * لا يُبحث في نص المعادلات المرسومة ولا المخططات ولا شارات التعليقات والملاحظات.
  */
 import { createMatcher, FindOptions } from '../core/find';
 
@@ -16,7 +16,7 @@ export interface FindHost {
 /** أقصى عدد من التطابقات يُعلَّم: ما بعده يُعدّ ولا يُعلَّم، كي لا تثقل الصفحة. */
 const MAX_HITS = 2000;
 const BLOCK = 'p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote,dt,dd,summary,caption,figcaption,div';
-const SKIP = 'script,style,svg,.katex,.math-done .math-src,.cm-badge,.cm-badge-row,.tw-bar,.find-skip';
+const SKIP = 'script,style,svg,.katex,.math-done .math-src,.cm-badge,.cm-badge-row,.nt-badge,.nt-badge-row,.tw-bar,.find-skip';
 
 export function createFind(content: HTMLElement, host: FindHost) {
   let hits: HTMLElement[][] = [];

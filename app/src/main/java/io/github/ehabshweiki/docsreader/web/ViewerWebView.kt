@@ -31,6 +31,12 @@ data class DiffStats(val added: Int, val removed: Int, val modified: Int) {
     val total get() = added + removed + modified
 }
 
+/**
+ * عبارة ظلّلها المستخدم في العارض لملاحظة سريعة: سطور عنصرها (من 1، والنهاية داخلة)، والعبارة كما
+ * تُقرأ، وأي ظهور لها فيه (من 0)، ونص العنصر كله.
+ */
+data class NoteSelection(val line: Int, val lineEnd: Int, val phrase: String, val occurrence: Int, val context: String)
+
 /** ما يعرضه العارض حالياً، تقرؤه واجهة Compose (شريط الأدوات). */
 class ViewerUi {
     var loading by mutableStateOf(true)
@@ -57,6 +63,12 @@ class ViewerUi {
     var selectedText by mutableStateOf("")
     /** معرّفات التعليقات التي لمس المستخدم شارتها. */
     var tappedComments by mutableStateOf<List<String>>(emptyList())
+    /** العبارة التي يحدّدها المستخدم الآن خارج وضع التعليق، لملاحظة سريعة. */
+    var noteSelection by mutableStateOf<NoteSelection?>(null)
+    /** معرّفات الملاحظات التي لمس المستخدم عبارتها أو شارتها. */
+    var tappedNotes by mutableStateOf<List<String>>(emptyList())
+    /** حال كل ملاحظة في المعروض (same, changed, removed, gone)، كما وجدها العارض. */
+    var noteStates by mutableStateOf<Map<String, String>>(emptyMap())
     /** البحث داخل الملف: عدد التطابقات، والحالي منها (من 0، أو -1)، وسبب رفض تعبير نمطي. */
     var findCount by mutableIntStateOf(0)
     var findIndex by mutableIntStateOf(-1)
@@ -72,6 +84,9 @@ class ViewerUi {
         adding = false
         selectedText = ""
         tappedComments = emptyList()
+        noteSelection = null
+        tappedNotes = emptyList()
+        noteStates = emptyMap()
         loading = true
         error = null
         stats = null
@@ -272,6 +287,25 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
             "exportError" -> exports.remove(msg.optInt("id"))?.done?.invoke(null, msg.optString("message"))
             "comments" -> msg.optJSONArray("ids")?.let { ids ->
                 ui.tappedComments = (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() }
+                // لوحة واحدة تحت العارض: لوحة التعليقات تغلق لوحة الملاحظات
+                ui.tappedNotes = emptyList()
+            }
+            "noteSelect" -> {
+                val line = msg.optInt("line")
+                val lineEnd = msg.optInt("lineEnd")
+                val phrase = msg.optString("phrase")
+                ui.noteSelection = if (line >= 1 && lineEnd >= line && phrase.isNotBlank()) {
+                    NoteSelection(line, lineEnd, phrase, msg.optInt("occurrence"), msg.optString("context"))
+                } else {
+                    null
+                }
+            }
+            "notes" -> msg.optJSONArray("ids")?.let { ids ->
+                ui.tappedNotes = (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() }
+                ui.tappedComments = emptyList()
+            }
+            "noteStates" -> msg.optJSONObject("states")?.let { o ->
+                ui.noteStates = o.keys().asSequence().associateWith { o.optString(it) }
             }
         }
     }
@@ -347,6 +381,17 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
 
     /** علامات التعليقات على المعروض: [{id, line, lineEnd, type}]. */
     fun setComments(marks: JSONArray) = call("setComments($marks)")
+
+    /**
+     * الملاحظات السريعة على المعروض: [{id, phrase, occurrence, context, line, lineEnd}] أو {…, from, to}
+     * لما تغيّرت سطوره. [filter]: current أو previous أو both. يبلّغ العارض حال كل منها (noteStates).
+     */
+    fun setNotes(notes: JSONArray, filter: String) = call("setNotes($notes, ${JSONObject.quote(filter)})")
+
+    /** تُكتب ملاحظة على العبارة المحدَّدة: تبقى مظلَّلة حتى [releaseNoteSelection]. */
+    fun holdNoteSelection() = call("holdNoteSelection()")
+
+    fun releaseNoteSelection() = call("releaseNoteSelection()")
 
     /** يُفصل عن أي حاوية سابقة قبل إعادة استخدامه في شجرة Compose. */
     fun detach() {

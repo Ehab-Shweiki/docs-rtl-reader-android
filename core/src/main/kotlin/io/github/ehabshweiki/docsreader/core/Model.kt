@@ -293,6 +293,8 @@ data class ViewSettings(
     val diffLayout: DiffLayout = DiffLayout.AUTO,
     /** خيارات البحث في النص (تعبير نمطي، كلمة كاملة، حالة الأحرف): في الملفات وداخل الملف المفتوح. */
     val searchOptions: SearchOptions = SearchOptions(),
+    /** أي الملاحظات السريعة تُرسم على الملف أو المقارنة. */
+    val noteFilter: NoteFilter = NoteFilter.BOTH,
     /** تحديث المستودعات في الخلفية مع إشعار بما تغيّر. */
     val background: BackgroundUpdates = BackgroundUpdates(),
 )
@@ -313,6 +315,13 @@ enum class DiffLayout {
 /** كيف يُلاءَم جدول أعرض من الشاشة: تُقصَّر أعمدته الأطول أولاً حتى يبلغ العرض المستهدف. */
 @Serializable
 enum class TableFit { OFF, SCREEN, FACTOR }
+
+/**
+ * أي الملاحظات السريعة تُرسم: الحالية (على نص بقي كما كُتبت عليه)، أو السابقة (على نص تغيّر أو حُذف
+ * بعدها)، أو كلاهما.
+ */
+@Serializable
+enum class NoteFilter { CURRENT, PREVIOUS, BOTH }
 
 /** ما يُعرض من أعداد السطور تحت كل commit في History. */
 @Serializable

@@ -324,10 +324,11 @@ function foldRows<R extends { kind: string }>(
 }
 
 function splitRowHtml(r: SplitRow, extra: string): string {
-  const side = (s: SplitRow['old'], mark: string) =>
-    s ? `<td class="no" data-n="${s.no}"></td><td class="src${r.kind === 'chg' ? ` ${mark}` : ''}">${s.html || ' '}</td>` : '<td class="no"></td><td class="src void"></td>';
+  // data-side: أي جهة هذا النص، فتُقرأ كل نسخة وحدها (عبارات الملاحظات)
+  const side = (s: SplitRow['old'], mark: string, which: string) =>
+    s ? `<td class="no" data-n="${s.no}"></td><td class="src${r.kind === 'chg' ? ` ${mark}` : ''}" data-side="${which}">${s.html || ' '}</td>` : '<td class="no"></td><td class="src void"></td>';
   const line = r.new ? ` data-line="${r.new.no - 1}"` : '';
-  return `<tr class="sbs-${r.kind}${r.first ? ' chg' : ''}${extra}"${line}>${side(r.old, 'del')}${side(r.new, 'add')}</tr>`;
+  return `<tr class="sbs-${r.kind}${r.first ? ' chg' : ''}${extra}"${line}>${side(r.old, 'del', 'old')}${side(r.new, 'add', 'new')}</tr>`;
 }
 
 function rowHtml(r: Row, extra: string): string {

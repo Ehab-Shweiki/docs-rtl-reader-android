@@ -2,6 +2,10 @@
 
 package io.github.ehabshweiki.docsreader.ui
 
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import io.github.ehabshweiki.docsreader.core.Note
+import io.github.ehabshweiki.docsreader.core.NoteFollow
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -272,6 +276,43 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
         webView.setComments(all)
     }
+    // ───── الملاحظات السريعة: تُرسم على عباراتها في المعروض، وتُكتب على عبارة يظلّلها المستخدم ─────
+    val allNotes by vm.notes.collectAsStateWithLifecycle()
+    val fileNotes = remember(allNotes, repo.id, path) { allNotes.filter { it.repoId == repo.id && it.path == path } }
+    val noteFilter = env.state.settings.noteFilter
+    var noteDraft by remember(loc) { mutableStateOf<NoteDraft?>(null) }
+    // «ملاحظات هذا الملف» من ⋮: كلها في اللوحة، لا ملاحظات عبارة ملموسة فقط
+    var allNotesOpen by remember(loc) { mutableStateOf(false) }
+    val tappedNotes = fileNotes.filter { it.id in ui.tappedNotes }
+    val notesShown = if (allNotesOpen) fileNotes else tappedNotes
+    val notesOpen = notesShown.isNotEmpty()
+    fun closeNotes() {
+        ui.tappedNotes = emptyList()
+        allNotesOpen = false
+    }
+    // لمسة على شارة تعليق تغلق قائمة الملاحظات كلها أيضاً
+    LaunchedEffect(ui.tappedComments) { if (ui.tappedComments.isNotEmpty()) allNotesOpen = false }
+    fun cancelNote() {
+        if (noteDraft?.editing == null) webView.releaseNoteSelection()
+        noteDraft = null
+    }
+    LaunchedEffect(shown?.key, ui.renderCount, fileNotes, noteFilter) {
+        val spec = shown ?: return@LaunchedEffect
+        if (ui.loading || !commentable) return@LaunchedEffect
+        val placed = vm.placeNotes(repo.id, path, spec.commit, fileNotes)
+        val list = JSONArray()
+        for (p in placed) {
+            val o = JSONObject().put("id", p.note.id).put("phrase", p.note.phrase).put("occurrence", p.note.occurrence).put("context", p.note.context)
+            when (val f = p.follow) {
+                is NoteFollow.Same -> o.put("line", f.range.line).put("lineEnd", f.range.lineEnd)
+                is NoteFollow.Changed -> o.put("from", f.from).put("to", f.to)
+                null -> Unit
+            }
+            list.put(o)
+        }
+        webView.setNotes(list, noteFilter.name.lowercase())
+    }
+
     // نص السطور المختارة كما سيُحفظ (بلا أسطر فارغة في الطرفين)
     // null ما دام يُقرأ؛ ومدى null إن لم يكن في السطور نص
     val quoted by produceState<Quoted?>(null, shown?.commit, selection) {
@@ -443,9 +484,25 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         onShowTabs = env.showTabs,
         busy = ui.loading || fetching || exporting,
         floatingActionButton = {
-            if (commentable && !ui.loading && !ui.commentMode && editing == null && replying == null && !panelOpen) {
-                SmallFloatingActionButton(onClick = { webView.setCommentMode(true) }) {
-                    Icon(Icons.Outlined.AddComment, stringResource(R.string.comment_add))
+            val idle = commentable && !ui.loading && !ui.commentMode && editing == null && replying == null && !panelOpen && noteDraft == null
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // عبارة محدَّدة: ملاحظة سريعة عليها، لا تُرسَل إلى GitHub
+                val sel = ui.noteSelection
+                if (idle && sel != null) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            closeNotes()
+                            noteDraft = NoteDraft(sel, null)
+                            webView.holdNoteSelection()
+                        },
+                        icon = { Icon(Icons.AutoMirrored.Outlined.StickyNote2, null) },
+                        text = { Text(stringResource(R.string.note_add)) },
+                    )
+                }
+                if (idle && !notesOpen) {
+                    SmallFloatingActionButton(onClick = { webView.setCommentMode(true) }) {
+                        Icon(Icons.Outlined.AddComment, stringResource(R.string.comment_add))
+                    }
                 }
             }
         },
@@ -548,6 +605,25 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         }
                         else -> Unit
                     }
+                    if (commentable) {
+                        // الملاحظات السريعة: أيها يُرسم، وكلها في لوحة
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text(stringResource(R.string.notes_shown), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+                        for ((value, label) in NOTE_FILTERS) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(label)) },
+                                leadingIcon = { RadioButton(selected = noteFilter == value, onClick = null) },
+                                onClick = { menu = false; vm.updateSettings { it.copy(noteFilter = value) } },
+                            )
+                        }
+                        if (fileNotes.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.notes_of_file, fileNotes.size)) },
+                                onClick = { menu = false; ui.tappedComments = emptyList(); allNotesOpen = true },
+                            )
+                        }
+                        HorizontalDivider()
+                    }
                     if (canExport) DropdownMenuItem(text = { Text(stringResource(R.string.export_page)) }, onClick = { menu = false; exportAsk = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; copyText(context, path) })
                     webUrl(repo, rev ?: repo.branch, path)?.takeIf { !isLocal && !localNew }?.let { url ->
@@ -614,6 +690,40 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                 val answered = replying
                 val spec = shown
                 when {
+                    noteDraft != null -> NoteComposer(
+                        draft = noteDraft!!,
+                        maxHeight = panelMax,
+                        onCancel = { cancelNote() },
+                        onSave = {
+                            val d = noteDraft ?: return@NoteComposer
+                            val now = System.currentTimeMillis()
+                            val e = d.editing
+                            val sel = d.selection
+                            if (e != null) {
+                                vm.saveNote(e.copy(body = d.body.trim(), updatedAt = now))
+                            } else if (sel != null && spec != null) {
+                                vm.saveNote(
+                                    Note(
+                                        id = vm.newCommentId(), repoId = repo.id, path = path, commit = spec.commit,
+                                        line = sel.line, lineEnd = sel.lineEnd, phrase = sel.phrase, occurrence = sel.occurrence,
+                                        context = sel.context, body = d.body.trim(), createdAt = now,
+                                    ),
+                                )
+                                webView.releaseNoteSelection()
+                            }
+                            noteDraft = null
+                        },
+                    )
+                    notesOpen && !ui.commentMode && edited == null && answered == null -> NoteList(
+                        title = if (allNotesOpen) stringResource(R.string.notes_of_file, fileNotes.size) else stringResource(R.string.notes),
+                        notes = notesShown,
+                        states = ui.noteStates,
+                        maxHeight = panelMax,
+                        onEdit = { n -> closeNotes(); noteDraft = NoteDraft(null, n) },
+                        onDelete = { n -> vm.deleteNote(n.id) },
+                        onOpenVersion = { n -> closeNotes(); vm.navigate(Location.File(repo.id, path, n.commit, line = n.line, lineEnd = n.lineEnd)) },
+                        onClose = { closeNotes() },
+                    )
                     edited != null -> CommentComposer(
                         draft = draft,
                         range = shownRange(edited),
@@ -764,6 +874,9 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
 
     BackHandler(enabled = overlay && !wide) { overlay = false }
+    BackHandler(enabled = noteDraft != null || notesOpen) {
+        if (noteDraft != null) cancelNote() else closeNotes()
+    }
 
     if (picker) {
         ComparePicker(env, repo, loc, path, rev) { picker = false }

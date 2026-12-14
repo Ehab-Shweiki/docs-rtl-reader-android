@@ -141,7 +141,7 @@ class CommentDraft(editing: Comment?) {
 }
 
 @Composable
-private fun Panel(content: @Composable () -> Unit) {
+internal fun Panel(content: @Composable () -> Unit) {
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Column {
             HorizontalDivider()
@@ -353,7 +353,7 @@ private fun Elements(
 }
 
 @Composable
-private fun Quote(text: String, maxLines: Int, mono: Boolean = false) {
+internal fun Quote(text: String, maxLines: Int, mono: Boolean = false) {
     Text(
         text,
         maxLines = maxLines,

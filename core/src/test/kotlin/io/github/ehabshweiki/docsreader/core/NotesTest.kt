@@ -1,0 +1,124 @@
+package io.github.ehabshweiki.docsreader.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+class NotesTest {
+    // النسختان نفسهما في فحص العارض (tools/viewer-check.mjs، docs/notes.md)
+    private val old = listOf(
+        "# ملاحظات", //                                                   1
+        "", //                                                            2
+        "فقرة ثابتة فيها كلمة مهمة وكلمة مهمة أخرى.", //                  3
+        "", //                                                            4
+        "فقرة ستتغيّر: النص القديم هنا، والعبارة الباقية فيها.", //        5
+        "", //                                                            6
+        "فقرة ستُحذف كلها مع عبارتها الخاصة.", //                         7
+        "", //                                                            8
+        "فقرة أخيرة.", //                                                 9
+    ).joinToString("\n") + "\n"
+    private val new = listOf(
+        "# ملاحظات", //                                                   1
+        "", //                                                            2
+        "سطر جديد في الأعلى.", //                                         3
+        "", //                                                            4
+        "فقرة ثابتة فيها كلمة مهمة وكلمة مهمة أخرى.", //                  5
+        "", //                                                            6
+        "فقرة تغيّرت: النص الجديد هنا، والعبارة الباقية فيها.", //         7
+        "", //                                                            8
+        "فقرة أخيرة.", //                                                 9
+    ).joinToString("\n") + "\n"
+
+    private val oldCommit = "a".repeat(40)
+    private val newCommit = "b".repeat(40)
+
+    private fun note(id: String, line: Int, phrase: String, occurrence: Int = 0, commit: String = oldCommit) = Note(
+        id = id, repoId = "r1", path = "docs/notes.md", commit = commit, line = line, lineEnd = line,
+        phrase = phrase, occurrence = occurrence, context = old.lines()[line - 1], body = "ملاحظة $id", createdAt = 1_700_000_000_000,
+    )
+
+    @Test
+    fun anElementThatDidNotChangeIsFollowedWhereverItMoved() {
+        assertEquals(NoteFollow.Same(LineRange(5, 5)), NoteTracking.follow(old, new, LineRange(3, 3)))
+        assertEquals(NoteFollow.Same(LineRange(9, 9)), NoteTracking.follow(old, new, LineRange(9, 9)))
+        assertEquals(NoteFollow.Same(LineRange(3, 3)), NoteTracking.follow(old, old, LineRange(3, 3)))
+    }
+
+    @Test
+    fun aChangedElementGivesTheLinesThatTookItsPlace() {
+        // السطر 5 القديم صار السطر 7: من 6 إلى 7 بترقيم يبدأ من 0 ونهاية خارجة
+        assertEquals(NoteFollow.Changed(6, 7), NoteTracking.follow(old, new, LineRange(5, 5)))
+    }
+
+    @Test
+    fun aDeletedElementGivesThePlaceBetweenTwoLines() {
+        // يُقرأ تغييراً واحداً مع الفقرة التي قبلها: مداه الفقرة التي تغيّرت، ولا يبلغ الفقرة الأخيرة.
+        // العارض لا يجد العبارة فيها، فيضع علامة صغيرة
+        assertEquals(NoteFollow.Changed(6, 7), NoteTracking.follow(old, new, LineRange(7, 7)))
+        // وحده: موضعه بين سطرين
+        assertEquals(NoteFollow.Changed(2, 2), NoteTracking.follow("أ\n\nيُحذف\n\nب\n", "أ\n\nب\n", LineRange(3, 3)))
+    }
+
+    @Test
+    fun linesAddedBesideTheNotedLinesKeepThemAndALineInsideChangesThem() {
+        val a = "أ\n\nفقرة\n\nب\n"
+        // الفقرة صار لها سطر ثانٍ، أو سطر قبلها: سطر العبارة كما هو (والعارض يرى أن نص العنصر تغيّر)
+        assertEquals(NoteFollow.Same(LineRange(3, 3)), NoteTracking.follow(a, "أ\n\nفقرة\nوتكملتها\n\nب\n", LineRange(3, 3)))
+        assertEquals(NoteFollow.Same(LineRange(4, 4)), NoteTracking.follow(a, "أ\n\nمقدّمة\nفقرة\n\nب\n", LineRange(3, 3)))
+        // سطر أُدرج داخل عنصر من سطرين: يُبحث في السطور الثلاثة
+        assertEquals(NoteFollow.Changed(2, 5), NoteTracking.follow("أ\n\nس1\nس2\n\nب\n", "أ\n\nس1\nجديد\nس2\n\nب\n", LineRange(3, 4)))
+    }
+
+    @Test
+    fun linesOutsideTheOldFileAreNotFollowed() {
+        assertNull(NoteTracking.follow(old, new, LineRange(20, 21)))
+    }
+
+    @Test
+    fun placementReadsEachVersionOnceAndKeepsNotesOfTheShownOne() {
+        val reads = mutableListOf<String>()
+        val notes = listOf(
+            note("n1", 3, "كلمة مهمة", occurrence = 1),
+            note("n2", 5, "والعبارة الباقية فيها"),
+            note("n3", 7, "عبارتها الخاصة"),
+            note("n4", 7, "سطر جديد", commit = newCommit).copy(line = 3, lineEnd = 3),
+            note("n5", 3, "مفقود", commit = "c".repeat(40)),
+        )
+        val placed = NotePlacement.place(notes, newCommit) { c ->
+            reads += c
+            when (c) {
+                oldCommit -> old
+                newCommit -> new
+                else -> null
+            }
+        }
+        assertEquals(notes, placed.map { it.note })
+        assertEquals(NoteFollow.Same(LineRange(5, 5)), placed[0].follow)
+        assertEquals(NoteFollow.Changed(6, 7), placed[1].follow)
+        assertEquals(NoteFollow.Changed(6, 7), placed[2].follow)
+        // المكتوبة على النسخة المعروضة لا تُقارَن
+        assertEquals(NoteFollow.Same(LineRange(3, 3)), placed[3].follow)
+        // نسختها غير موجودة: لا يُعرف موضعها
+        assertNull(placed[4].follow)
+        assertEquals(listOf(oldCommit, newCommit, "c".repeat(40)), reads)
+    }
+
+    @Test
+    fun storeKeepsNotesAcrossInstancesAndABrokenFileIsKeptAside() {
+        val dir = Files.createTempDirectory("notes").toFile()
+        try {
+            val file = File(dir, "notes.json")
+            assertEquals(emptyList<Note>(), NoteStore(file).load())
+            val list = listOf(note("n1", 3, "كلمة مهمة", occurrence = 1), note("n2", 5, "والعبارة الباقية فيها"))
+            NoteStore(file).save(list)
+            assertEquals(list, NoteStore(file).load())
+            file.writeText("{ليس JSON")
+            assertEquals(emptyList<Note>(), NoteStore(file).load())
+            assertEquals("{ليس JSON", File(dir, "notes.json.broken").readText())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+}

@@ -31,8 +31,8 @@ export interface ExportSource {
   stats?: { added: number; removed: number; modified: number };
 }
 
-/** ما يُزال من النسخة: شارات التعليق وأدوات الجداول. */
-const DROP = '.cm-badge, .cm-badge-row, .tw-handle, .tw-bar';
+/** ما يُزال من النسخة: شارات التعليق والملاحظات وأدوات الجداول. */
+const DROP = '.cm-badge, .cm-badge-row, .nt-badge, .nt-badge-row, .tw-handle, .tw-bar';
 /**
  * ما قد يعمل في الصفحة المصدَّرة دون إذن، أو يذهب بها إلى غيرها: يُزال، وسياسة الصفحة
  * ([exportCsp]) تمنعه أيضاً. في العارض تمنعه سياسة صفحته.
@@ -41,7 +41,7 @@ const UNSAFE = 'script, meta, base, link, iframe, frame, frameset, object, embed
 /** سمات عناوين لا يُقبل فيها `javascript:` وما شابهه. */
 const URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'data', 'poster', 'background']);
 /** فئات حالة في العارض لا معنى لها في صفحة ثابتة. */
-const STATE_CLASSES = ['cm-has', 'cm-sel', 'line-hl', 'flash', 'tw-col', 'tw-host', 'tw-fit', 'tw-sized', 'tw-break', 'find-current'];
+const STATE_CLASSES = ['cm-has', 'cm-sel', 'line-hl', 'flash', 'tw-col', 'tw-host', 'tw-fit', 'tw-sized', 'tw-break', 'find-current', 'nt-elem'];
 
 export async function buildExport(src: ExportSource, req: ExportRequest): Promise<string> {
   const clone = src.content.cloneNode(true) as HTMLElement;
@@ -75,8 +75,8 @@ function clean(root: HTMLElement): void {
       if (n.startsWith('on') || n === 'srcdoc' || script) el.removeAttribute(a.name);
     }
   });
-  // تطابقات البحث: يبقى نصها في مكانه
-  root.querySelectorAll('mark.find-hit').forEach((m) => {
+  // تطابقات البحث وعبارات الملاحظات: يبقى نصها في مكانه
+  root.querySelectorAll('mark.find-hit, mark.nt-mark, mark.nt-pending').forEach((m) => {
     const parent = m.parentNode;
     if (!parent) return;
     while (m.firstChild) parent.insertBefore(m.firstChild, m);

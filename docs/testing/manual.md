@@ -685,3 +685,21 @@ in the app it is **not run**.
 | MT-343 | History -> a long press on a commit -> *All files of this commit…*, then the tree from the ⋮ | The files of that commit; a tap opens a file at that commit | not run |
 | MT-344 | On a phone, compare `samples/10-compare.md` with its first version (inline), ⋮ -> *Export as an HTML page…*: choose *Side by side*, then *Share*; again on a tablet showing it side by side, choosing *Inline* | The dialog shows the layout with the one shown chosen; the page is in the layout chosen, with formulas and diagrams; the comparison on the screen did not change | not run |
 | MT-345 | Export a comparison of versions with the repository's details unchecked (as it starts), then again with them checked | Unchecked: the header has the file's name and what changed only, links to the repository's files are plain text, the name is `10-compare.md (changes).html`. Checked: the repository, the two sides, links to its platform and the name with the versions, as in P4.19; the choice is kept for the next export | not run |
+
+## Quick notes on highlighted phrases (P4.21)
+
+This repository on a phone. `samples/01-text.md` is *A*. Notes are tested in core on the JVM and in
+the viewer in Chromium ([report](reports/2026-12-14-p4.21.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-346 | Open *A*, long-press a word in a paragraph and drag a handle over a few words | Android's selection bar, and a *Note* button above the comment button | not run |
+| MT-347 | Tap *Note*, write «تحقّق من هذا», *Save* | The panel shows the phrase in «» and a text field with the keyboard; the phrase stays marked while writing; after *Save* «حُفظت الملاحظة على هذا الجهاز», the phrase green with a 📝 after it | not run |
+| MT-348 | Highlight another phrase in the same paragraph and note it; then highlight a repeated word, its second time, and note it | Each phrase has its own mark and 📝; the repeated word is marked where it was highlighted, not its first time | not run |
+| MT-349 | Tap a marked phrase, then its 📝 | A panel with that note: «على النص كما كان», the phrase, the text, *Delete* and *Edit*; *Edit* opens the text to change and *Save* changes it | not run |
+| MT-350 | Close the app and start it again, open *A* | The notes are on their phrases | not run |
+| MT-351 | With a note on a paragraph, open an older version of *A* from its History where that paragraph was different | The note on the paragraph if its phrase is there (a dashed line, «تغيّر عنصرها بعدها»), or the paragraph outlined if only alike, or a faded 📝 where it was if gone («حُذف ما كُتبت عليه», *Open its version* opens the version it was written on at its lines) | not run |
+| MT-352 | Compare *A* with that older version | Notes on deleted words or a deleted paragraph sit on the red text with a dotted line («حُذفت عبارتها في هذه المقارنة»); the others as in the file | not run |
+| MT-353 | ⋮ -> *Current*, then *Previous*, then *Both* | Only the notes on text as it was, then only the others, then all; the choice is kept for other files | not run |
+| MT-354 | ⋮ -> *Notes on this file (n)* | All the notes of the file, with their state, what each was written on when it changed, and its version | not run |
+| MT-355 | Delete a note, then *Undo* in the message; export the file as a page | The note goes and comes back; the exported page has the text and no note | not run |

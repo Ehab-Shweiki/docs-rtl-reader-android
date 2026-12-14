@@ -40,6 +40,9 @@ import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.Reachable
 import io.github.ehabshweiki.docsreader.core.Part
+import io.github.ehabshweiki.docsreader.core.Note
+import io.github.ehabshweiki.docsreader.core.NotePlace
+import io.github.ehabshweiki.docsreader.core.NotePlacement
 import io.github.ehabshweiki.docsreader.core.RemoteComment
 import io.github.ehabshweiki.docsreader.core.RemoteIdentity
 import io.github.ehabshweiki.docsreader.core.RepoFolders
@@ -169,6 +172,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _comments = MutableStateFlow(docs.comments.load())
     val comments: StateFlow<List<Comment>> = _comments
 
+    /** الملاحظات السريعة (notes.json): على الجهاز وحده، لا تُرسَل. */
+    private val _notes = MutableStateFlow(docs.notes.load())
+    val notes: StateFlow<List<Note>> = _notes
+
     /** تعليقات قُرئت من GitHub، لكل مستودع (remote-comments.json): تبقى للقراءة بلا اتصال. */
     private val _remote = MutableStateFlow(docs.remoteComments.load())
     val remoteComments: StateFlow<Map<String, List<RemoteComment>>> = _remote
@@ -236,6 +243,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             _remote.drop(1).collect { docs.remoteComments.save(it) }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _notes.drop(1).collect { docs.notes.save(it) }
         }
         // اختيار الملف الثاني للمقارنة يجري في شجرة مستودعه: الخروج منها إلى غيرها يلغيه
         viewModelScope.launch {
@@ -662,6 +672,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         _comments.update { list -> list.filterNot { it.repoId == id } }
+        _notes.update { list -> list.filterNot { it.repoId == id } }
         _remote.update { it - id }
         viewModelScope.launch(Dispatchers.IO) {
             repos.delete(entry)
@@ -879,6 +890,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _comments.update { list -> list.filterNot { it.id == id } }
         message(str(if (removed.isSent) R.string.comment_removed_sent else R.string.comment_deleted), str(R.string.undo)) {
             _comments.update { list -> if (list.any { it.id == id }) list else list.toMutableList().apply { add(index.coerceAtMost(size), removed) } }
+        }
+    }
+
+    // ───────── الملاحظات السريعة ─────────
+
+    /** يحفظ ملاحظة جديدة، أو يستبدل ملاحظة بالمعرّف نفسه بعد تعديلها. */
+    fun saveNote(note: Note) {
+        val isNew = _notes.value.none { it.id == note.id }
+        _notes.update { list -> if (isNew) list + note else list.map { if (it.id == note.id) note else it } }
+        message(str(if (isNew) R.string.note_saved else R.string.note_updated))
+    }
+
+    fun deleteNote(id: String) {
+        val index = _notes.value.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val removed = _notes.value[index]
+        _notes.update { list -> list.filterNot { it.id == id } }
+        message(str(R.string.note_deleted), str(R.string.undo)) {
+            _notes.update { list -> if (list.any { it.id == id }) list else list.toMutableList().apply { add(index.coerceAtMost(size), removed) } }
+        }
+    }
+
+    /** أين صارت ملاحظات ملف في نسخة [commit] منه: سطورها، أو ما حلّ محلها ليبحث العارض فيه. */
+    suspend fun placeNotes(repoId: String, path: String, commit: String, notes: List<Note>): List<NotePlace> {
+        if (notes.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val git = repos.get(repoId) ?: return@withContext notes.map { NotePlace(it, null) }
+            NotePlacement.place(notes, commit) { c -> git.readFile(c, path)?.toString(Charsets.UTF_8) }
         }
     }
 

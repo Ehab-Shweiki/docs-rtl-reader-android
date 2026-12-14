@@ -6,6 +6,22 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.21 Quick notes on highlighted phrases, followed across versions
+
+- **Quick notes**, kept on the device and never sent: highlight a phrase with a finger inside a
+  paragraph, an item, a cell or a line of code, then *Note*. Each phrase has its own note, marked
+  green with a 📝; a tap shows it to edit or delete.
+- **Followed after the file changes**: on another version a note stays on its phrase when its element
+  is as it was, sits on the changed element when the phrase or a likeness is left (a dashed line or
+  an outline), and becomes a small faded mark where it was when what it was on is gone. In a
+  comparison a note on deleted text sits on that text.
+- **Current, previous or both**: the ⋮ of a file or a comparison chooses the notes shown (kept), and
+  *Notes on this file* lists them all with what each was written on and its version to open.
+- **For developers:** `Note`, `NoteStore` (`notes.json`), `NoteTracking`, `NotePlacement` and
+  `ViewSettings.noteFilter` in `core`; the viewer's `setNotes(notes, filter)`,
+  `holdNoteSelection`, `releaseNoteSelection` and its `noteSelect`, `notes` and `noteStates`
+  messages; `data-side` on the text cells of a code comparison side by side.
+
 ### P4.20 The files tree in every folder; the export's layout and the repository's details
 
 - **Expand all** in the files tree beside a file, beside the button that folds all.

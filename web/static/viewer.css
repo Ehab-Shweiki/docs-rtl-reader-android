@@ -184,6 +184,28 @@ tr.cm-sel, tr.cm-has { outline: none; background: none; }
 .cm-badge.cm-remote { background: #8250df; }
 .cm-badge-row { margin: -8px 0 12px; }
 
+/* ───────── الملاحظات السريعة ───────── */
+:root { --nt-bg: rgba(26, 127, 55, 0.16); --nt-line: #1a7f37; --nt-gone: #6e7781; }
+:root[data-theme="dark"] { --nt-bg: rgba(63, 185, 80, 0.22); --nt-line: #3fb950; --nt-gone: #8b949e; }
+mark.nt-mark { background: var(--nt-bg); color: inherit; padding: 0; border-bottom: 2px solid var(--nt-line); border-radius: 2px; cursor: pointer; }
+/* العنصر تغيّر بعد الملاحظة، والعبارة في نص حذفته المقارنة */
+mark.nt-mark.nt-changed { border-bottom-style: dashed; }
+mark.nt-mark.nt-removed { border-bottom-style: dotted; }
+/* عبارة تُكتب عليها ملاحظة الآن */
+mark.nt-pending { background: var(--cm-sel-bg); color: inherit; outline: 1px solid var(--cm-sel-line); border-radius: 2px; padding: 0; }
+/* العبارة لم تبقَ، والعنصر يشبه ما كُتبت عليه */
+.nt-elem { outline: 1px dashed var(--nt-line); outline-offset: 2px; border-radius: 3px; }
+.nt-badge {
+  display: inline-block; margin: 0 2px; padding: 0 3px; border-radius: 8px;
+  font: 600 11px/16px system-ui, sans-serif; white-space: nowrap; vertical-align: super;
+  background: var(--nt-bg); border: 1px solid var(--nt-line); cursor: pointer;
+  -webkit-user-select: none; user-select: none; unicode-bidi: isolate; direction: ltr;
+}
+.nt-badge.nt-changed, .nt-badge.nt-removed { border-style: dashed; }
+/* ما كُتبت عليه حُذف: علامة صغيرة باهتة حيث كان */
+.nt-badge.nt-gone { background: none; border: 1px dashed var(--nt-gone); opacity: 0.75; filter: grayscale(1); }
+.nt-badge-row { margin: -8px 0 12px; }
+
 /* ───────── ملاءمة الجداول وتغيير عرض العمود ───────── */
 :root { --tw-col: rgba(9, 105, 218, 0.1); }
 :root[data-theme="dark"] { --tw-col: rgba(68, 147, 248, 0.16); }

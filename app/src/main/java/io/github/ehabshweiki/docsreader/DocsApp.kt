@@ -3,6 +3,7 @@ package io.github.ehabshweiki.docsreader
 import android.app.Application
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.CommentStore
+import io.github.ehabshweiki.docsreader.core.NoteStore
 import io.github.ehabshweiki.docsreader.core.GitHubAuth
 import io.github.ehabshweiki.docsreader.core.GitHubEndpoints
 import io.github.ehabshweiki.docsreader.core.GitHubSession
@@ -24,6 +25,8 @@ class DocsApp : Application() {
     lateinit var comments: CommentStore
         private set
     lateinit var remoteComments: RemoteCommentStore
+        private set
+    lateinit var notes: NoteStore
         private set
 
     /**
@@ -51,5 +54,6 @@ class DocsApp : Application() {
         tokens = TokenStore(File(filesDir, "account.bin"))
         comments = CommentStore(File(filesDir, "comments.json"))
         remoteComments = RemoteCommentStore(File(filesDir, "remote-comments.json"))
+        notes = NoteStore(File(filesDir, "notes.json"))
     }
 }
