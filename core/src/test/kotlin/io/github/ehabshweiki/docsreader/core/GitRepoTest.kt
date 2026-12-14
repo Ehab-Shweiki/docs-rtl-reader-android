@@ -332,4 +332,19 @@ class GitRepoTest {
             assertEquals(listOf("a.txt"), cancelled.hits.map { it.path }.distinct())
         }
     }
+
+    @Test
+    fun aLongExpressionIsStoppedInsideALineWhenTheSearchIsCancelled() {
+        write("a.txt", "ab\n")
+        write("slow.txt", "a".repeat(40) + "\n")
+        val c = commit("one")
+        cloneIt().use { repo ->
+            val m = TextMatcher("(a+)+b", SearchOptions(regex = true))
+            // يُسأل أول مرة قبل كل ملف، ثم في أثناء التعبير على سطر slow.txt: يرجع ما وُجد ويقول إن هناك المزيد
+            var calls = 0
+            val slow = repo.searchText(c, "", m, cancelled = { ++calls > 2 })
+            assertEquals(listOf("a.txt"), slow.hits.map { it.path })
+            assertTrue(slow.truncated)
+        }
+    }
 }

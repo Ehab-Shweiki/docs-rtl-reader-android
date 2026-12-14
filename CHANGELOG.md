@@ -9,6 +9,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.10 Search options
+
+- The search in the text of files has three options, as in code editors: **Regex** (`.*`, a regular
+  expression), **Word** (`W`, a whole word only, in Arabic too) and **Case** (`Aa`, match letter case).
+  Chips under the field turn them on and off; with a keyboard Alt+R, Alt+W and Alt+C. They are kept in
+  the settings. Arabic diacritics are still ignored in every mode.
+- An invalid expression shows why instead of results; a slow expression stops as soon as the text
+  changes.
+
 ### P4.3 Formulas and diagrams
 
 - **Formulas** in Markdown are drawn (KaTeX): `$...$` or `` $`...`$ `` inside a line, left to right

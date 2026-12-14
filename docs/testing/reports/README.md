@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-13 | P4.3 | 62 pass (7 new), 37 browser checks (5 new) | 125 pass (not changed) | not run (no emulator) | MT-216 - MT-226 **not run**: no emulator in this session | [P4.3](2026-12-13-p4.3.md) |
+| this commit | 2026-12-14 | P4.10 | 62 pass (not changed) | 131 pass (6 new) | not run (no emulator) | MT-227 - MT-234 **not run**: no emulator in this session | [P4.10](2026-12-14-p4.10.md) |
+| `5aafa9c` | 2026-12-13 | P4.3 | 62 pass (7 new), 37 browser checks (5 new) | 125 pass (not changed) | not run (no emulator) | MT-216 - MT-226 **not run**: no emulator in this session | [P4.3](2026-12-13-p4.3.md) |
 | `453dd6c` | 2026-12-13 | P4.4 | 55 pass (6 new), 32 browser checks (4 new) | 125 pass (1 new) | not run (no emulator) | MT-208 - MT-215 **not run**: no emulator in this session | [P4.4](2026-12-13-p4.4.md) |
 | `bbcb34a` | 2026-12-13 | P4.9 | 49 pass (9 new), 28 browser checks (8 new) | 124 pass (5 new) | not run (no emulator) | MT-196 - MT-207 **not run**: no emulator in this session | [P4.9](2026-12-13-p4.9.md) |
 | `a25cc40` | 2026-12-10 | P4.8 | 40 pass (not changed) | 119 pass (7 new) | not run (no emulator) | MT-185 - MT-195 **not run**: no emulator in this session | [P4.8](2026-12-10-p4.8.md) |

@@ -69,6 +69,7 @@ import io.github.ehabshweiki.docsreader.core.PathFound
 import io.github.ehabshweiki.docsreader.core.PathParts
 import io.github.ehabshweiki.docsreader.core.PathSearch
 import io.github.ehabshweiki.docsreader.core.TextFound
+import io.github.ehabshweiki.docsreader.core.SearchOptions
 import io.github.ehabshweiki.docsreader.core.TextHit
 import io.github.ehabshweiki.docsreader.core.TextMatcher
 import kotlinx.coroutines.Dispatchers
@@ -98,7 +99,7 @@ private class DirData(val rows: List<DirRow>, val tip: String?, val totals: Pair
 private class SearchIndex(val files: List<String>, val deleted: List<String>, val changes: List<FileChange>)
 
 /** نتيجة البحث في النص مع النص الذي بُحث به، ليُعرف أن ما يُرى قديم إن تغيّر النص. */
-private class TextResult(val query: String, val found: TextFound)
+private class TextResult(val query: String, val options: SearchOptions, val found: TextFound, val error: String? = null)
 
 /** نتائج البحث صفوفاً كصفوف الشجرة (بعلاماتها وأعدادها)، و[total] عدد المطابقات كلها. */
 internal class SearchResult(val rows: List<DirRow>, val total: Int)
@@ -203,20 +204,29 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         }
     }
 
-    val textResult by produceState<TextResult?>(null, searching, textMode, query, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
+    val options = s.searchOptions
+    val textResult by produceState<TextResult?>(null, searching, textMode, query, options, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
         val q = query.trim()
         if (!searching || !textMode || q.length < MIN_TEXT_QUERY) {
             value = null
             return@produceState
         }
+        val none = TextFound(emptyList(), 0, false, 0)
+        val matcher = TextMatcher(q, options)
+        // تعبير غير صالح: يُقال لماذا فوراً، بلا بحث
+        if (matcher.error != null) {
+            value = TextResult(q, options, none, matcher.error)
+            return@produceState
+        }
         delay(400) // نص يُقرأ كل ملف تحت المسار: ينتظر انقطاع الكتابة أطول من البحث بالاسم
         value = withContext(Dispatchers.IO) {
-            val git = vm.repos.get(repo.id) ?: return@withContext TextResult(q, TextFound(emptyList(), 0, false, 0))
+            val git = vm.repos.get(repo.id) ?: return@withContext TextResult(q, options, none)
             val job = currentCoroutineContext()[Job]
             TextResult(
                 q,
+                options,
                 git.searchText(
-                    rev, loc.path, TextMatcher(q),
+                    rev, loc.path, matcher,
                     include = { FileFilters.matches(s.fileFilter, s.customFilter, it) },
                     cancelled = { job?.isActive == false },
                 ),
@@ -291,7 +301,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         when {
             searching -> {
                 val names = result
-                val texts = textResult?.takeIf { it.query == query.trim() }
+                val texts = textResult?.takeIf { it.query == query.trim() && it.options == options }
                 val q = query.trim()
                 val openHit: (TextHit, Boolean) -> Unit = { h, newTab ->
                     vm.navigate(Location.File(repo.id, h.path, loc.rev, line = h.line, lineEnd = h.line), newTab = newTab, background = newTab)
@@ -308,6 +318,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                     }
                 } else {
                     if (q.length < MIN_TEXT_QUERY) hint = stringResource(R.string.search_hint_text)
+                    else if (texts?.error != null) empty = stringResource(R.string.search_regex_error, texts.error)
                     else if (texts != null) {
                         val f = texts.found
                         if (f.hits.isEmpty()) empty = stringResource(R.string.search_text_none)
@@ -325,6 +336,8 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                     onClose = { searching = false },
                     mode = if (textMode) SearchMode.TEXT else SearchMode.NAMES,
                     onMode = { textMode = it == SearchMode.TEXT },
+                    options = options,
+                    onOptions = { o -> vm.updateSettings { it.copy(searchOptions = o) } },
                     loading = if (textMode) q.length >= MIN_TEXT_QUERY && texts == null else index == null || (query.isNotBlank() && names == null),
                     filterOn = s.fileFilter != FileFilterMode.ALL,
                     hint = hint,

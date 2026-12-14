@@ -259,6 +259,8 @@ data class ViewSettings(
     val tableFactor: Float = 1.5f,
     /** شكل المقارنة: تلقائي (جنباً إلى جنب في الصفحة العريضة)، موحّد، أو جنباً إلى جنب دائماً. */
     val diffLayout: DiffLayout = DiffLayout.AUTO,
+    /** خيارات البحث في النص (تعبير نمطي، كلمة كاملة، حالة الأحرف): في الملفات وداخل الملف المفتوح. */
+    val searchOptions: SearchOptions = SearchOptions(),
 )
 
 /** شكل المقارنة في العارض. التلقائي يختار جنباً إلى جنب حين تكون الصفحة 840 بكسلاً فأعرض. */

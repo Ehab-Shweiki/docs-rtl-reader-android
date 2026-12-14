@@ -369,7 +369,7 @@ scan are `core` tests (7, [report](reports/2026-12-10-p4.8.md)); the screen is *
 
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
-| MT-185 | Open the magnifier in a folder, choose *Text in files* | The hint says what is searched (a word or a sentence of two letters at least, ignoring case and Arabic diacritics); the same text field is kept | not run |
+| MT-185 | Open the magnifier in a folder, choose *Text in files* | The hint says what is searched (a word or a sentence of two letters at least, ignoring Arabic diacritics, and case unless *Case* is on, [P4.10](#search-options-regex-whole-word-case-p410)); the same text field is kept | not run |
 | MT-186 | Type a sentence that is in two files | After a short pause a progress bar, then "N matches in M files"; each result is the line with the match **highlighted**, and under it `path:line` | not run |
 | MT-187 | Tap a result | The file opens at that line, which is highlighted in the page (a Markdown file too); back returns to the folder with the search closed | not run |
 | MT-188 | Long-press a result | The file opens in a background tab | not run |
@@ -441,3 +441,20 @@ browser (7 viewer tests and 5 [viewer checks](README.md#viewer-check),
 | MT-224 | In the same comparison: the changed display formula and the changed diagram | The old block and the new block drawn whole, one after the other (side by side on a tablet); no marks inside the drawing | not run |
 | MT-225 | A file with a long display formula on a phone | The formula scrolls sideways alone; the page does not | not run |
 | MT-226 | Open a file without formulas or diagrams, then go back and forth in the tab's history | Opens as quickly as before; the place in the file is kept after going back to the file with diagrams | not run |
+
+## Search options: regex, whole word, case (P4.10)
+
+A folder whose files have `Error` and `error`, `cat` inside `concatenate` and alone, an Arabic word
+inside a longer word (`كتاب` in `الكتاب`) and alone with diacritics, and lines like `took 120 ms`. The
+matching is checked by JVM tests ([report](reports/2026-12-14-p4.10.md)); the pane is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-227 | Magnifier, *Text in files* | Under the field three chips: `.*` *Regex*, `W` *Word*, `Aa` *Case*, all off; *Names* shows no chips | not run |
+| MT-228 | Type `error`, then turn *Case* on, then type `Error` | Off: both lines; on: no result for `error` written in small letters only where the file has `Error`, and `Error` finds only that line | not run |
+| MT-229 | *Word* on, search `cat`, then `كتاب` | Only the lines where `cat` stands alone; `كتابٌ` alone is found with its diacritic highlighted, `الكتاب` is not | not run |
+| MT-230 | *Regex* on, search `\d+ ms` | `120 ms` highlighted in its line | not run |
+| MT-231 | *Regex* on, type `a(b` | Instead of results: *Not a valid regular expression: ...* with the reason; no progress bar | not run |
+| MT-232 | *Regex* on, a slow expression such as `(a+)+b` in a folder with long lines, then change the text at once | The search stops and the new one starts; the app does not freeze | not run |
+| MT-233 | Close the app and open the search again | The chips keep their state | not run |
+| MT-234 | With a keyboard: Alt+R, Alt+W, Alt+C in the field | Each turns its chip on and off | not run |

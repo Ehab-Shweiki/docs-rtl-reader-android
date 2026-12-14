@@ -438,7 +438,11 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
                         val nl = text.indexOf('\n', from).let { if (it < 0) text.length else it }
                         number++
                         val line = text.substring(from, nl).removeSuffix("\r")
-                        val m = matcher.find(line)
+                        val m = try {
+                            matcher.find(line, cancelled)
+                        } catch (_: SearchCancelled) {
+                            return TextFound(hits, files, true, tooLarge)
+                        }
                         if (m != null) {
                             val (shown, at) = TextMatcher.snippet(line, m)
                             hits += TextHit(path, number, shown, at.start, at.end)

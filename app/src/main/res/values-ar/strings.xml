@@ -131,7 +131,14 @@
     <string name="search_text">بحث في نص الملفات</string>
     <string name="search_mode_names">الأسماء</string>
     <string name="search_mode_text">النص في الملفات</string>
-    <string name="search_hint_text">اكتب كلمة أو جملة (حرفان على الأقل). يُبحث عنها داخل الملفات تحت هذا المسار في هذه النسخة، دون اعتبار حالة الأحرف ولا تشكيل العربية.</string>
+    <string name="search_hint_text">اكتب كلمة أو جملة (حرفان على الأقل). يُبحث عنها داخل الملفات تحت هذا المسار في هذه النسخة، دون اعتبار تشكيل العربية، ولا حالة الأحرف إلا إن فعّلتَ «الحالة».</string>
+    <string name="search_opt_regex">نمطي</string>
+    <string name="search_opt_word">كلمة</string>
+    <string name="search_opt_case">الحالة</string>
+    <string name="search_opt_regex_long">تعبير نمطي (Alt+R)</string>
+    <string name="search_opt_word_long">كلمة كاملة فقط (Alt+W)</string>
+    <string name="search_opt_case_long">مطابقة حالة الأحرف (Alt+C)</string>
+    <string name="search_regex_error">ليس تعبيراً نمطياً صالحاً: %1$s</string>
     <string name="search_text_none">لا ملف تحت هذا المسار فيه هذا النص.</string>
     <string name="search_text_count">%1$d تطابقاً في %2$d ملفاً</string>
     <string name="search_text_more">تُعرض أولى التطابقات فقط. اكتب أكثر لتضييقها.</string>

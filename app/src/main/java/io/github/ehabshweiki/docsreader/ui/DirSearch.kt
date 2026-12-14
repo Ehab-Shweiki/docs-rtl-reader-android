@@ -2,6 +2,7 @@
 
 package io.github.ehabshweiki.docsreader.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,20 +36,74 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.R
+import io.github.ehabshweiki.docsreader.core.SearchOptions
 
 /** ما يُبحث عنه: أسماء الملفات والمجلدات، أو النص داخل الملفات. */
 internal enum class SearchMode { NAMES, TEXT }
+
+/**
+ * خيارات البحث في النص: تعبير نمطي، كلمة كاملة، حالة الأحرف. أزرار تُفعَّل وتُطفأ، ولها على لوحة المفاتيح
+ * Alt+R وAlt+W وAlt+C ([searchOptionKey]). تُستعمل في البحث في الملفات وفي البحث داخل الملف.
+ */
+@Composable
+internal fun SearchOptionChips(options: SearchOptions, onOptions: (SearchOptions) -> Unit, modifier: Modifier = Modifier) {
+    val items = listOf(
+        Triple(".*", R.string.search_opt_regex, R.string.search_opt_regex_long) to options.regex,
+        Triple("W", R.string.search_opt_word, R.string.search_opt_word_long) to options.wholeWord,
+        Triple("Aa", R.string.search_opt_case, R.string.search_opt_case_long) to options.matchCase,
+    )
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.forEachIndexed { i, (t, on) ->
+            val (symbol, label, long) = t
+            val description = stringResource(long)
+            FilterChip(
+                selected = on,
+                onClick = {
+                    onOptions(
+                        when (i) {
+                            0 -> options.copy(regex = !on)
+                            1 -> options.copy(wholeWord = !on)
+                            else -> options.copy(matchCase = !on)
+                        },
+                    )
+                },
+                label = {
+                    Text(symbol, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr))
+                    Text(stringResource(label), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                },
+                modifier = Modifier.semantics { contentDescription = description },
+            )
+        }
+    }
+}
+
+/** اختصار لوحة المفاتيح لخيار بحث (Alt+R وAlt+W وAlt+C)، أو null إن لم يكن الحدث منها. */
+internal fun searchOptionKey(e: KeyEvent, options: SearchOptions): SearchOptions? {
+    if (e.type != KeyEventType.KeyDown || !e.isAltPressed) return null
+    return when (e.key) {
+        Key.R -> options.copy(regex = !options.regex)
+        Key.W -> options.copy(wholeWord = !options.wholeWord)
+        Key.C -> options.copy(matchCase = !options.matchCase)
+        else -> null
+    }
+}
 
 /**
  * لوحة البحث داخل المسار المفتوح: حقل واختيار الوضع ونتائج. تأخذ قيماً ودوالّ ولا تقرأ شيئاً من النظام
@@ -66,6 +122,8 @@ internal fun DirSearchPane(
     onClose: () -> Unit,
     mode: SearchMode,
     onMode: (SearchMode) -> Unit,
+    options: SearchOptions,
+    onOptions: (SearchOptions) -> Unit,
     loading: Boolean,
     filterOn: Boolean,
     hint: String?,
@@ -94,7 +152,9 @@ internal fun DirSearchPane(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .focusRequester(focus)
                 .onPreviewKeyEvent { e ->
-                    if (e.type != KeyEventType.KeyDown) false
+                    val toggled = if (mode == SearchMode.TEXT) searchOptionKey(e, options) else null
+                    if (toggled != null) { onOptions(toggled); true }
+                    else if (e.type != KeyEventType.KeyDown) false
                     else when (e.key) {
                         Key.Enter, Key.NumPadEnter -> { onOpenFirst(); true }
                         Key.Escape -> { onClose(); true }
@@ -112,6 +172,7 @@ internal fun DirSearchPane(
                 ) { Text(stringResource(label), maxLines = 1) }
             }
         }
+        if (mode == SearchMode.TEXT) SearchOptionChips(options, onOptions, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
         // النطاق: المسار المفتوح. الجملة في نص ومسارُه في نص آخر بالاتجاه من اليسار، فلا يختل ترتيب حروفه في جملة عربية
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.search_in), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

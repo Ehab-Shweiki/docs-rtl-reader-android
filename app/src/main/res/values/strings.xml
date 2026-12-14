@@ -131,7 +131,14 @@
     <string name="search_text">Search text inside files</string>
     <string name="search_mode_names">Names</string>
     <string name="search_mode_text">Text in files</string>
-    <string name="search_hint_text">Type a word or a sentence (two letters at least). It is searched inside the files under this path at this version, ignoring letter case and Arabic diacritics.</string>
+    <string name="search_hint_text">Type a word or a sentence (two letters at least). It is searched inside the files under this path at this version, ignoring Arabic diacritics, and letter case unless Case is on.</string>
+    <string name="search_opt_regex">Regex</string>
+    <string name="search_opt_word">Word</string>
+    <string name="search_opt_case">Case</string>
+    <string name="search_opt_regex_long">Regular expression (Alt+R)</string>
+    <string name="search_opt_word_long">Whole word only (Alt+W)</string>
+    <string name="search_opt_case_long">Match letter case (Alt+C)</string>
+    <string name="search_regex_error">Not a valid regular expression: %1$s</string>
     <string name="search_text_none">No file under this path has that text.</string>
     <string name="search_text_count">%1$d matches in %2$d files</string>
     <string name="search_text_more">Showing the first matches only. Type more to narrow them.</string>
