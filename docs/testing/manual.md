@@ -515,3 +515,19 @@ commit pushed to each between the steps. The decisions are JVM tests
 | MT-261 | Run the job with nothing new | No notification | not run |
 | MT-262 | *Update* a repository by hand, then run the job at once | That repository is not fetched again (updated less than half the interval ago) | not run |
 | MT-263 | Restart the phone; `adb shell dumpsys jobscheduler \| grep docsreader` | The job is still scheduled; turning the switch off removes it | not run |
+
+## Folders for the repositories (P4.14)
+
+Five repositories or more on the home screen. The rules are JVM tests
+([report](reports/2026-12-14-p4.14.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-264 | Home: the *New folder* button, type a name, Enter | A folder card above the repositories, *Repositories: 0*; the same name again (any case) makes no second folder | not run |
+| MT-265 | A repository's ⋮ -> *Move to folder…*, choose the folder | The repository leaves the home screen; the folder says *Repositories: 1* | not run |
+| MT-266 | *Move to folder…* on another repository, type a new name in the field, Enter | A new folder with that repository in it | not run |
+| MT-267 | Tap a folder | Its name in the bar, only its repositories, sorted as the home screen; back returns to the home screen | not run |
+| MT-268 | Inside the folder: *Add repository*, clone one | The new repository is in this folder, and opens when the clone ends | not run |
+| MT-269 | Change the order (added, last opened, name, both ways) on the home screen | Folders and repositories each follow it; inside a folder the same order | not run |
+| MT-270 | With background updates on (P4.1), a change in a repository that is in a folder | The folder card shows *New changes: 1* in bold; inside it, the repository is bold | not run |
+| MT-271 | Folder ⋮ -> *Rename folder*, then *Remove folder* | The new name on the card and in the tab; after removing, its repositories are on the home screen again, none deleted; a tab that was on the folder goes back | not run |

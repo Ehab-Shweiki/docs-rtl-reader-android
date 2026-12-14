@@ -331,4 +331,15 @@
     <string name="account_repos_failed">تعذّرت قراءة مستودعاتك من GitHub. يمكنك الاستنساخ برابط. جواب GitHub: %1$s</string>
     <string name="error_not_chosen">لم يجد GitHub هذا المستودع لحسابك. تحقق من العنوان، أو أضفه إلى المستودعات التي يراها هذا التطبيق.</string>
     <string name="clone_options">الفرع والعمق</string>
+    <string name="new_folder">مجلد جديد</string>
+    <string name="folder_name">اسم المجلد</string>
+    <string name="rename_folder">تغيير اسم المجلد</string>
+    <string name="remove_folder">إزالة المجلد</string>
+    <string name="remove_folder_confirm">إزالة المجلد «%1$s»؟ تنتقل مستودعاته إلى المستوى الأعلى، ولا يُحذف منها شيء.</string>
+    <string name="move_to_folder">نقل إلى مجلد…</string>
+    <string name="top_level">المستوى الأعلى</string>
+    <string name="folder_repos">المستودعات: %1$d</string>
+    <string name="folder_unseen">تغييرات جديدة: %1$d</string>
+    <string name="folder_empty">هذا المجلد فارغ. انقل إليه مستودعاً من قائمته (⋮ ← نقل إلى مجلد…)، أو أضف واحداً بالزر في الأسفل.</string>
+    <string name="update_folder">تحديث مستودعات هذا المجلد</string>
 </resources>

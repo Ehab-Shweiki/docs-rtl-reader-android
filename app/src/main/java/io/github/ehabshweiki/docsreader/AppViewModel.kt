@@ -37,6 +37,7 @@ import io.github.ehabshweiki.docsreader.core.Reachable
 import io.github.ehabshweiki.docsreader.core.Part
 import io.github.ehabshweiki.docsreader.core.RemoteComment
 import io.github.ehabshweiki.docsreader.core.RemoteIdentity
+import io.github.ehabshweiki.docsreader.core.RepoFolders
 import io.github.ehabshweiki.docsreader.core.RemoteMark
 import io.github.ehabshweiki.docsreader.core.RemotePlacement
 import io.github.ehabshweiki.docsreader.core.RemoteThread
@@ -234,7 +235,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ids = s.repos.map { it.id }.toSet()
         // تبويبات تشير إلى مستودع محذوف تعود إلى الصفحة الرئيسية
         val tabs = s.workspace.tabs.map { t ->
-            if (t.entries.any { it.location.repoId != null && it.location.repoId !in ids }) Tab.new(t.id, Location.Home) else t
+            if (t.entries.any { e ->
+                    val l = e.location
+                    (l.repoId != null && l.repoId !in ids) || (l is Location.Folder && s.folders.none { it.id == l.folderId })
+                }
+            ) Tab.new(t.id, Location.Home) else t
         }
         val ws = if (tabs.isEmpty()) Workspace().open(Tab.new(newId(), Location.Home)) else s.workspace.copy(tabs = tabs, active = s.workspace.active.coerceIn(0, tabs.lastIndex))
         return s.copy(workspace = ws)
@@ -404,6 +409,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val id = newId()
         val remote = RemoteIdentity.parse(url)
+        // فُتحت الإضافة من داخل مجلد: يُضاف المستودع إليه
+        val into = activeTab?.takeIf { it.location == Location.AddRepo && it.canGoBack }
+            ?.let { t -> t.entries[t.index - 1].location as? Location.Folder }?.folderId
+            ?.takeIf { f -> _state.value.folders.any { it.id == f } }
         val entry = RepoEntry(
             id = id,
             name = remote?.name ?: url.substringAfterLast('/').removeSuffix(".git"),
@@ -413,6 +422,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             shallow = shallow,
             addedAt = System.currentTimeMillis(),
             remote = remote,
+            folder = into,
         )
         _state.update { it.copy(repos = it.repos + entry) }
         repos.register(_state.value.repos)
@@ -430,7 +440,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 updateRepo(id) { it.copy(branch = it.branch.ifEmpty { def }, lastFetchedAt = System.currentTimeMillis()) }
                 readComments(id)
                 val tab = activeTab
-                if (tab?.location == Location.Home) navigate(Location.Dir(id))
+                // من القائمة التي أُضيف إليها (الرئيسية أو مجلده) يُفتح المستودع الجديد
+                if (tab?.location == Location.Home || (into != null && tab?.location == Location.Folder(into))) navigate(Location.Dir(id))
             }.onFailure { e ->
                 _state.update { s -> s.copy(repos = s.repos.filterNot { it.id == id }) }
                 repos.register(_state.value.repos)
@@ -522,6 +533,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun fetchAll() = _state.value.repos.forEach { fetch(it.id, quiet = true) }
+
+    // ───────── مجلدات المستودعات ─────────
+
+    /** ينشئ مجلداً (أو يجد الموجود بالاسم نفسه)، وينقل إليه [moveRepo] إن أُعطي. يعيد معرّفه، أو null لاسم فارغ. */
+    fun createFolder(name: String, moveRepo: String? = null): String? {
+        val newId = newId()
+        val now = System.currentTimeMillis()
+        var folder: String? = null
+        _state.update { s ->
+            val (created, id) = RepoFolders.create(s, newId, name, now)
+            folder = id
+            if (moveRepo != null && id != null) RepoFolders.move(created, moveRepo, id) else created
+        }
+        return folder
+    }
+
+    fun renameFolder(id: String, name: String) = _state.update { RepoFolders.rename(it, id, name) }
+
+    /** يزيل المجلد وحده: مستودعاته تعود إلى المستوى الأعلى. والتبويب المفتوح عليه يعود خطوة. */
+    fun deleteFolder(id: String) {
+        _state.update { RepoFolders.delete(it, id) }
+        if (activeTab?.location == Location.Folder(id) && !back()) replace(Location.Home)
+    }
+
+    fun moveRepo(repoId: String, folderId: String?) = _state.update { RepoFolders.move(it, repoId, folderId) }
+
+    fun fetchFolder(folderId: String) = _state.value.repos.filter { it.folder == folderId }.forEach { fetch(it.id, quiet = true) }
 
     fun deleteRepo(id: String) {
         val entry = repoEntry(id) ?: return

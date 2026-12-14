@@ -331,4 +331,15 @@
     <string name="account_repos_failed">Could not read your repositories from GitHub. You can still clone from a link. GitHub\'s answer: %1$s</string>
     <string name="error_not_chosen">GitHub did not find this repository for your account. Check the address, or add it to the repositories this app may see.</string>
     <string name="clone_options">Branch and depth</string>
+    <string name="new_folder">New folder</string>
+    <string name="folder_name">Folder name</string>
+    <string name="rename_folder">Rename folder</string>
+    <string name="remove_folder">Remove folder</string>
+    <string name="remove_folder_confirm">Remove the folder “%1$s”? Its repositories move to the top level; nothing is deleted.</string>
+    <string name="move_to_folder">Move to folder…</string>
+    <string name="top_level">Top level</string>
+    <string name="folder_repos">Repositories: %1$d</string>
+    <string name="folder_unseen">New changes: %1$d</string>
+    <string name="folder_empty">This folder is empty. Move a repository here from its menu (⋮ → Move to folder…), or add one with the button below.</string>
+    <string name="update_folder">Update this folder\'s repositories</string>
 </resources>

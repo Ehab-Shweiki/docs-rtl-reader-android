@@ -24,6 +24,11 @@ sealed interface Location {
     @SerialName("add")
     data object AddRepo : Location
 
+    /** مجلد من مجلدات المستودعات في الصفحة الرئيسية: مستودعاته وحدها. */
+    @Serializable
+    @SerialName("folder")
+    data class Folder(val folderId: String) : Location
+
     /** تعليقات المستخدم المحفوظة على الجهاز، من كل المستودعات. */
     @Serializable
     @SerialName("comments")
@@ -226,6 +231,8 @@ data class RepoEntry(
     val remote: RemoteIdentity? = null,
     /** آخر مرة فتح المستخدم فيها هذا المستودع (تبويب أو تنقل)؛ null قبل أن يُفتح أول مرة. */
     val lastOpenedAt: Long? = null,
+    /** المجلد الذي فيه المستودع في الصفحة الرئيسية ([RepoFolder.id])، أو null في المستوى الأعلى. */
+    val folder: String? = null,
 )
 
 /** آخر نسخة قرأ المستخدم فيها ملفاً: لعرض «ما تغيّر منذ آخر قراءة». */
@@ -332,6 +339,8 @@ data class AppState(
     val account: Account? = null,
     /** عروض أعمدة غيّرها المستخدم في جداول ملف: المفتاح repoId + "\u0000" + path. */
     val tableWidths: Map<String, FileTableWidths> = emptyMap(),
+    /** مجلدات الصفحة الرئيسية ([RepoFolders]). */
+    val folders: List<RepoFolder> = emptyList(),
 ) {
     fun repo(id: String?): RepoEntry? = repos.firstOrNull { it.id == id }
 

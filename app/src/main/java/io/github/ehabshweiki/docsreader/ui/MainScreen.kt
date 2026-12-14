@@ -89,6 +89,7 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
             Location.Settings -> SettingsScreen(env)
             Location.AddRepo -> AddRepoScreen(env)
             Location.Comments -> CommentsScreen(env)
+            is Location.Folder -> HomeScreen(env, loc.folderId)
             is Location.Dir -> DirScreen(env, loc)
             is Location.File -> ViewerScreen(env, loc)
             is Location.Diff -> ViewerScreen(env, loc)
@@ -126,6 +127,7 @@ fun locationTitle(state: AppState, loc: Location): Pair<String, String?> {
         Location.Settings -> stringResource(R.string.settings) to null
         Location.AddRepo -> stringResource(R.string.add_repo) to null
         Location.Comments -> stringResource(R.string.comments) to null
+        is Location.Folder -> (state.folders.firstOrNull { it.id == loc.folderId }?.name ?: stringResource(R.string.repositories)) to null
         is Location.Dir -> (if (loc.path.isEmpty()) repo?.name.orEmpty() else baseName(loc.path)) to repo?.name
         is Location.File -> baseName(loc.path) to repo?.name
         is Location.Diff -> "± ${baseName(loc.path)}" to repo?.name

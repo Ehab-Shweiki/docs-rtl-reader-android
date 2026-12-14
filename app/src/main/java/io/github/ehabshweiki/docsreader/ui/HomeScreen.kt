@@ -3,6 +3,10 @@
 package io.github.ehabshweiki.docsreader.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +35,12 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOff
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.AlertDialog
@@ -47,19 +57,24 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,33 +84,54 @@ import io.github.ehabshweiki.docsreader.OpKind
 import io.github.ehabshweiki.docsreader.Operation
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.FolderSummary
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.RepoFolder
+import io.github.ehabshweiki.docsreader.core.RepoFolders
 import io.github.ehabshweiki.docsreader.core.RepoSort
-import io.github.ehabshweiki.docsreader.core.RepoSorting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * الصفحة الرئيسية: المجلدات ثم المستودعات التي ليست في مجلد؛ أو، بـ [folderId]، مستودعات ذلك المجلد
+ * وحدها. ما يُعرض وترتيبه من [RepoFolders.list].
+ */
 @Composable
-fun HomeScreen(env: ScreenEnv) {
+fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
     val vm = env.vm
     val ops by vm.operations.collectAsStateWithLifecycle()
     val comments by vm.comments.collectAsStateWithLifecycle()
     val remote by vm.remoteComments.collectAsStateWithLifecycle()
     var branchFor by remember { mutableStateOf<RepoEntry?>(null) }
     var deleteFor by remember { mutableStateOf<RepoEntry?>(null) }
+    var moveFor by remember { mutableStateOf<RepoEntry?>(null) }
+    var newFolder by remember { mutableStateOf(false) }
+    var renameFor by remember { mutableStateOf<RepoFolder?>(null) }
+    var removeFor by remember { mutableStateOf<RepoFolder?>(null) }
+    // مجلد حُذف (من تبويب آخر) يُعرض كالمستوى الأعلى
+    val folder = env.state.folders.firstOrNull { it.id == folderId }
+    val settings = env.state.settings
+    val list = remember(env.state.repos, env.state.folders, folder, settings.repoSort, settings.repoSortAscending) {
+        RepoFolders.list(env.state, folder?.id, settings.repoSort, settings.repoSortAscending)
+    }
 
     ScreenScaffold(
-        title = stringResource(R.string.app_name),
+        title = folder?.name ?: stringResource(R.string.app_name),
         canGoBack = env.tab.canGoBack,
         onBack = { vm.back() },
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         busy = ops.values.any { it.kind == OpKind.FETCH },
         actions = {
-            // الفرز بلا معنى لمستودع واحد
-            if (env.state.repos.size > 1) RepoSortButton(env.state.settings.repoSort, env.state.settings.repoSortAscending, vm::chooseRepoSort)
-            if (env.state.repos.isNotEmpty()) {
-                IconButton(onClick = { vm.fetchAll() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_all)) }
+            // الفرز بلا معنى لعنصر واحد
+            if (list.folders.size + list.repos.size > 1) RepoSortButton(settings.repoSort, settings.repoSortAscending, vm::chooseRepoSort)
+            if (folder == null) {
+                IconButton(onClick = { newFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, stringResource(R.string.new_folder)) }
+                if (env.state.repos.isNotEmpty()) {
+                    IconButton(onClick = { vm.fetchAll() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_all)) }
+                }
+            } else if (list.repos.isNotEmpty()) {
+                IconButton(onClick = { vm.fetchFolder(folder.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_folder)) }
             }
             // يظهر الزر ما دام هناك ما يُعرض: تعليقات المستخدم، أو نقاشات قُرئت من GitHub
             if (comments.isNotEmpty() || remote.values.any { it.isNotEmpty() }) {
@@ -107,7 +143,11 @@ fun HomeScreen(env: ScreenEnv) {
                     }
                 }
             }
-            IconButton(onClick = { vm.navigate(Location.Settings) }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
+            if (folder != null) {
+                FolderMenu(onRename = { renameFor = folder }, onRemove = { removeFor = folder })
+            } else {
+                IconButton(onClick = { vm.navigate(Location.Settings) }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
+            }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -117,20 +157,25 @@ fun HomeScreen(env: ScreenEnv) {
             )
         },
     ) {
-        if (env.state.repos.isEmpty()) {
+        if (list.folders.isEmpty() && list.repos.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.no_repos), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(if (folder != null) R.string.folder_empty else R.string.no_repos), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
             }
         } else {
-            val settings = env.state.settings
-            val sortedRepos = remember(env.state.repos, settings.repoSort, settings.repoSortAscending) {
-                RepoSorting.sort(env.state.repos, settings.repoSort, settings.repoSortAscending)
-            }
             LazyColumn(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(sortedRepos, key = { it.id }) { repo ->
+                items(list.folders, key = { "folder:" + it.folder.id }) { f ->
+                    FolderCard(
+                        summary = f,
+                        onOpen = { vm.navigate(Location.Folder(f.folder.id)) },
+                        onOpenNewTab = { vm.navigate(Location.Folder(f.folder.id), newTab = true, background = true) },
+                        onRename = { renameFor = f.folder },
+                        onRemove = { removeFor = f.folder },
+                    )
+                }
+                items(list.repos, key = { it.id }) { repo ->
                     RepoCard(
                         repo = repo,
                         op = ops[repo.id],
@@ -141,6 +186,7 @@ fun HomeScreen(env: ScreenEnv) {
                         onBranch = { branchFor = repo },
                         onLog = { vm.navigate(Location.Log(repo.id)) },
                         onDelete = { deleteFor = repo },
+                        onMove = { moveFor = repo },
                         showCounts = env.state.settings.showLineCounts,
                         onShowUpdate = {
                             repo.lastUpdate?.let { u -> vm.navigate(Location.Changes(repo.id, u.fromRev, u.toRev, repo.name)) }
@@ -155,6 +201,38 @@ fun HomeScreen(env: ScreenEnv) {
         BranchDialog(env, repo, onDismiss = { branchFor = null }) { b ->
             vm.switchBranch(repo.id, b)
             branchFor = null
+        }
+    }
+    if (newFolder) {
+        FolderNameDialog(stringResource(R.string.new_folder), "", onDismiss = { newFolder = false }) { name ->
+            vm.createFolder(name)
+            newFolder = false
+        }
+    }
+    renameFor?.let { f ->
+        FolderNameDialog(stringResource(R.string.rename_folder), f.name, onDismiss = { renameFor = null }) { name ->
+            vm.renameFolder(f.id, name)
+            renameFor = null
+        }
+    }
+    removeFor?.let { f ->
+        AlertDialog(
+            onDismissRequest = { removeFor = null },
+            title = { Text(f.name) },
+            text = { Text(stringResource(R.string.remove_folder_confirm, f.name)) },
+            confirmButton = { TextButton(onClick = { vm.deleteFolder(f.id); removeFor = null }) { Text(stringResource(R.string.remove_folder)) } },
+            dismissButton = { TextButton(onClick = { removeFor = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    moveFor?.let { repo ->
+        MoveToFolderDialog(
+            folders = env.state.folders.sortedBy { it.name.lowercase() },
+            current = RepoFolders.folderOf(env.state, repo)?.id,
+            onDismiss = { moveFor = null },
+            onNew = { name -> vm.createFolder(name, moveRepo = repo.id); moveFor = null },
+        ) { target ->
+            vm.moveRepo(repo.id, target)
+            moveFor = null
         }
     }
     deleteFor?.let { repo ->
@@ -214,6 +292,7 @@ private fun RepoCard(
     onBranch: () -> Unit,
     onLog: () -> Unit,
     onDelete: () -> Unit,
+    onMove: () -> Unit,
     onShowUpdate: () -> Unit,
     showCounts: Boolean,
 ) {
@@ -240,6 +319,7 @@ private fun RepoCard(
                             DropdownMenuItem(text = { Text(stringResource(R.string.open_in_new_tab)) }, onClick = { menu = false; onOpenNewTab() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.commits)) }, leadingIcon = { Icon(Icons.Filled.History, null) }, onClick = { menu = false; onLog() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.switch_branch)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallSplit, null) }, onClick = { menu = false; onBranch() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) }, onClick = { menu = false; onMove() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; onDelete() })
                         }
                     }
@@ -296,6 +376,112 @@ private fun RepoCard(
             }
         }
     }
+}
+
+/** بطاقة مجلد: اسمه، وعدد مستودعاته، وكم منها فيه جديد لم يُرَ. */
+@Composable
+private fun FolderCard(summary: FolderSummary, onOpen: () -> Unit, onOpenNewTab: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    ElevatedCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(summary.folder.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.folder_repos, summary.repos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (summary.unseen > 0) {
+                Icon(Icons.Outlined.NewReleases, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(" " + stringResource(R.string.folder_unseen, summary.unseen), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.open_in_new_tab)) }, onClick = { menu = false; onOpenNewTab() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.rename_folder)) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onRename() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.remove_folder)) }, leadingIcon = { Icon(Icons.Outlined.FolderOff, null) }, onClick = { menu = false; onRemove() })
+                }
+            }
+        }
+    }
+}
+
+/** قائمة المجلد المفتوح في شريطه العلوي: تغيير الاسم، وإزالة المجلد. */
+@Composable
+private fun FolderMenu(onRename: () -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.rename_folder)) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onRename() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.remove_folder)) }, leadingIcon = { Icon(Icons.Outlined.FolderOff, null) }, onClick = { menu = false; onRemove() })
+        }
+    }
+}
+
+/** اسم مجلد جديد أو اسمه الجديد. Enter يحفظ. */
+@Composable
+private fun FolderNameDialog(title: String, initial: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.folder_name)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onDone(name) }),
+                modifier = Modifier.focusRequester(focus),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onDone(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** نقل مستودع: إلى المستوى الأعلى، أو إلى مجلد، أو إلى مجلد جديد يُكتب اسمه هنا. */
+@Composable
+private fun MoveToFolderDialog(folders: List<RepoFolder>, current: String?, onDismiss: () -> Unit, onNew: (String) -> Unit, onMove: (String?) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.move_to_folder)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val choices = listOf<Pair<String?, String>>(null to stringResource(R.string.top_level)) + folders.map { it.id to it.name }
+                choices.forEach { (id, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onMove(id) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = id == current, onClick = { onMove(id) })
+                        Icon(if (id == null) Icons.Outlined.Home else Icons.Outlined.Folder, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.new_folder)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onNew(name) }),
+                    trailingIcon = {
+                        IconButton(onClick = { onNew(name) }, enabled = name.isNotBlank()) { Icon(Icons.Outlined.CreateNewFolder, stringResource(R.string.new_folder)) }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

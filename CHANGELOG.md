@@ -9,6 +9,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.14 Folders for the repositories
+
+- **Folders on the home screen** for many repositories: *New folder* in the bar, then a repository's
+  ⋮ -> *Move to folder…* (or a new folder typed in the same dialog). Repositories not in a folder stay
+  on the home screen as before. Folders come first, in the order chosen for the repositories, each
+  with its count and its changes not yet seen. A repository added from inside a folder goes into it.
+- Renaming or removing a folder from its menu; removing it moves its repositories back to the home
+  screen and deletes nothing.
+
 ### P4.1 Background updates
 
 - **Update the repositories in the background** (Settings -> *Background updates*): every 1, 3, 6, 12
