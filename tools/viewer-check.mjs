@@ -95,6 +95,9 @@ const FILES = {
     '| ١ | وصف طويل جداً يمتد عبر الشاشة كلها وما بعدها حتى لا يتسع له عرض الهاتف الضيق مهما صغر الخط | ملاحظة قصيرة |',
   ].join('\n') + '\n',
 };
+// مثل README كثيرة: الملف كله داخل <div dir="rtl"> لا يُغلق إلا في آخره
+FILES['docs/wrapped.md'] = ['<div dir="rtl">', '', '# ملف ملفوف', '', 'فقرة أولى عُدّلت.', '', 'فقرة ثانية.', '', 'فقرة ثالثة.', '', '</div>', ''].join('\n');
+FILES['old/docs/wrapped.md'] = FILES['docs/wrapped.md'].replace('فقرة أولى عُدّلت.', 'فقرة أولى.');
 FILES['old/docs/guide.md'] = FILES['docs/guide.md'].replace('ولها سطر ثانٍ.', 'ولها سطر قديم.').replace('فقرة أخيرة.\n', '').replace('| أ | 1 |\n', '| أ | 1 |\n| ب | 2 |\n');
 
 /** النسخة الأولى من ملف في git، أو undefined إن لم يكن السجل كاملاً (استنساخ سطحي). */
@@ -634,6 +637,26 @@ await check('a code diff side by side: the changed line and its new form in one 
   await page.locator('table.code-split tr', { hasText: 'فقرة أخيرة' }).locator('td.src.add').tap();
   assert.deepEqual(await last('select'), { type: 'select', line: 21, lineEnd: 21 });
   await page.evaluate(() => window.viewer.setCommentMode(false));
+});
+
+await check('side by side, a file wrapped in an unclosed <div dir="rtl"> still fills both columns, row after row', async () => {
+  await open({ kind: 'mdDiff', path: 'docs/wrapped.md', baseRev: 'old', basePath: 'docs/wrapped.md', style: diffStyle('split') });
+  const rows = await page.evaluate(() => Array.from(document.querySelectorAll('.sbs-row')).map((r) => {
+    const box = (sel) => r.querySelector(`:scope > ${sel}`)?.getBoundingClientRect();
+    const o = box('.sbs-old');
+    const n = box('.sbs-new');
+    return { inGrid: r.parentElement.classList.contains('sbs'), oldW: Math.round(o.width), newW: Math.round(n.width), apart: Math.round(Math.abs(o.left - n.left)) };
+  }));
+  assert.equal(rows.length, 6);
+  // قبل الإصلاح: تتداخل الصفوف في خلية الصف الأول فتنضغط في نصف الصفحة ويبقى النصف الآخر فارغاً
+  for (const r of rows) {
+    assert.ok(r.inGrid, 'each row directly in the grid');
+    assert.ok(r.oldW > 400 && r.newW > 400 && Math.abs(r.oldW - r.newW) <= 2, `two equal columns: ${JSON.stringify(r)}`);
+    assert.ok(r.apart > 400, 'side by side, not one inside the other');
+  }
+  const dir = await page.locator('.sbs-row.sbs-modified .sbs-new p').evaluate((p) => getComputedStyle(p).direction);
+  assert.equal(dir, 'rtl', 'what follows the wrapper keeps its direction');
+  await shot('7c-wrapped-split');
 });
 
 await check('inline chosen in the settings stays inline on a wide page', async () => {

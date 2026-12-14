@@ -718,14 +718,16 @@ export function renderDiff(
 
   const stats: DiffStats = { added: 0, removed: 0, modified: 0 };
   const out: string[] = [];
+  // ما يُلفّ في كتلة تغيير يُوازَن، فلا يبتلع وسمٌ لم يُغلق ما بعده؛ الكتل التي لم تتغيّر تبقى كما هي
+  const bal = (html: string) => balanceHtml(html).html;
 
   const emitRemoved = (b: Block) => {
     stats.removed++;
-    out.push(`<div class="diff-block diff-removed" data-diff="removed">${renderBlock(b, oldEnv.references, { noLines: true })}</div>`);
+    out.push(`<div class="diff-block diff-removed" data-diff="removed">${bal(renderBlock(b, oldEnv.references, { noLines: true }))}</div>`);
   };
   const emitAdded = (b: Block) => {
     stats.added++;
-    out.push(`<div class="diff-block diff-added" data-diff="added" data-line="${b.start}">${renderBlock(b, newEnv.references)}</div>`);
+    out.push(`<div class="diff-block diff-added" data-diff="added" data-line="${b.start}">${bal(renderBlock(b, newEnv.references))}</div>`);
   };
   const emitModified = (o: Block, n: Block) => {
     stats.modified++;
@@ -756,15 +758,15 @@ export function renderDiff(
       });
       const withTags = markersToHtml(html);
       if (withTags !== undefined) {
-        out.push(`<div class="diff-block diff-modified" data-diff="modified" data-line="${n.start}">${withTags}</div>`);
+        out.push(`<div class="diff-block diff-modified" data-diff="modified" data-line="${n.start}">${bal(withTags)}</div>`);
         return;
       }
     }
     // احتياطي: عرض الكتلة القديمة محذوفة ثم الجديدة مضافة
     out.push(
       `<div class="diff-block diff-modified diff-modified-split" data-diff="modified" data-line="${n.start}">` +
-        `<div class="diff-removed">${renderBlock(o, oldEnv.references, { noLines: true })}</div>` +
-        `<div class="diff-added">${renderBlock(n, newEnv.references)}</div></div>`,
+        `<div class="diff-removed">${bal(renderBlock(o, oldEnv.references, { noLines: true }))}</div>` +
+        `<div class="diff-added">${bal(renderBlock(n, newEnv.references))}</div></div>`,
     );
   };
 
@@ -777,6 +779,85 @@ export function renderDiff(
   }
 
   return { html: out.join('\n').replace(MARKERS, ''), stats };
+}
+
+// ───────── توازن وسوم HTML الخام ─────────
+
+/** عناصر لا إغلاق لها. */
+const VOID_ELEMENTS = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/;
+/** عناصر نصها خام لا وسوم فيه. */
+const RAW_TAGS = /^(script|style|textarea|title|xmp)$/;
+/**
+ * حاويات تُحمل إلى الكتل التالية في جهتها، فيبقى ما بعدها باتجاهها ومحاذاتها كما في الملف.
+ * غيرها يُغلق في كتلته: `details` مثلاً لو فُتح من جديد في كل كتلة لطوى ما فيها من تغييرات.
+ */
+const CARRIED_TAGS = /^(div|section|article|center|main|header|footer|aside|nav)$/;
+/** ما يُغلق ضمناً بفتح وسم (بحسب المتصفح): الفقرة بحاوية، والبند ببند... */
+const IMPLIED_END: Record<string, RegExp> = {
+  p: /^(address|article|aside|blockquote|details|div|dl|fieldset|figure|footer|form|h[1-6]|header|hr|main|nav|ol|p|pre|section|table|ul)$/,
+  li: /^li$/,
+  dt: /^(dt|dd)$/,
+  dd: /^(dt|dd)$/,
+  option: /^option$/,
+};
+/** تعليق، أو تعريف، أو وسم فتح أو إغلاق (القيم بين علامتي اقتباس قد تحوي «>»). */
+const TAG_RE = /<!--[\s\S]*?-->|<![^>]*>|<(\/?)([A-Za-z][A-Za-z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+
+/** وسم مفتوح: اسمه، ونصه ليُفتح من جديد في الكتلة التالية. */
+export interface OpenTag {
+  name: string;
+  open: string;
+}
+
+/**
+ * يوازن HTML كتلة واحدة: يُسقط وسم إغلاق لا فتح له، ويغلق ما بقي مفتوحاً في آخرها،
+ * فلا تبتلع كتلةٌ كـ`<div dir="rtl">` في أول ملف (كثير من ملفات README) ما بعدها من صفوف المقارنة
+ * وكتلها، فيظهر كل شيء في عمود واحد.
+ * @param carried حاويات بقيت مفتوحة من الكتل السابقة في الجهة نفسها: تُفتح أولاً، وإغلاقها إن جاء يغلقها.
+ * @returns HTML متوازناً، والحاويات التي بقيت مفتوحة في آخره لتحملها الكتلة التالية.
+ */
+export function balanceHtml(html: string, carried: readonly OpenTag[] = []): { html: string; open: OpenTag[] } {
+  const stack: OpenTag[] = [...carried];
+  const out: string[] = carried.map((t) => t.open);
+  const closeFrom = (i: number) => {
+    for (let k = stack.length - 1; k >= i; k--) out.push(`</${stack[k].name}>`);
+    stack.length = i;
+  };
+  let last = 0;
+  const re = new RegExp(TAG_RE.source, 'g');
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    if (m[2] === undefined) continue; // تعليق أو تعريف
+    const name = m[2].toLowerCase();
+    out.push(html.slice(last, m.index));
+    last = re.lastIndex;
+    if (m[1]) {
+      const i = stack.map((t) => t.name).lastIndexOf(name);
+      if (i < 0) continue; // إغلاق بلا فتح: يُسقط
+      closeFrom(i + 1);
+      stack.pop();
+      out.push(m[0]);
+      continue;
+    }
+    const top = stack[stack.length - 1];
+    if (top && IMPLIED_END[top.name]?.test(name)) stack.pop();
+    out.push(m[0]);
+    if (VOID_ELEMENTS.test(name) || /\/\s*$/.test(m[3])) continue;
+    if (RAW_TAGS.test(name)) {
+      const end = html.toLowerCase().indexOf(`</${name}`, last);
+      const close = end < 0 ? -1 : html.indexOf('>', end);
+      if (close < 0) {
+        stack.push({ name, open: m[0] });
+        break;
+      }
+      re.lastIndex = close + 1; // نصه وإغلاقه يُنسخان كما هما مع ما بعده
+      continue;
+    }
+    stack.push({ name, open: m[0] });
+  }
+  out.push(html.slice(last));
+  const open = stack.filter((t) => CARRIED_TAGS.test(t.name)).map((t) => ({ name: t.name, open: t.open.replace(/\sid\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i, '') }));
+  closeFrom(0);
+  return { html: out.join(''), open };
 }
 
 // ───────── جنباً إلى جنب ─────────
@@ -815,36 +896,46 @@ function renderSplit(md: MarkdownIt, oldText: string, newText: string, env: Rend
 
   const stats: DiffStats = { added: 0, removed: 0, modified: 0 };
   const out: string[] = [];
+  // كل خلية تُوازَن، والحاوية المفتوحة في جهةٍ (`<div dir="rtl">` في أول الملف) تُحمل إلى خلايا جهتها التالية
+  const carried: Record<'old' | 'new', OpenTag[]> = { old: [], new: [] };
+  const bal = (side: 'old' | 'new', html: string | undefined) => {
+    if (html === undefined) return undefined;
+    const r = balanceHtml(html, carried[side]);
+    carried[side] = r.open;
+    return r.html;
+  };
+  const row = (kind: Parameters<typeof sbsRow>[0], left: string | undefined, right?: string, line?: number) =>
+    sbsRow(kind, bal('old', left), bal('new', right), line);
   const modified = (o: Block, n: Block) => {
     stats.modified++;
     const words = granularity === 'word';
     if (o.type === 'table' && n.type === 'table') {
       const left = renderTableDiff(md, o, n, env, both, words, 'old');
       const right = renderTableDiff(md, o, n, env, both, words, 'new');
-      if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));
+      if (left !== undefined && right !== undefined) return out.push(row('modified', left, right, n.start));
     }
     if (LIST_BLOCK.test(o.type) && o.type === n.type) {
       const left = renderListDiff(md, o, n, env, both, words, 'old');
       const right = renderListDiff(md, o, n, env, both, words, 'new');
-      if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));
+      if (left !== undefined && right !== undefined) return out.push(row('modified', left, right, n.start));
     }
     if (words && o.type === n.type && !wholeBlock(n)) {
       const left = markersToHtml(render(markSide(o.src, n.src, 'old'), both, { lineOffset: o.start, noLines: true }));
       const right = markersToHtml(render(markSide(o.src, n.src, 'new'), both, { lineOffset: n.start }));
-      if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));
+      if (left !== undefined && right !== undefined) return out.push(row('modified', left, right, n.start));
     }
-    out.push(sbsRow('modified', oldHtml(o), newHtml(n), n.start));
+    out.push(row('modified', oldHtml(o), newHtml(n), n.start));
   };
 
   for (const s of alignSteps(blockSide(oldBlocks), blockSide(newBlocks), true)) {
-    if (s.kind === 'eq') out.push(sbsRow('eq', oldHtml(oldBlocks[s.r]), newHtml(newBlocks[s.a])));
+    if (s.kind === 'eq') out.push(row('eq', oldHtml(oldBlocks[s.r]), newHtml(newBlocks[s.a])));
     else if (s.kind === 'pair') modified(oldBlocks[s.r], newBlocks[s.a]);
     else if (s.kind === 'added') {
       stats.added++;
-      out.push(sbsRow('added', undefined, newHtml(newBlocks[s.a]), newBlocks[s.a].start));
+      out.push(row('added', undefined, newHtml(newBlocks[s.a]), newBlocks[s.a].start));
     } else {
       stats.removed++;
-      out.push(sbsRow('removed', oldHtml(oldBlocks[s.r])));
+      out.push(row('removed', oldHtml(oldBlocks[s.r])));
     }
   }
   return { html: `<div class="sbs">${out.join('\n').replace(MARKERS, '')}</div>`, stats };

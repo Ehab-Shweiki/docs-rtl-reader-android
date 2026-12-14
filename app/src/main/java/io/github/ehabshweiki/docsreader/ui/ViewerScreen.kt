@@ -371,14 +371,18 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                     text = { Text(stringResource(if (loc.asText) R.string.rendered else R.string.text_diff)) },
                                     onClick = { menu = false; vm.replace(loc.copy(asText = !loc.asText)) },
                                 )
-                                if (!loc.asText) {
-                                    val word = env.state.settings.granularity == "word"
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(if (word) R.string.margin_bars_only else R.string.highlight_words)) },
-                                        onClick = { menu = false; vm.updateSettings { it.copy(granularity = if (word) "block" else "word") } },
-                                    )
-                                }
                             }
+                            // شكل المقارنة يُختار هنا دون الخروج إلى الإعدادات، ويبقى لكل المقارنات (والإبراز بالكلمات في الإعدادات)
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text(stringResource(R.string.diff_layout), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+                            for ((value, label) in DIFF_LAYOUTS) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(label)) },
+                                    leadingIcon = { RadioButton(selected = env.state.settings.diffLayout == value, onClick = null) },
+                                    onClick = { menu = false; vm.updateSettings { it.copy(diffLayout = value) } },
+                                )
+                            }
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.view_version)) },
                                 onClick = { menu = false; vm.navigate(Location.File(repo.id, path, loc.rev)) },

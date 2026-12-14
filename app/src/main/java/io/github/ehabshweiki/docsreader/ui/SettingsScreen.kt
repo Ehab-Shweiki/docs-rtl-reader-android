@@ -43,6 +43,13 @@ import io.github.ehabshweiki.docsreader.core.ThemeMode
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** أشكال المقارنة بأسمائها: في الإعدادات وفي قائمة ⋮ داخل المقارنة. */
+internal val DIFF_LAYOUTS = listOf(
+    DiffLayout.AUTO to R.string.diff_layout_auto,
+    DiffLayout.INLINE to R.string.diff_layout_inline,
+    DiffLayout.SIDE_BY_SIDE to R.string.diff_layout_split,
+)
+
 @Composable
 fun SettingsScreen(env: ScreenEnv) {
     val vm = env.vm
@@ -96,7 +103,7 @@ fun SettingsScreen(env: ScreenEnv) {
                 }
             }
             Text(stringResource(R.string.diff_layout), style = MaterialTheme.typography.titleSmall)
-            val layouts = listOf(DiffLayout.AUTO to R.string.diff_layout_auto, DiffLayout.INLINE to R.string.diff_layout_inline, DiffLayout.SIDE_BY_SIDE to R.string.diff_layout_split)
+            val layouts = DIFF_LAYOUTS
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 layouts.forEachIndexed { i, (value, label) ->
                     SegmentedButton(

@@ -9,6 +9,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.17 The layout in a comparison's ⋮, side by side over the whole width
+
+- The ⋮ of a comparison offers **Comparison layout**: *Automatic*, *Inline* or *Side by side*, the
+  same setting as in *Settings*, applied at once. The toggle between highlighted words and margin
+  bars left the ⋮; it stays in *Settings*.
+- **Fixed:** side by side, a file wrapped in raw HTML opened at its top and closed at its end
+  (`<div dir="rtl">`, as in many READMEs and this repository's) showed every row squeezed into one
+  half of the page. Both columns now fill the width, and what follows the wrapper keeps its direction.
+
 ### P4.5 Fixes carried to the VS Code extension
 
 - No change in this app. The fixes of its comparison (tables row by row, lists item by item, a

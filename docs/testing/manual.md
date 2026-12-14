@@ -586,3 +586,15 @@ In VS Code, with the extension built from the branch `claude/android-docs-review
 | MT-289 | In a new git folder, commit the first version of the sample as `x.md` (`git show ddb7201:samples/10-compare.md`), then write the second version (`76891ac`) over it without committing; open `x.md`, the side preview (Ctrl+K Ctrl+R), and turn its diff on (against Git HEAD) | The list item by item and the table row by row, as in MT-285; the heading *عنوان تغيّر اسمه* renamed and the section before it removed | not run |
 | MT-290 | Change the description of an image in a Markdown file and look at the preview's diff | The image is shown, its description not broken by diff marks | not run |
 | MT-291 | A heading `## snake_case  name` and a link `[x](#snake_case--name)` in the preview | The link goes to the heading, as on GitHub | not run |
+
+## The layout in the ⋮ of a comparison, raw HTML in a comparison (P4.17)
+
+Any repository, and this one for its `README.md`. The fix is tested in Node and in a browser
+([report](reports/2026-12-14-p4.17.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-292 | Open any comparison, then its ⋮ | Under *Comparison layout*: *Automatic*, *Inline*, *Side by side*, the current one checked; no *Margin bars only* or *Highlight words* item | not run |
+| MT-293 | On a phone: ⋮ -> *Side by side*, then ⋮ -> *Inline*, then open *Settings* | The comparison is drawn side by side at once, then inline; *Settings* shows *Inline* | not run |
+| MT-294 | This repository's `README.md`: ⋮ -> *File history*, compare an old version with the latest, side by side | Every row in two equal columns across the whole width, the old on one side and the new on the other, right to left; no half of the page left empty | not run |
+| MT-295 | The same comparison inline, then ⋮ -> *Text diff* with *Side by side* | Inline: the whole file right to left as before, its changed blocks marked; the text comparison side by side line by line | not run |

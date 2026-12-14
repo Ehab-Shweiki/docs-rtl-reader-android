@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-14 | P4.5 | not changed (the extension: 41 pass, 23 new; its VS Code integration test, 16 cases, pass) | not changed | - | MT-289 - MT-291 **not run** (the extension's side preview in VS Code) | [P4.5](2026-12-14-p4.5.md) |
+| this commit | 2026-12-14 | P4.17 | 87 pass (5 new), 45 browser checks (1 new) | 149 pass (not changed) | not run (the emulator was not used) | MT-292 - MT-295 **not run**: the emulator was not used | [P4.17](2026-12-14-p4.17.md) |
+| `bcab2c5` | 2026-12-14 | P4.5 | not changed (the extension: 41 pass, 23 new; its VS Code integration test, 16 cases, pass) | not changed | - | MT-289 - MT-291 **not run** (the extension's side preview in VS Code) | [P4.5](2026-12-14-p4.5.md) |
 | `388a2b7` | 2026-12-14 | P4.13 | 82 pass (15 new), 44 browser checks (1 changed) | 149 pass (not changed) | not run (the emulator was not used) | MT-285 - MT-288 **not run**: the emulator was not used | [P4.13](2026-12-14-p4.13.md) |
 | `92b903b` | 2026-12-14 | P4.16 | not changed | 149 pass (5 new) | not run (no emulator) | MT-276 - MT-284 **not run**: no emulator in this session | [P4.16](2026-12-14-p4.16.md) |
 | `1feb275` | 2026-12-14 | P4.15 | not changed | not changed | - | records only | - |

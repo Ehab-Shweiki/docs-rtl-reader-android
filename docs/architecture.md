@@ -93,7 +93,10 @@ word marks, code as a unified diff with intra-line marks. Markdown blocks are ma
 first; between unchanged blocks, a changed block is paired with the block of its kind in
 the other version that shares the most words with it (`alignSteps` in
 [diff.ts](../web/src/core/diff.ts)), a changed table is compared row by row and a changed
-list item by item.
+list item by item. Side by side, each block is a cell of a row; the raw HTML of a cell, and of
+a changed block inline, is balanced (`balanceHtml`), and a container left open is opened again in
+the next cells of its side, so a `<div dir="rtl">` closed only at the end of a file does not
+swallow the rows after it.
 
 **Sign in.** *Sign in with GitHub*: `GitHubAuth` asks GitHub for a short code, the
 user types it on GitHub in the browser, and the app asks every few seconds until the
