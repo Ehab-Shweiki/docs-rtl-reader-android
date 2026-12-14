@@ -6,6 +6,22 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.2 (first part) The desktop app: history and comparisons
+
+- **The desktop app** has a bar over the viewer:
+  - back and forward (Alt+← and Alt+→);
+  - the title, and for a comparison what it is compared with, with its counts;
+  - *Compare with another file…*, *Swap* and *Show the file*.
+- **A file's history** opens in a pane beside the viewer. A commit opens its change compared with the
+  one below it. *Show* opens that version, and *with the current* compares the open version with it.
+- **Changed since you read it**: a bar over a file that changed since it was last read, with *Show
+  the changes*.
+- **Update** a repository with ↻ beside it, or F5. The file shown is drawn again from the new commit.
+- `core` now builds the viewer's request for a location (`ViewerRequests`) and makes the history's
+  choices (`FileHistory`). The Android app and the desktop call the same code.
+- The smoke run of the desktop app also opens a comparison from the history. On Windows, CI fails if
+  that comparison shows no change.
+
 ### Release: publishing a version again
 
 - *Run workflow* of the release workflow has a **replace** input: at the owner's request, a

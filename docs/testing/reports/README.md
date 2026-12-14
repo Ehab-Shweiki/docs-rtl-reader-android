@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-14 | chore | not changed | not changed | - | `tools/release-check.sh --replace` on 5 cases (2 pass, 3 refused); the workflow parsed as YAML; the workflow with *replace* has **not run** | - |
+| this commit | 2026-12-14 | P5.2 (first part) | not changed | 187 pass (13 new); desktop 20 pass (7 new); the desktop app run under Xvfb on `README.md`, its history and a comparison from it | not run (the emulator was not used) | MT-364 - MT-371 **not run**: nobody has used the app on Windows yet | [P5.2](2026-12-14-p5.2.md) |
+| `7420eec` | 2026-12-14 | chore | not changed | not changed | - | `tools/release-check.sh --replace` on 5 cases (2 pass, 3 refused); the workflow parsed as YAML; the workflow with *replace* has **not run** | - |
 | `222bfeb` | 2026-12-14 | release 0.3.0 again | not changed | not changed | - | records only; `tools/release-check.sh 0.3.0 --skip-tag` passes | - |
 | `1b2e810` | 2026-12-14 | P4.23 | 107 pass (not changed), 59 browser checks (1 new, 1 changed) | 174 pass (2 new, 1 changed); desktop 13 pass (not changed) | not run (the emulator was not used) | MT-359 - MT-363 **not run**: the emulator was not used | [P4.23](2026-12-14-p4.23.md) |
 | `bdf9de9` | 2026-12-14 | P4.22 | 107 pass (5 new, 1 changed), 58 browser checks (2 new) | 172 pass (not changed); desktop 13 pass (not changed) | not run (the emulator was not used) | MT-356 - MT-358 **not run**: the emulator was not used | [P4.22](2026-12-14-p4.22.md) |

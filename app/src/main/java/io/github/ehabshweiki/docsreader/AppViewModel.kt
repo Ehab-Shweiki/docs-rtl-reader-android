@@ -21,6 +21,7 @@ import io.github.ehabshweiki.docsreader.core.CommentSender
 import io.github.ehabshweiki.docsreader.core.CommentTarget
 import io.github.ehabshweiki.docsreader.core.CompareSide
 import io.github.ehabshweiki.docsreader.core.FileCompare
+import io.github.ehabshweiki.docsreader.core.FileHistory
 import io.github.ehabshweiki.docsreader.core.SendFailure
 import io.github.ehabshweiki.docsreader.core.Sent
 import io.github.ehabshweiki.docsreader.core.LineRange
@@ -37,7 +38,6 @@ import io.github.ehabshweiki.docsreader.core.withGit
 import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
-import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.Reachable
 import io.github.ehabshweiki.docsreader.core.Part
 import io.github.ehabshweiki.docsreader.core.Note
@@ -1225,9 +1225,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ───────── القراءة والإعدادات ─────────
 
     fun markRead(repoId: String, path: String, commit: String, blob: String) {
-        val key = AppState.fileKey(repoId, path)
-        if (_state.value.readMarks[key]?.blob == blob) return
-        _state.update { it.copy(readMarks = it.readMarks + (key to ReadMark(commit, blob, System.currentTimeMillis()))) }
+        _state.update { FileHistory.markRead(it, repoId, path, commit, blob, System.currentTimeMillis()) }
     }
 
     fun setDirection(repoId: String, path: String, dir: TextDirection) {

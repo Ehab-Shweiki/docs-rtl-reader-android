@@ -23,8 +23,10 @@ import kotlin.system.exitProcess
 
 /**
  * فحص آلي للتطبيق كما هو: يستنسخ مستودعاً (رابطاً أو مجلداً محلياً) في مجلد مؤقت بالنافذة نفسها، ويفتح
- * ملفاً فيه، وينتظر أن يرسمه العارض، ثم يطبع سطراً `SMOKE {...}` بما في الصفحة (وصورة النافذة إن طُلبت)
- * ويخرج: 0 إن رُسم، و1 إن فشل أو تأخّر. لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
+ * ملفاً فيه، وينتظر أن يرسمه العارض، ثم يطبع سطراً `SMOKE {...}` بما في الصفحة (وصورة النافذة إن طُلبت).
+ * ثم يفتح سجلّ الملف ويعرض ما غيّره آخر commit له أب، كما يفعل المستخدم من لوحة السجلّ، ويطبع سطراً
+ * `SMOKE diff {...}` (وصورة ثانية باسم ‎-diff). يخرج: 0 إن رُسم الاثنان، و1 إن فشل أو تأخّر.
+ * لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
  */
 object Smoke {
     private const val TIMEOUT_MS = 180_000L
@@ -40,6 +42,7 @@ function report(){var imgs=c.querySelectorAll('img');var broken=0;for(var i=0;i<
 window.Bridge.postMessage(JSON.stringify({type:'probe',direction:getComputedStyle(c).direction,headings:c.querySelectorAll('h1,h2,h3').length,
 tables:c.querySelectorAll('table').length,katex:c.querySelectorAll('.katex').length,mermaid:c.querySelectorAll('.mermaid-svg svg').length,
 mermaidErrors:c.querySelectorAll('.mermaid-error').length,images:imgs.length,brokenImages:broken,width:window.innerWidth,
+changes:c.querySelectorAll('.diff-block,.sbs-chg').length,
 firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.slice(0,120)}));}
 (function wait(){if(pending()===0||Date.now()-t0>8000)report();else setTimeout(wait,200);})();})()"""
 
@@ -65,6 +68,8 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
         val cef = Chromium.init(userBase) { state, percent -> println("Chromium: $state ${if (percent >= 0) "${percent.toInt()}%" else ""}") }
         println("SMOKE chromium ready in ${System.currentTimeMillis() - started} ms")
         var code = 1
+        // 0: الملف، 1: مقارنته بما قبل آخر commit غيّره
+        var phase = 0
         application(exitProcessOnExit = false) {
             val model = remember { DesktopModel(temp) }
             val window = remember { arrayOfNulls<java.awt.Window>(1) }
@@ -76,17 +81,36 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
                         if (type != "scroll") println("SMOKE message $type")
                         when (type) {
                             // الملف المطلوب وحده: README يُفتح أولاً حين يُختار المستودع
-                            "rendered" -> if (model.file?.path == path && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
+                            "rendered" -> if (model.shownPath == path && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
                             "error" -> {
                                 println("SMOKE error $message")
                                 exitApplication()
                             }
-                            "probe" -> {
+                            "probe" -> if (phase == 0) {
                                 println("SMOKE $message")
-                                code = 0
+                                phase = 1
                                 thread {
                                     Thread.sleep(400)
                                     shot?.let { out -> window[0]?.let { w -> capture(w, out) } }
+                                    SwingUtilities.invokeLater {
+                                        model.toggleHistory()
+                                        val fc = model.history.firstOrNull { it.commit.parents.isNotEmpty() }
+                                        println("SMOKE history ${model.history.size}")
+                                        if (fc == null) {
+                                            // ملف في commit واحد: لا مقارنة، ويكفي رسمه
+                                            code = 0
+                                            exitApplication()
+                                        } else {
+                                            model.historyChanges(fc)
+                                        }
+                                    }
+                                }
+                            } else {
+                                println("SMOKE diff $message")
+                                code = 0
+                                thread {
+                                    Thread.sleep(400)
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-diff." + out.extension)) } }
                                     SwingUtilities.invokeLater { exitApplication() }
                                 }
                             }

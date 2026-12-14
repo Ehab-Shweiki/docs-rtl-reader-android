@@ -4,13 +4,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.docsreader.core.AppState
+import io.github.ehabshweiki.docsreader.core.CompareSide
 import io.github.ehabshweiki.docsreader.core.EntryKind
+import io.github.ehabshweiki.docsreader.core.FileCommit
+import io.github.ehabshweiki.docsreader.core.FileCompare
+import io.github.ehabshweiki.docsreader.core.FileHistory
+import io.github.ehabshweiki.docsreader.core.FileKind
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.RemoteIdentity
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.RepoStorage
 import io.github.ehabshweiki.docsreader.core.StateStore
+import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TreeEntry
+import io.github.ehabshweiki.docsreader.core.ViewerSpec
 import io.github.ehabshweiki.docsreader.core.normalizeRepoUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,13 +35,10 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.SwingUtilities
 
-/** الملف المعروض في العارض، ومكانه فيه. */
-data class Opened(val path: String, val anchor: String? = null, val line: Int? = null)
-
 /**
  * حالة نافذة سطح المكتب فوق core: المستودعات من ملف الحالة نفسه الذي يكتبه أندرويد ([StateStore]) ونسخها
- * تحت `repos/` ([RepoStorage])، والمجلد المفتوح، والملف المعروض. هيكل أول (P5.1): الشاشات المشتركة مع
- * أندرويد تأتي في P5.2.
+ * تحت `repos/` ([RepoStorage])، والمجلد المفتوح، وما يُعرض: ملف أو مقارنة، في تبويب له رجوع وتقدّم ([Tab]).
+ * قرارات السجلّ والمقارنة و«آخر قراءة» من core نفسه الذي يستعمله أندرويد ([FileHistory] و[FileCompare]).
  */
 class DesktopModel(val base: File) : ChromiumViewer.Host {
     private val store = StateStore(File(base, "state.json"))
@@ -46,14 +52,40 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         private set
     var entries by mutableStateOf<List<TreeEntry>>(emptyList())
         private set
-    var file by mutableStateOf<Opened?>(null)
+    /** ما يُعرض ورجوعه وتقدّمه؛ null قبل فتح أي ملف. */
+    var tab by mutableStateOf<Tab?>(null)
         private set
+    /** سجلّ الملف المعروض، الأحدث أولاً، حين تكون لوحة السجلّ مفتوحة. */
+    var history by mutableStateOf<List<FileCommit>>(emptyList())
+        private set
+    var showHistory by mutableStateOf(false)
+        private set
+    /** آخر قراءة للملف المعروض إن تغيّر بعدها: يُعرض شريط «تغيّر منذ قرأته». */
+    var sinceRead by mutableStateOf<ReadMark?>(null)
+        private set
+    /** الملف الذي بدأت منه مقارنة ملفين، ينتظر اختيار الملف الآخر من القائمة. */
+    var comparing by mutableStateOf<CompareSide?>(null)
+        private set
+    /** الموضع الذي فُحصت له «آخر قراءة»: يُفحص مرة لكل فتح، لا عند كل رسم. */
+    private var readChecked: Location? = null
     /** وصف عملية جارية (استنساخ)؛ null إن لم توجد. */
     var progress by mutableStateOf<String?>(null)
         private set
     var message by mutableStateOf<String?>(null)
+    /** يزيد بعد كل تحديث جاء بجديد، فيُعاد رسم المعروض من رأس الفرع الجديد ولو بقي موضعه كما هو. */
+    var revision by mutableStateOf(0)
+        private set
 
     val selected: RepoEntry? get() = state.repo(selectedId)
+    val location: Location? get() = tab?.location
+
+    /** مسار الملف المعروض، ملفاً كان أو مقارنة. */
+    val shownPath: String?
+        get() = when (val l = location) {
+            is Location.File -> l.path
+            is Location.Diff -> l.path
+            else -> null
+        }
 
     init {
         selectedId?.let { select(it) }
@@ -106,6 +138,39 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }.onFailure { message = "تعذّر الاستنساخ: ${it.message ?: it.javaClass.simpleName}" }
     }
 
+    /**
+     * يجلب جديد المستودع المختار، كزر «تحديث» في أندرويد وبسجلّ التحديث نفسه ([GitRepo.updateRecord]).
+     * إن جاء بجديد أُعيد رسم المعروض، فيظهر شريط «تغيّر منذ قرأته» لملف تغيّر. المستودع الخاص يحتاج
+     * حساب GitHub، وهو في P5.3.
+     */
+    suspend fun update() {
+        val entry = selected ?: return
+        val repo = repoForId(entry.id) ?: return
+        if (progress != null) return
+        progress = "يُحدَّث ${entry.name}…"
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val updates = repo.fetch(monitor = Progress { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${entry.name}: $p" } })
+                repo.updateRecord(updates, entry.branch, entry.lastUpdate, System.currentTimeMillis(), unseen = false)
+            }
+        }
+        progress = null
+        result.onSuccess { record ->
+            val now = System.currentTimeMillis()
+            update { s -> s.copy(repos = s.repos.map { if (it.id == entry.id) it.copy(lastFetchedAt = now, lastUpdate = record ?: it.lastUpdate) else it }) }
+            if (record == null) {
+                message = "${entry.name}: المستودع محدَّث."
+                return@onSuccess
+            }
+            message = "${entry.name}: تغيّر ${record.changedFiles} ملفاً."
+            if (selectedId != entry.id) return@onSuccess
+            load()
+            readChecked = null
+            if (showHistory) loadHistory()
+            revision++
+        }.onFailure { message = "تعذّر التحديث: ${it.message ?: it.javaClass.simpleName}" }
+    }
+
     /** يحذف المستودع من القائمة ومن القرص. */
     fun remove(id: String) {
         val entry = state.repo(id) ?: return
@@ -115,15 +180,23 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         if (selectedId == id) {
             selectedId = null
             entries = emptyList()
-            file = null
+            clearView()
             state.repos.firstOrNull()?.let { select(it.id) }
         }
+    }
+
+    private fun clearView() {
+        tab = null
+        history = emptyList()
+        sinceRead = null
+        comparing = null
+        readChecked = null
     }
 
     fun select(id: String) {
         selectedId = id
         dir = ""
-        file = null
+        clearView()
         load()
         // كما في أندرويد: صفحة المستودع الأولى ملف README إن وُجد
         entries.firstOrNull { it.kind == EntryKind.FILE && it.name.equals("README.md", ignoreCase = true) }?.let { open(it.path) }
@@ -140,7 +213,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun enter(e: TreeEntry) {
         when (e.kind) {
             EntryKind.DIR -> goTo(e.path)
-            EntryKind.FILE, EntryKind.SYMLINK -> open(e.path)
+            // في انتظار الملف الآخر لمقارنة ملفين: اختيار ملف يُكمل المقارنة بدل فتحه
+            EntryKind.FILE, EntryKind.SYMLINK -> if (comparing != null) finishCompare(e.path) else open(e.path)
             EntryKind.SUBMODULE -> message = "مستودع فرعي (submodule): لا يُعرض داخله."
         }
     }
@@ -156,7 +230,133 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     }
 
     fun open(path: String, anchor: String? = null, line: Int? = null) {
-        file = Opened(path, anchor, line)
+        val entry = selected ?: return
+        navigate(Location.File(entry.id, path, anchor = anchor, line = line))
+    }
+
+    /** يفتح موضعاً بعد المعروض، ويُحذف ما كان بعده في التقدّم (كالمتصفح). */
+    fun navigate(location: Location) {
+        tab = tab?.push(location) ?: Tab.new("main", location)
+        moved()
+    }
+
+    fun back() {
+        tab?.back()?.let { tab = it; moved() }
+    }
+
+    fun forward() {
+        tab?.forward()?.let { tab = it; moved() }
+    }
+
+    private fun moved() {
+        sinceRead = null
+        if (showHistory) loadHistory()
+    }
+
+    // ───── السجلّ ─────
+
+    fun toggleHistory() {
+        showHistory = !showHistory
+        if (showHistory) loadHistory()
+    }
+
+    /** سجلّ الملف المعروض من نسخته المعروضة (رأس الفرع إن لم تُحدَّد). */
+    fun loadHistory() {
+        val entry = selected
+        val path = shownPath
+        val rev = when (val l = location) {
+            is Location.File -> l.rev
+            is Location.Diff -> l.rev
+            else -> null
+        } ?: entry?.branch
+        history = if (entry == null || path == null || rev == null) emptyList()
+        else runCatching { repoForId(entry.id)?.fileHistory(rev, path) }.getOrNull().orEmpty()
+    }
+
+    fun historyVersion(fc: FileCommit) {
+        val entry = selected ?: return
+        navigate(FileHistory.version(entry.id, fc))
+    }
+
+    /** ما غيّره هذا الـ commit في الملف: مقارنةً بالسطر الذي تحته في السجلّ. */
+    fun historyChanges(fc: FileCommit) {
+        val entry = selected ?: return
+        val older = history.getOrNull(history.indexOf(fc) + 1)
+        navigate(FileHistory.withPrevious(entry.id, fc, older))
+    }
+
+    /** الملف المعروض مقارنةً بنسخته في هذا الـ commit. */
+    fun historyWithCurrent(fc: FileCommit) {
+        val entry = selected ?: return
+        val (path, rev) = when (val l = location) {
+            is Location.File -> l.path to l.rev
+            is Location.Diff -> l.path to l.rev
+            else -> return
+        }
+        navigate(FileHistory.withCurrent(entry.id, path, rev, fc))
+    }
+
+    // ───── آخر قراءة ─────
+
+    /**
+     * يُستدعى بعد عرض [spec]: الملف برأس الفرع يُسجَّل مقروءاً بمحتواه، ويُعرض شريط «تغيّر منذ قرأته» إن
+     * اختلف عمّا قُرئ آخر مرة. مرة واحدة لكل فتح، فإعادة الرسم (تغيير السمة مثلاً) لا تخفي الشريط.
+     */
+    fun shown(spec: ViewerSpec) {
+        val loc = location as? Location.File ?: return
+        if (loc == readChecked) return
+        readChecked = loc
+        val entry = selected ?: return
+        val blob = spec.blob ?: return
+        if (loc.rev != null || loc.local || spec.kind == FileKind.BINARY) return
+        sinceRead = FileHistory.changedSinceRead(state.readMarks[AppState.fileKey(entry.id, loc.path)], blob)
+        update { FileHistory.markRead(it, entry.id, loc.path, spec.commit, blob, System.currentTimeMillis()) }
+    }
+
+    fun showSinceRead() {
+        val entry = selected ?: return
+        val mark = sinceRead ?: return
+        val path = shownPath ?: return
+        sinceRead = null
+        navigate(FileHistory.sinceRead(entry.id, path, mark, LAST_READ))
+    }
+
+    fun dismissSinceRead() {
+        sinceRead = null
+    }
+
+    // ───── مقارنة ملفين ─────
+
+    /** يبدأ مقارنة الملف المعروض بملف آخر يُختار من القائمة. */
+    fun startCompare() {
+        comparing = (location as? Location.File)?.let { CompareSide.of(it) }
+    }
+
+    fun cancelCompare() {
+        comparing = null
+    }
+
+    /** المعروض (الجهة الجديدة) مقارنةً بـ [path] من رأس الفرع (الأصل)، كما في أندرويد. */
+    fun finishCompare(path: String) {
+        val main = comparing ?: return
+        val entry = selected ?: return
+        comparing = null
+        val diff = FileCompare.diff(main, CompareSide(entry.id, path), entry.branch)
+        if (diff == null) message = "هذا هو الملف نفسه: اختر ملفاً آخر." else navigate(diff)
+    }
+
+    /** يبدّل جهتي مقارنة ملفين. */
+    fun swap() {
+        val entry = selected ?: return
+        (location as? Location.Diff)?.let { FileCompare.swap(it, entry.branch) }?.let(::navigate)
+    }
+
+    /** موضع التمرير يُحفظ في التبويب، فيعود إليه الرجوع. */
+    override fun onMessage(message: JsonObject) {
+        if (message["type"]?.jsonPrimitive?.contentOrNull == "scroll") {
+            val y = message["y"]?.jsonPrimitive?.intOrNull ?: return
+            tab = tab?.withScroll(y)
+        }
     }
 
     /** رابط من العارض: ملف أو مجلد في المستودع، أو صفحة خارجية تُفتح في المتصفح. */
@@ -184,6 +384,11 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) Desktop.getDesktop().browse(URI(url))
             else message = url
         }.onFailure { message = url }
+    }
+
+    companion object {
+        /** اسم جهة الأصل في «ما تغيّر منذ آخر قراءة»، كما في أندرويد. */
+        const val LAST_READ = "آخر قراءة"
     }
 
     /** تقدّم JGit نصاً قصيراً: المرحلة ونسبتها. */

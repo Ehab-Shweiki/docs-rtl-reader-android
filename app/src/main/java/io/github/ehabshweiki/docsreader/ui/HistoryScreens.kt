@@ -60,6 +60,7 @@ import io.github.ehabshweiki.docsreader.core.FileChange
 import io.github.ehabshweiki.docsreader.core.FileCommit
 import io.github.ehabshweiki.docsreader.core.FileFilterMode
 import io.github.ehabshweiki.docsreader.core.FileFilters
+import io.github.ehabshweiki.docsreader.core.FileHistory
 import io.github.ehabshweiki.docsreader.core.HistoryCounts
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
@@ -265,23 +266,15 @@ private fun HistoryView(
                         if (kind == HistoryKind.FILE) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.view_version)) }, onClick = {
                                 menuOf = null
-                                vm.navigate(Location.File(repo.id, fc.path, fc.commit.id))
+                                vm.navigate(FileHistory.version(repo.id, fc))
                             })
                             DropdownMenuItem(text = { Text(stringResource(R.string.compare_previous)) }, onClick = {
                                 menuOf = null
-                                val parent = fc.commit.parents.firstOrNull()
-                                vm.navigate(
-                                    Location.Diff(
-                                        repo.id, fc.path, fc.commit.id,
-                                        baseRev = parent,
-                                        basePath = previous?.path ?: fc.path,
-                                        baseLabel = parent?.let { shortSha(it) },
-                                    ),
-                                )
+                                vm.navigate(FileHistory.withPrevious(repo.id, fc, previous))
                             })
                             DropdownMenuItem(text = { Text(stringResource(R.string.compare_current)) }, onClick = {
                                 menuOf = null
-                                vm.navigate(Location.Diff(repo.id, scope, rev, baseRev = fc.commit.id, basePath = fc.path, baseLabel = shortSha(fc.commit.id) + " " + fc.commit.shortMessage.take(40)))
+                                vm.navigate(FileHistory.withCurrent(repo.id, scope, rev, fc))
                             })
                         }
                         DropdownMenuItem(text = { Text(stringResource(R.string.copy_commit_id)) }, onClick = { menuOf = null; copyText(context, fc.commit.id) })

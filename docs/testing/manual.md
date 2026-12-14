@@ -728,3 +728,20 @@ This repository on a phone, `samples/01-text.md` as *A*. The notes are tested in
 | MT-361 | Tap the second phrase | The three phrases and their marks are brought out together; the panel shows the note with its three phrases in order under one date | not run |
 | MT-362 | *Edit*, remove the first phrase with its ×, *Save* | The note keeps two phrases, now 1/2 and 2/2, and its date | not run |
 | MT-363 | Open an older version of *A* where one of the paragraphs was different | Each phrase where it is found; the note in the list with the state of each phrase when they differ | not run |
+
+## The desktop app: history and comparisons (P5.2)
+
+On Windows, from the MSI of the `desktop` job, and a public repository with some history. The app
+was run under Xvfb by its smoke mode, which opened a file's history and a comparison from it
+([report](reports/2026-12-14-p5.2.md)); on Windows it is **not run** by hand.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-364 | Open a file, then *السجلّ* in the bar over it | A pane beside the viewer, *سجلّ الملف*: the file's commits, newest first, each with its title, author, date and id; *إخفاء السجلّ* closes it | not run |
+| MT-365 | Click a commit in the pane, or its *مقارنة مع السابقة* | The file's change in that commit, compared with the commit below it; the bar says *مقارنة مع:* and the older commit's id, with its `+ ~ −` counts; *عرض الملف* opens that version alone | not run |
+| MT-366 | *عرض* on an older commit, then *مع الحالية* on another | The file as it was in that commit; then the open version compared with the other commit, named by its id and title | not run |
+| MT-367 | Open three places, then the back and forward arrows of the bar, then Alt+← and Alt+→ | They walk what was opened, and each place is back where it was scrolled; forward stops at the last one | not run |
+| MT-368 | Open a file, *مقارنة مع ملف آخر…*, then click a folder and a file in the list | A bar asks to choose the other file, and *إلغاء* cancels it; the folder opens; the file finishes the comparison of the two; *تبديل الجهتين* swaps the sides; choosing the same file says so | not run |
+| MT-369 | Choose a repository, then ↻ beside it (or F5) | A progress line, then «المستودع محدَّث.» or how many files changed | not run |
+| MT-370 | Open a file; change it in a commit on GitHub; update | The file is drawn again from the new commit with the bar «تغيّر منذ آخر قراءة لك»; *عرض التغييرات* compares with what was read, named «آخر قراءة»; × closes the bar | not run |
+| MT-371 | A file renamed in its history: open its history | The commit that renamed it says «كان اسمه» and the old path; *مقارنة مع السابقة* on it compares with the old path | not run |

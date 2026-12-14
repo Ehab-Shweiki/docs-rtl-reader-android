@@ -16,13 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -63,10 +68,14 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.ehabshweiki.docsreader.core.EntryKind
+import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.system.exitProcess
 
 const val APP_TITLE = "قارئ التوثيق RTL"
@@ -121,18 +130,36 @@ fun DesktopTheme(dark: Boolean, content: @Composable () -> Unit) {
 fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     val scope = rememberCoroutineScope()
     val dark = darkFor(model.state.settings.theme)
-    // الملف المختار يُبنى طلبه خارج خيط الواجهة (قراءة من git) ثم يُعرض
-    LaunchedEffect(model.selectedId, model.file, model.state.settings, dark) {
+    // الموضع المعروض (ملف أو مقارنة) يُبنى طلبه خارج خيط الواجهة (قراءة من git) ثم يُعرض
+    LaunchedEffect(model.selectedId, model.location, model.revision, model.state.settings, dark) {
         val entry = model.selected ?: return@LaunchedEffect
-        val f = model.file ?: return@LaunchedEffect
+        val loc = model.location ?: return@LaunchedEffect
         val repo = model.repoForId(entry.id) ?: return@LaunchedEffect
-        val spec = withContext(Dispatchers.IO) {
-            DesktopRequests.file(model.state, entry, repo, f.path, anchor = f.anchor, line = f.line, dark = dark)
-        } ?: return@LaunchedEffect
+        val scrollY = model.tab?.current?.scrollY ?: 0
+        val spec = withContext(Dispatchers.IO) { DesktopRequests.build(model.state, entry, repo, loc, scrollY, dark) }
+        if (spec == null) {
+            viewer.ui.error = "الملف غير موجود في هذه النسخة."
+            return@LaunchedEffect
+        }
         viewer.show(spec.key, spec.json)
+        model.shown(spec)
     }
     DesktopTheme(dark) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            // F5: تحديث المستودع المختار
+            if (e.key == Key.F5) {
+                scope.launch { model.update() }
+                return@onPreviewKeyEvent true
+            }
+            // Alt+← وAlt+→: الرجوع والتقدّم، كالمتصفح (حين لا يكون التركيز في العارض)
+            if (!e.isAltPressed) return@onPreviewKeyEvent false
+            when (e.key) {
+                Key.DirectionLeft -> { model.back(); true }
+                Key.DirectionRight -> { model.forward(); true }
+                else -> false
+            }
+        }) {
             TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null)
             model.progress?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -151,17 +178,25 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             Row(Modifier.fillMaxSize()) {
                 Sidebar(model, Modifier.width(320.dp).fillMaxHeight())
                 VerticalDivider()
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    // العارض مكوّن AWT من Chromium، يُضمَّن كما هو
-                    SwingPanel(factory = { viewer.component }, modifier = Modifier.fillMaxSize())
-                    if (model.file == null) {
-                        Text(
-                            if (model.state.repos.isEmpty()) "أضف مستودعاً برابطه في الأعلى، ثم اختر ملفاً." else "اختر ملفاً من القائمة.",
-                            Modifier.align(Alignment.Center),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    ViewerBar(model, viewer.ui.stats)
+                    Banners(model)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        // العارض مكوّن AWT من Chromium، يُضمَّن كما هو
+                        SwingPanel(factory = { viewer.component }, modifier = Modifier.fillMaxSize())
+                        if (model.location == null) {
+                            Text(
+                                if (model.state.repos.isEmpty()) "أضف مستودعاً برابطه في الأعلى، ثم اختر ملفاً." else "اختر ملفاً من القائمة.",
+                                Modifier.align(Alignment.Center),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                        viewer.ui.error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
                     }
-                    viewer.ui.error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
+                }
+                if (model.showHistory && model.location != null) {
+                    VerticalDivider()
+                    HistoryPane(model, Modifier.width(340.dp).fillMaxHeight())
                 }
             }
         }
@@ -204,6 +239,7 @@ private fun TopBar(onAdd: (String) -> Unit, busy: Boolean) {
 
 @Composable
 private fun Sidebar(model: DesktopModel, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
     Column(modifier.onPreviewKeyEvent { e ->
         // Alt+↑: المجلد الأعلى، كزرّه
         if (e.type == KeyEventType.KeyDown && e.isAltPressed && e.key == Key.DirectionUp) {
@@ -242,7 +278,10 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (selected) IconButton(onClick = { model.remove(r.id) }) { Icon(Icons.Filled.Delete, "حذف المستودع") }
+                    if (selected) {
+                        IconButton(onClick = { scope.launch { model.update() } }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, "تحديث (F5)") }
+                        IconButton(onClick = { model.remove(r.id) }) { Icon(Icons.Filled.Delete, "حذف المستودع") }
+                    }
                 }
             }
         }
@@ -261,7 +300,7 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
             }
             LazyColumn(Modifier.fillMaxWidth().weight(0.65f)) {
                 items(model.entries, key = { it.path }) { e ->
-                    val shown = model.file?.path == e.path
+                    val shown = model.shownPath == e.path
                     Row(
                         Modifier.fillMaxWidth()
                             .background(if (shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
@@ -279,6 +318,113 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+
+/** تاريخ بثوانٍ منذ 1970 ([seconds]) أو بأجزاء الألف منها. */
+fun formatTime(seconds: Long): String = DATE.format(Instant.ofEpochSecond(seconds))
+
+/** ما فوق العارض: الرجوع والتقدّم، وما يُعرض، وأعداد التغييرات، ثم أفعال الملف أو المقارنة. */
+@Composable
+private fun ViewerBar(model: DesktopModel, stats: DiffStats?) {
+    val loc = model.location ?: return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = model::back, enabled = model.tab?.canGoBack == true) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع (Alt+←)") }
+        IconButton(onClick = model::forward, enabled = model.tab?.canGoForward == true) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "تقدّم (Alt+→)") }
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            val title = when (loc) {
+                is Location.File -> loc.path
+                is Location.Diff -> loc.path
+                else -> ""
+            }
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(textDirection = directionOf(title)))
+            val sub = when (loc) {
+                is Location.File -> loc.rev?.let { "نسخة ${it.take(7)}" }
+                is Location.Diff -> "مقارنة مع: " + (loc.baseLabel ?: loc.baseRev?.take(7) ?: "لا أصل (ملف جديد)")
+                else -> null
+            }
+            sub?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (loc is Location.Diff) {
+            stats?.let { Text("+${it.added}  ~${it.modified}  −${it.removed}", style = MaterialTheme.typography.labelLarge) }
+            if (loc.files) TextButton(onClick = model::swap) { Text("تبديل الجهتين") }
+            TextButton(onClick = { model.navigate(Location.File(loc.repoId, loc.path, loc.rev)) }) { Text("عرض الملف") }
+        }
+        if (loc is Location.File) TextButton(onClick = model::startCompare) { Text("مقارنة مع ملف آخر…") }
+        TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) "إخفاء السجلّ" else "السجلّ") }
+    }
+    HorizontalDivider()
+}
+
+/** أشرطة فوق العارض: اختيار الملف الآخر لمقارنة ملفين، و«تغيّر منذ آخر قراءة». */
+@Composable
+private fun Banners(model: DesktopModel) {
+    model.comparing?.let { side ->
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "اختر من القائمة الملف الذي تقارن به «${side.path.substringAfterLast('/')}»",
+                Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            TextButton(onClick = model::cancelCompare) { Text("إلغاء") }
+        }
+    }
+    model.sinceRead?.let { mark ->
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "تغيّر منذ آخر قراءة لك (${DATE.format(Instant.ofEpochMilli(mark.at))})",
+                Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            TextButton(onClick = model::showSinceRead) { Text("عرض التغييرات") }
+            IconButton(onClick = model::dismissSinceRead) { Icon(Icons.Filled.Close, "إغلاق") }
+        }
+    }
+}
+
+/** سجلّ الملف المعروض: لمسة على commit تعرض ما غيّره، ومعه عرض نسخته ومقارنتها بالحالية. */
+@Composable
+private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
+    Column(modifier) {
+        Text("سجلّ الملف", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+        if (model.history.isEmpty()) {
+            Text("لا سجلّ لهذا الملف في هذه النسخة.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(model.history, key = { _, fc -> fc.commit.id + fc.path }) { i, fc ->
+                Column(Modifier.fillMaxWidth().clickable { model.historyChanges(fc) }.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(
+                        fc.commit.shortMessage,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(fc.commit.shortMessage)),
+                    )
+                    Text(
+                        "${fc.commit.authorName} · ${formatTime(fc.commit.time)} · ${fc.commit.shortId}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val older = model.history.getOrNull(i + 1)
+                    if (older != null && older.path != fc.path) {
+                        Text("كان اسمه ${older.path}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                    Row {
+                        TextButton(onClick = { model.historyChanges(fc) }) { Text("مقارنة مع السابقة") }
+                        TextButton(onClick = { model.historyVersion(fc) }) { Text("عرض") }
+                        if (i > 0) TextButton(onClick = { model.historyWithCurrent(fc) }) { Text("مع الحالية") }
+                    }
+                }
+                HorizontalDivider()
             }
         }
     }

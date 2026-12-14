@@ -105,6 +105,7 @@ import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.FileCommit
 import io.github.ehabshweiki.docsreader.core.FileKind
 import io.github.ehabshweiki.docsreader.core.FileKinds
+import io.github.ehabshweiki.docsreader.core.FileHistory
 import io.github.ehabshweiki.docsreader.core.FileTree
 import io.github.ehabshweiki.docsreader.core.PageExport
 import io.github.ehabshweiki.docsreader.core.TreeFile
@@ -176,8 +177,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         shown = spec
         // «ما تغيّر منذ آخر قراءة» للملفات المعروضة بآخر نسخة من الفرع
         if (loc is Location.File && loc.rev == null && spec.blob != null && spec.kind != FileKind.BINARY) {
-            val prev = env.state.readMarks[AppState.fileKey(repo.id, path)]
-            if (prev != null && prev.blob != spec.blob) sinceRead = prev
+            FileHistory.changedSinceRead(env.state.readMarks[AppState.fileKey(repo.id, path)], spec.blob)?.let { sinceRead = it }
             vm.markRead(repo.id, path, spec.commit, spec.blob)
         }
     }
@@ -654,7 +654,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                     )
                     TextButton(onClick = {
                         sinceRead = null
-                        vm.navigate(Location.Diff(repo.id, path, null, baseRev = mark.commit, baseLabel = context.getString(R.string.last_read)))
+                        vm.navigate(FileHistory.sinceRead(repo.id, path, mark, context.getString(R.string.last_read)))
                     }) { Text(stringResource(R.string.show_changes)) }
                 }
             }
