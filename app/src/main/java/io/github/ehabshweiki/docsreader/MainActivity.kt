@@ -1,9 +1,11 @@
 package io.github.ehabshweiki.docsreader
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -86,6 +88,31 @@ class MainActivity : ComponentActivity() {
         vm.addRepoPrefill.value = url
         val at = vm.activeTab?.location
         if (at != Location.AddRepo) vm.navigate(Location.AddRepo, newTab = at != Location.Home)
+    }
+
+    /**
+     * الرجوع والتقدّم من لوحة المفاتيح والفأرة، كما في المتصفح: Alt+← وAlt+→، وزر التقدّم الجانبي
+     * في الفأرة (KEYCODE_FORWARD؛ زر الرجوع يصل رجوعاً عادياً). قبل أن يأخذ العارض المفاتيح.
+     * الدالة عامة في Activity؛ ComponentActivity يعلّم نسخته منها للمكتبة وحدها، فينبّه lint
+     * على استدعاء super خطأً، والاستدعاء نفسه هو ما يفعله أي نشاط.
+     */
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val tab = vm.activeTab
+            val alt = event.isAltPressed && !event.isCtrlPressed && !event.isShiftPressed
+            val forward = event.keyCode == KeyEvent.KEYCODE_FORWARD || (alt && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+            val back = alt && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+            if (forward && tab?.canGoForward == true) {
+                vm.forward()
+                return true
+            }
+            if (back && tab?.canGoBack == true) {
+                vm.back()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun openExternal(url: String) {

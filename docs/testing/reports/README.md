@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-14 | P5.1 fix | not changed | not changed; desktop 13 pass (1 new) | - | the app run under Xvfb with Chromium's network log: two of four kinds of request to Google stopped, two left; the record that none was left corrected | [Google](2026-12-14-p5.1.md#google) |
+| this commit | 2026-12-14 | P4.19 | 95 pass (8 new), 49 browser checks (4 new) | 164 pass (8 new); desktop 13 pass (not changed) | not run (the emulator was not used) | MT-321 - MT-338 **not run**: the emulator was not used | [P4.19](2026-12-14-p4.19.md) |
+| `f53ae36` | 2026-12-14 | P5.1 fix | not changed | not changed; desktop 13 pass (1 new) | - | the app run under Xvfb with Chromium's network log: two of four kinds of request to Google stopped, two left; the record that none was left corrected | [Google](2026-12-14-p5.1.md#google) |
 | `fe5b9bd` | 2026-12-14 | P4.18 | not changed (the viewer run on 4 comparisons of two files in Chromium) | 156 pass (7 new); desktop 12 pass (not changed) | not run (the emulator was not used) | MT-306 - MT-320 **not run**: the emulator was not used | [P4.18](2026-12-14-p4.18.md) |
 | `77bd3d1` | 2026-12-14 | P5.1 | not changed | not changed | - | records only: the first run of the Windows CI job, green in both drawing modes, MSI built | [Windows](2026-12-14-p5.1.md#windows) |
 | `070883d` | 2026-12-14 | P5.1 | not changed | 149 pass (not changed); desktop 12 pass (all new); the desktop app run on 4 files under Xvfb | - | MT-296 - MT-305 **not run**: nobody has used the app on Windows yet | [P5.1](2026-12-14-p5.1.md) |

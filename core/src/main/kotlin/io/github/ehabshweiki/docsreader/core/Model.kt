@@ -281,6 +281,8 @@ data class ViewSettings(
     val showCommitNumbers: Boolean = true,
     /** قائمة ملفات المقارنة الجانبية في الشاشات الواسعة. */
     val sidePanel: Boolean = true,
+    /** شجرة ملفات النسخة بجانب ملف مفتوح (لا مقارنة) في الشاشات الواسعة؛ تُظهَر من ⋮. */
+    val treePanel: Boolean = false,
     /** ترتيب المستودعات في الصفحة الرئيسية، واتجاهه (تصاعدي بمفتاح الترتيب نفسه). */
     val repoSort: RepoSort = RepoSort.ADDED,
     val repoSortAscending: Boolean = true,

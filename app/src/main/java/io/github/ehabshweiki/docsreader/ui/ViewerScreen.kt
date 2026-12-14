@@ -7,6 +7,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +72,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -96,6 +103,11 @@ import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.FileCommit
 import io.github.ehabshweiki.docsreader.core.FileKind
 import io.github.ehabshweiki.docsreader.core.FileKinds
+import io.github.ehabshweiki.docsreader.core.FileTree
+import io.github.ehabshweiki.docsreader.core.PageExport
+import io.github.ehabshweiki.docsreader.core.TreeFile
+import io.github.ehabshweiki.docsreader.core.TreeFolder
+import io.github.ehabshweiki.docsreader.core.TreeRow
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.RemoteMark
@@ -104,7 +116,10 @@ import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.web.ViewerRequests
 import io.github.ehabshweiki.docsreader.web.ViewerSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -296,16 +311,29 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         else -> joinParts(repo.name, if (isLocal) stringResource(R.string.local_badge) else rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', ""))
     }
 
-    // قائمة الملفات الجانبية: للمقارنة بين نسختين، وفي الشاشة الواسعة (لوح أو سطح مكتب) لا في الهاتف
+    // اللوحة الجانبية: الملفات المتغيرة في مقارنة نسختين (لا في مقارنة ملفين)، وشجرة ملفات النسخة
+    // بجانب ملف مفتوح. في الشاشة الواسعة (لوح، سطح مكتب) بجانب العارض، وتبقى بإعدادها؛ وفي الهاتف
+    // تُفتح من ⋮ فوق العارض حتى يُختار ملف
     val diffLoc = loc as? Location.Diff
-    // مقارنة ملفين لا قائمة ملفات متغيّرة لها
-    val panelPossible = diffLoc?.baseRev != null && !diffLoc.files && shown != null && LocalConfiguration.current.screenWidthDp >= 720
-    val panelOn = panelPossible && env.state.settings.sidePanel
+    val fileLoc = loc as? Location.File
+    val wide = LocalConfiguration.current.screenWidthDp >= 720
+    val changesPanel = diffLoc?.baseRev != null && !diffLoc.files && shown != null
+    val treePanel = fileLoc != null
+    var overlay by remember(loc) { mutableStateOf(false) }
+    val panelSetting = if (changesPanel) env.state.settings.sidePanel else env.state.settings.treePanel
+    val panelOn = (changesPanel || treePanel) && (if (wide) panelSetting else overlay)
+    fun togglePanel() {
+        when {
+            !wide -> overlay = !overlay
+            changesPanel -> vm.updateSettings { it.copy(sidePanel = !it.sidePanel) }
+            else -> vm.updateSettings { it.copy(treePanel = !it.treePanel) }
+        }
+    }
     val panelChanges by produceState<List<FileChange>?>(null, repo.id, diffLoc?.baseRev, shown?.commit, panelOn, env.state.settings.fileFilter, env.state.settings.customFilter) {
         value = null
         val base = diffLoc?.baseRev
         val commit = shown?.commit
-        if (panelOn && base != null && commit != null) {
+        if (panelOn && changesPanel && base != null && commit != null) {
             val s = env.state.settings
             value = withContext(Dispatchers.IO) {
                 vm.repos.get(repo.id)?.changedFiles(base, commit, withStats = true)
@@ -313,6 +341,95 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             }
         }
     }
+    // الشجرة بنسخة الملف المفتوح؛ على رأس الفرع ومعها الملفات المحلية. تبقى ما بقيت النسخة،
+    // فلا تُقرأ من جديد مع كل ملف يُفتح منها
+    val treeRev = fileLoc?.rev
+    val treeOn = panelOn && treePanel
+    val tree by produceState<FileTree?>(null, repo.id, treeRev, repo.branch, repo.lastFetchedAt, treeOn, env.state.settings.fileFilter, env.state.settings.customFilter, if (treeRev == null) localChanges else 0) {
+        if (!treeOn) return@produceState
+        val s = env.state.settings
+        value = withContext(Dispatchers.IO) {
+            val git = vm.repos.get(repo.id) ?: return@withContext null
+            val matches = { p: String -> FileFilters.matches(s.fileFilter, s.customFilter, p) }
+            val local = if (treeRev == null) vm.repos.local(repo.id)?.all().orEmpty().filter(matches) else emptyList()
+            FileTree(git.allFiles(treeRev ?: repo.branch).filter(matches), local)
+        }
+    }
+    // المجلدات المفتوحة في الشجرة: مجلدات الملف المفتوح تُفتح ليظهر
+    var treeOpen by remember(repo.id, treeRev) { mutableStateOf(FileTree.ancestors(path)) }
+    LaunchedEffect(path) { treeOpen = treeOpen + FileTree.ancestors(path) }
+    fun treeTarget(f: TreeFile) = Location.File(repo.id, f.path, if (f.local) null else treeRev, local = f.local)
+    val panel: @Composable (Modifier) -> Unit = { m ->
+        if (changesPanel && diffLoc != null) {
+            ChangedFilesPanel(
+                changes = panelChanges,
+                selected = path,
+                counts = env.state.settings.showLineCounts,
+                onOpen = { c -> overlay = false; vm.replace(diffLoc.copy(path = c.path, basePath = c.oldPath ?: c.path, deleted = c.newPath == null)) },
+                onHide = ::togglePanel,
+                modifier = m,
+            )
+        } else {
+            FileTreePanel(
+                tree = tree,
+                selected = path,
+                open = treeOpen,
+                onToggle = { p -> treeOpen = if (p in treeOpen) treeOpen - p else treeOpen + p },
+                onCollapseAll = { treeOpen = emptySet() },
+                onOpen = { f -> overlay = false; vm.navigate(treeTarget(f)) },
+                menu = { r, close -> TreeMenuItems(env, repo.id, r, treeRev, CompareSide.of(loc), path, isLocal, ::treeTarget) { close(); overlay = false } },
+                onHide = ::togglePanel,
+                modifier = m,
+            )
+        }
+    }
+
+    // ───── تصدير المعروض صفحةً (HTML) تُفتح بلا التطبيق: مشاركة، أو حفظ في ملف يختاره المستخدم ─────
+    val canExport = PageExport.exportable(shown?.kind) && !ui.loading && ui.error == null
+    var exportAsk by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val exportName = PageExport.fileName(loc, repo.branch)
+    val exportTitle = if (filesDiff != null) "${baseName(path)} ⇄ ${baseName(filesDiff.basePath ?: path)}" else baseName(path)
+    fun runExport(write: suspend (String) -> Unit) {
+        if (exporting) return
+        exporting = true
+        scope.launch {
+            val ok = runCatching {
+                val request = withContext(Dispatchers.IO) { PageExporter.request(context, vm.repos.get(repo.id), repo, loc, exportTitle, rtl) }
+                val html = suspendCancellableCoroutine<String?> { c -> webView.exportPage(request) { h, _ -> if (c.isActive) c.resume(h) } }
+                    ?: return@runCatching false
+                write(html)
+                true
+            }.getOrDefault(false)
+            if (!ok) vm.say(R.string.export_failed)
+            exporting = false
+        }
+    }
+    val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PageExport.MIME)) { uri ->
+        if (uri != null) runExport { html ->
+            withContext(Dispatchers.IO) { PageExporter.writeTo(context, uri, html) }
+            vm.say(R.string.export_saved)
+        }
+    }
+    if (exportAsk) {
+        ExportDialog(
+            onDismiss = { exportAsk = false },
+            onShare = {
+                exportAsk = false
+                runExport { html ->
+                    val uri = withContext(Dispatchers.IO) { PageExporter.writeShared(context, exportName, html) }
+                    PageExporter.share(context, uri, exportName)
+                }
+            },
+            onSave = {
+                exportAsk = false
+                saveExport.launch(exportName)
+            },
+        )
+    }
+
     val details = commitDetails(
         vm, repo.id, shown?.commit?.takeIf { !isLocal && it != LocalFiles.REV },
         listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to path) +
@@ -330,7 +447,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         onBack = { vm.back() },
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
-        busy = ui.loading || fetching,
+        busy = ui.loading || fetching || exporting,
         floatingActionButton = {
             if (commentable && !ui.loading && !ui.commentMode && editing == null && replying == null && !panelOpen) {
                 SmallFloatingActionButton(onClick = { webView.setCommentMode(true) }) {
@@ -384,6 +501,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             if (findable && !isLocal) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
                             }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(if (panelOn) R.string.hide_files_tree else R.string.show_files_tree)) },
+                                onClick = { menu = false; togglePanel() },
+                            )
                             if (isLocal) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.delete_local_file)) }, onClick = { menu = false; deleteLocal = true })
                             }
@@ -424,15 +545,16 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                 )
                             }
                             if (!localNew) DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
-                            if (panelPossible) {
+                            if (changesPanel) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(if (panelOn) R.string.hide_files_panel else R.string.show_files_panel)) },
-                                    onClick = { menu = false; vm.updateSettings { it.copy(sidePanel = !it.sidePanel) } },
+                                    onClick = { menu = false; togglePanel() },
                                 )
                             }
                         }
                         else -> Unit
                     }
+                    if (canExport) DropdownMenuItem(text = { Text(stringResource(R.string.export_page)) }, onClick = { menu = false; exportAsk = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; copyText(context, path) })
                     webUrl(repo, rev ?: repo.branch, path)?.takeIf { !isLocal && !localNew }?.let { url ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.share_link)) }, onClick = { menu = false; share(context, url) })
@@ -471,15 +593,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         // العارض ولوحة التعليق يتقاسمان ما بقي من الشاشة. حين تضيق المساحة (لوحة المفاتيح ظاهرة)
         // تأخذ اللوحة ما تحتاجه كله: المهم حينها حقول الكتابة، ونص السطور معروض في اللوحة نفسها.
         Row(Modifier.weight(1f).fillMaxWidth()) {
-        if (panelOn && diffLoc != null) {
-            ChangedFilesPanel(
-                changes = panelChanges,
-                selected = path,
-                counts = env.state.settings.showLineCounts,
-                onOpen = { c -> vm.replace(diffLoc.copy(path = c.path, basePath = c.oldPath ?: c.path, deleted = c.newPath == null)) },
-                onHide = { vm.updateSettings { it.copy(sidePanel = false) } },
-                modifier = Modifier.width(300.dp).fillMaxHeight(),
-            )
+        if (panelOn && wide) {
+            panel(Modifier.width(300.dp).fillMaxHeight())
             VerticalDivider()
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -647,6 +762,17 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                 }
     
             }
+            // في الهاتف: اللوحة فوق العارض من جهة البداية، ولمسة خارجها تغلقها
+            if (panelOn && !wide) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.32f))
+                        .clickable(remember { MutableInteractionSource() }, null) { overlay = false },
+                )
+                Surface(Modifier.fillMaxHeight().width(min(320.dp, maxWidth * 0.85f)).align(Alignment.TopStart), shadowElevation = 8.dp) {
+                    panel(Modifier.fillMaxSize())
+                }
+            }
         }
         }
     }
@@ -661,6 +787,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
     }
 
+    BackHandler(enabled = overlay && !wide) { overlay = false }
+
     if (picker) {
         ComparePicker(env, repo, loc, path, rev) { picker = false }
     }
@@ -673,6 +801,50 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             vm.deleteLocalFile(repo.id, path)
         }
     }
+}
+
+/**
+ * قائمة الضغط المطوّل على صف في شجرة الملفات. ملف: فتحه في تبويب جديد، أو مقارنة الملف المفتوح
+ * ([current]) به، أو نسخ مساره. مجلد: فتحه في شاشة الملفات، أو نسخ مساره. [done] يغلق القائمة.
+ */
+@Composable
+private fun TreeMenuItems(
+    env: ScreenEnv,
+    repoId: String,
+    r: TreeRow,
+    rev: String?,
+    current: CompareSide?,
+    openPath: String,
+    openLocal: Boolean,
+    target: (TreeFile) -> Location.File,
+    done: () -> Unit,
+) {
+    val vm = env.vm
+    when (r) {
+        is TreeFile -> {
+            val to = target(r)
+            val other = CompareSide.of(to)
+            val same = r.path == openPath && r.local == openLocal
+            DropdownMenuItem(text = { Text(stringResource(R.string.open_in_new_tab)) }, onClick = { done(); vm.navigate(to, newTab = true, background = true) })
+            if (current != null && other != null && !same) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.compare_open_with_link)) }, onClick = { done(); vm.compareFiles(current, other) })
+            }
+        }
+        is TreeFolder -> DropdownMenuItem(text = { Text(stringResource(R.string.open_folder)) }, onClick = { done(); vm.navigate(Location.Dir(repoId, r.path, rev)) })
+    }
+    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { done(); vm.copyToClipboard(r.path) })
+}
+
+/** اختيار طريقة التصدير: مشاركة الصفحة، أو حفظها في ملف على الجهاز. */
+@Composable
+private fun ExportDialog(onDismiss: () -> Unit, onShare: () -> Unit, onSave: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.export_title)) },
+        text = { Text(stringResource(R.string.export_note)) },
+        confirmButton = { TextButton(onClick = onShare) { Text(stringResource(R.string.export_share)) } },
+        dismissButton = { TextButton(onClick = onSave) { Text(stringResource(R.string.export_save)) } },
+    )
 }
 
 /** موضع ملف من جهة في مقارنة ملفين: المحلي بعلامته، ورأس الفرع بلا نسخة (فيتبع التحديث). */

@@ -370,4 +370,20 @@
     <string name="delete_local_confirm">حذف «%1$s» من هذا الجهاز؟ ليس في git، فلا يمكن استعادته.</string>
     <string name="storage_local_title">ملفات محلية (خارج git)</string>
     <string name="storage_local_note">ملفات أضفتها بيدك، محفوظة بجانب النسخة وتظهر في مجلداتها بوسم. التحديث أو فرع آخر لا يغيّرها.</string>
+    <string name="forward">إلى الأمام</string>
+    <string name="show_files_tree">إظهار شجرة الملفات</string>
+    <string name="hide_files_tree">إخفاء شجرة الملفات</string>
+    <string name="files_tree_title">الملفات (%1$d)</string>
+    <string name="open_folder">فتح المجلد</string>
+    <string name="export_page">تصدير صفحة HTML…</string>
+    <string name="export_title">تصدير صفحة HTML</string>
+    <string name="export_note">ملف HTML واحد يُفتح في أي متصفح دون هذا التطبيق: المعروض هنا بألوانه، والمحذوف مشطوباً، وشكل المقارنة، وصوره ومعادلاته داخل الملف. روابط ملفات المستودع تذهب إلى صفحتها على المنصة.</string>
+    <string name="export_share">مشاركة</string>
+    <string name="export_save">حفظ على الجهاز…</string>
+    <string name="export_saved">حُفظت الصفحة</string>
+    <string name="export_failed">تعذّر تصدير الصفحة. حاول مرة أخرى.</string>
+    <string name="export_new_side">الجديد: %1$s</string>
+    <string name="export_base_side">الأصل: %1$s</string>
+    <string name="export_no_base">لا شيء (الملف مضاف)</string>
+    <string name="export_footer">صُدّرت من %1$s في %2$s</string>
 </resources>

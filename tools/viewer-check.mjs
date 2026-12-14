@@ -98,6 +98,19 @@ const FILES = {
 // مثل README كثيرة: الملف كله داخل <div dir="rtl"> لا يُغلق إلا في آخره
 FILES['docs/wrapped.md'] = ['<div dir="rtl">', '', '# ملف ملفوف', '', 'فقرة أولى عُدّلت.', '', 'فقرة ثانية.', '', 'فقرة ثالثة.', '', '</div>', ''].join('\n');
 FILES['old/docs/wrapped.md'] = FILES['docs/wrapped.md'].replace('فقرة أولى عُدّلت.', 'فقرة أولى.');
+// ملف شيفرة طويل تغيّر سطر في وسطه: مقارنته فيها سطور مطوية قبل التغيير وبعده
+FILES['src/long.kt'] = Array.from({ length: 60 }, (_, i) => (i === 30 ? 'val changed = "جديد"' : `val v${i} = ${i}`)).join('\n') + '\n';
+FILES['old/src/long.kt'] = FILES['src/long.kt'].replace('val changed = "جديد"', 'val changed = "قديم"');
+// HTML خام يحاول تشغيل سكربت: تمنعه سياسة العارض، ويجب ألا يعمل في الصفحة المصدَّرة أيضاً
+FILES['docs/unsafe.md'] = [
+  '# مستند غير موثوق', '',
+  '<img src="data:," onerror="window.__ran=1">', '',
+  '<a href="javascript:window.__ran=2">رابط مريب</a>', '',
+  '<svg width="10" height="10" onload="window.__ran=3"><rect width="10" height="10"/></svg>', '',
+  '<iframe srcdoc="<p>إطار</p>"></iframe>', '',
+  '<form action="https://example.com/"><button>زر</button></form>', '',
+  'فقرة عادية.', '',
+].join('\n');
 FILES['old/docs/guide.md'] = FILES['docs/guide.md'].replace('ولها سطر ثانٍ.', 'ولها سطر قديم.').replace('فقرة أخيرة.\n', '').replace('| أ | 1 |\n', '| أ | 1 |\n| ب | 2 |\n');
 
 /** النسخة الأولى من ملف في git، أو undefined إن لم يكن السجل كاملاً (استنساخ سطحي). */
@@ -859,6 +872,154 @@ await check('the two versions of the sample to compare: every kind of change sho
     assert.ok(d.diagrams >= 2, `${layout}: the old and the new diagram drawn`);
     assert.ok(d.formulas >= 2, `${layout}: the old and the new formula drawn`);
     if (shots) await page.screenshot({ path: path.join(shots, `s-10-compare-${layout}.png`), fullPage: true });
+  }
+});
+
+// ───────── التصدير صفحةً (P4.19) ─────────
+let exportId = 0;
+/** يصدّر المعروض كما يفعل التطبيق، ويجمع أجزاء الصفحة. */
+async function exported() {
+  const id = ++exportId;
+  await page.evaluate((id) => window.viewer.exportPage(id, {
+    head: { title: 'عنوان', lines: ['github.com/o/r', 'الأصل: old'], footer: 'صُدّرت للفحص', lang: 'ar', dir: 'rtl' },
+    statLabels: { added: 'أضيف', removed: 'حُذف', modified: 'عُدّل' },
+  }), id);
+  await page.waitForFunction((id) => {
+    const p = window.__msgs.filter((m) => m.id === id);
+    return p.some((m) => m.type === 'exportError') || (p.length > 0 && p.length === p[0].count);
+  }, id, { timeout: 30000 });
+  const parts = await page.evaluate((id) => window.__msgs.filter((m) => m.id === id), id);
+  const err = parts.find((m) => m.type === 'exportError');
+  assert.equal(err, undefined, `export error: ${err?.message}`);
+  return parts.sort((a, b) => a.index - b.index).map((m) => m.data).join('');
+}
+/** يفتح الصفحة المصدَّرة وحدها، بلا الخادم، ويسجّل كل ما تطلبه من خارجها. */
+async function openedAlone(html, width) {
+  const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+  const p = await ctx.newPage();
+  const outside = [];
+  p.on('request', (r) => { if (!/^(data|about):/.test(r.url())) outside.push(r.url()); });
+  await p.setContent(html, { waitUntil: 'load' });
+  await p.evaluate(() => document.fonts.ready);
+  return { p, ctx, outside };
+}
+const viewerCounts = (p) => p.evaluate(() => ({
+  ins: document.querySelectorAll('#content ins.diff-ins, #content .x-ins').length,
+  del: document.querySelectorAll('#content del.diff-del, #content .x-del').length,
+  rows: document.querySelectorAll('#content .diff-block, #content .sbs-row, #content tr.ln-add, #content tr.ln-del').length,
+  katex: document.querySelectorAll('#content .katex').length,
+  svg: document.querySelectorAll('#content .mermaid-svg svg').length,
+  hits: document.querySelectorAll('mark.find-hit').length,
+  badges: document.querySelectorAll('.cm-badge, .cm-has, .cm-sel').length,
+}));
+
+await check('a comparison exported as a page: alone it asks for nothing outside it, keeps every mark, formula and diagram, and drops the marks of the app', async () => {
+  const twoVersions = firstVersion('samples/10-compare.md') !== fs.readFileSync(path.join(root, 'samples/10-compare.md'), 'utf8');
+  const req = twoVersions
+    ? { kind: 'mdDiff', path: 'samples/10-compare.md', baseRev: 'old', basePath: 'samples/10-compare.md', style: diffStyle('split') }
+    : { ...mdDiff, style: diffStyle('split') };
+  await open(req);
+  await page.waitForFunction(() => document.querySelectorAll('.mermaid-block').length === document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error').length, null, { timeout: 30000 });
+  // ما يخص التطبيق: تطابقات بحث وعلامة تعليق، لا تُصدَّر
+  await find({ query: 'ال', regex: false, wholeWord: false, matchCase: false });
+  await page.evaluate(() => window.viewer.setComments([{ id: 'c1', line: Number(document.querySelector('[data-sbs-line]')?.dataset.sbsLine ?? 1), lineEnd: Number(document.querySelector('[data-sbs-line]')?.dataset.sbsLine ?? 1), type: 'note' }]));
+  const before = await viewerCounts(page);
+  assert.ok(before.hits > 0 && before.badges > 0, 'the viewer shows find marks and a comment mark before the export');
+  const html = await exported();
+  const { p, ctx, outside } = await openedAlone(html, 390);
+  try {
+    assert.deepEqual(outside, [], 'nothing asked from outside the page');
+    const after = await viewerCounts(p);
+    assert.deepEqual({ ...after, hits: 0, badges: 0 }, { ...before, hits: 0, badges: 0 }, 'the same marks of the comparison');
+    assert.equal(after.hits + after.badges, 0, 'no find mark and no comment mark');
+    if (after.katex) {
+      const fonts = await p.evaluate(() => Array.from(document.fonts).filter((f) => f.family.includes('KaTeX')).map((f) => f.status));
+      assert.ok(fonts.length > 0 && fonts.includes('loaded'), `the formula fonts come from inside the page (${fonts})`);
+    }
+    const head = await p.evaluate(() => ({ dir: document.querySelector('.export-head').getAttribute('dir'), stats: document.querySelector('.export-stats')?.textContent }));
+    assert.equal(head.dir, 'rtl');
+    assert.match(head.stats, /^\+\d+ أضيف · ~\d+ عُدّل · −\d+ حُذف$/);
+    // على هاتف: جهة تحت جهة، وما لم يتغيّر مرة واحدة
+    const narrow = await p.evaluate(() => ({
+      cols: getComputedStyle(document.querySelector('.sbs-row')).gridTemplateColumns.split(' ').length,
+      sameShownTwice: Array.from(document.querySelectorAll('.sbs-row[data-diff="eq"] > .sbs-old')).some((e) => getComputedStyle(e).display !== 'none'),
+    }));
+    assert.deepEqual(narrow, { cols: 1, sameShownTwice: false }, 'side by side stacks on a phone');
+    if (shots) await p.screenshot({ path: path.join(shots, 'export-compare-phone.png'), fullPage: true });
+  } finally {
+    await ctx.close();
+  }
+});
+
+await check('an exported page carries its images inside it, and links to files of the repository go to the platform', async () => {
+  await open({ kind: 'markdown', path: 'samples/06-links-images.md', repo: { host: 'github.com', owner: 'o', name: 'r' } });
+  const html = await exported();
+  const { p, ctx, outside } = await openedAlone(html, 900);
+  try {
+    assert.deepEqual(outside, [], 'nothing asked from outside the page');
+    const d = await p.evaluate(() => ({
+      imgs: document.querySelectorAll('#content img').length,
+      loaded: Array.from(document.querySelectorAll('#content img')).filter((i) => i.complete && i.naturalWidth > 0).length,
+      hrefs: Array.from(document.querySelectorAll('#content a[href]')).map((a) => a.getAttribute('href')),
+    }));
+    assert.ok(d.imgs > 0 && d.loaded === d.imgs, `every image loaded (${d.loaded}/${d.imgs})`);
+    const repoLinks = d.hrefs.filter((h) => !h.startsWith('#') && !/^https?:\/\/(?!github\.com\/o\/r\/)/.test(h));
+    assert.ok(repoLinks.length > 0 && repoLinks.every((h) => h.startsWith('https://github.com/o/r/blob/new/')), `repository links on the platform: ${repoLinks.slice(0, 3)}`);
+  } finally {
+    await ctx.close();
+  }
+});
+
+await check('an exported code comparison keeps its folded lines, and a tap opens them', async () => {
+  await open({ kind: 'codeDiff', path: 'src/long.kt', baseRev: 'old', basePath: 'src/long.kt', style: diffStyle('inline') });
+  const html = await exported();
+  const { p, ctx, outside } = await openedAlone(html, 900);
+  try {
+    assert.deepEqual(outside, [], 'nothing asked from outside the page');
+    const folds = () => p.evaluate(() => ({ folds: document.querySelectorAll('tr.fold').length, folded: document.querySelectorAll('tr.folded').length }));
+    const a = await folds();
+    assert.ok(a.folds >= 1 && a.folded > 0, `folded lines kept (${JSON.stringify(a)})`);
+    await p.click('tr.fold');
+    const b = await folds();
+    assert.ok(b.folds === a.folds - 1 && b.folded < a.folded, `a tap opens them (${JSON.stringify(b)})`);
+  } finally {
+    await ctx.close();
+  }
+});
+
+await check('raw HTML that tries to run a script runs neither in the viewer nor in the exported page', async () => {
+  const n = errors.length;
+  await open({ kind: 'markdown', path: 'docs/unsafe.md' });
+  const html = await exported();
+  const refused = errors.splice(n);
+  assert.ok(refused.every((e) => /Content Security Policy|Refused to/.test(e)), `only refusals of the viewer's policy: ${refused}`);
+  assert.equal(await page.evaluate(() => window.__ran), undefined, 'nothing ran in the viewer');
+  const { p, ctx, outside } = await openedAlone(html, 900);
+  try {
+    assert.deepEqual(outside, [], 'nothing asked from outside the page');
+    const d = await p.evaluate(() => ({
+      ran: window.__ran,
+      scripts: document.querySelectorAll('script').length,
+      handlers: Array.from(document.querySelectorAll('*')).filter((e) => Array.from(e.attributes).some((a) => a.name.startsWith('on'))).length,
+      js: document.querySelectorAll('[href^="javascript"]').length,
+      framesAndForms: document.querySelectorAll('iframe, form').length,
+      text: document.querySelector('#content').textContent.includes('فقرة عادية.'),
+      csp: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content ?? '',
+    }));
+    assert.deepEqual({ ...d, csp: '' }, { ran: undefined, scripts: 0, handlers: 0, js: 0, framesAndForms: 0, text: true, csp: '' });
+    assert.match(d.csp, /^default-src 'none'; script-src 'none';/);
+    await p.getByText('رابط مريب').click();
+    // ولو بقي معالج في الصفحة، فسياستها تمنعه
+    const late = await p.evaluate(() => new Promise((r) => {
+      const i = document.createElement('img');
+      i.setAttribute('onerror', 'window.__ran=9');
+      i.src = 'data:,x';
+      document.body.append(i);
+      setTimeout(() => r(window.__ran), 300);
+    }));
+    assert.equal(late, undefined, "the page's own policy blocks a handler");
+  } finally {
+    await ctx.close();
   }
 });
 

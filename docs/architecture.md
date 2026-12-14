@@ -67,8 +67,8 @@ keyboard way, and keeps the viewer free of Android. A step's test report says in
 
 | From -> to | Contract | Where |
 | --- | --- | --- |
-| app -> viewer | `window.viewer.open(request)` with an `OpenRequest` (kind, path, revisions, direction, style with `tableFit`, `tableFactor` and `diffLayout` (`auto`, `inline`, `split`), labels, `tableWidths`: the column widths the user fixed in the file's tables, `find`: a search to run once drawn, from a result of the search in files); also `gotoChange`, `setStyle`, `find(query, near, scroll)`, `findStep`, `findClear`; for comments `setCommentMode`, `extendSelection`, `setComments([{id, line, lineEnd, type}])` (type `remote` for a discussion read from GitHub) | [main.ts](../web/src/viewer/main.ts), [ViewerRequests.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerRequests.kt) |
-| viewer -> app | Messages over the bridge: `ready`, `rendered` (with the `layout` a comparison was drawn in; sent again when an automatic layout changes with the width), `error`, `link`, `scroll`, `brokenAnchor`, `tableWidths` (a table's column widths after the user changed them, kept by `TableWidths` in `core`), `found` (count, current, error of a search in the file), `findOpen` and `findClose` (Ctrl+F and Escape in the page); for comments `select` (the picked lines) and `comments` (the ids behind a tapped badge) | [ViewerWebView.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerWebView.kt) |
+| app -> viewer | `window.viewer.open(request)` with an `OpenRequest` (kind, path, revisions, direction, style with `tableFit`, `tableFactor` and `diffLayout` (`auto`, `inline`, `split`), labels, `tableWidths`: the column widths the user fixed in the file's tables, `find`: a search to run once drawn, from a result of the search in files); also `gotoChange`, `setStyle`, `find(query, near, scroll)`, `findStep`, `findClear`, `exportPage(id, {head, statLabels})`; for comments `setCommentMode`, `extendSelection`, `setComments([{id, line, lineEnd, type}])` (type `remote` for a discussion read from GitHub) | [main.ts](../web/src/viewer/main.ts), [ViewerRequests.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerRequests.kt) |
+| viewer -> app | Messages over the bridge: `ready`, `rendered` (with the `layout` a comparison was drawn in; sent again when an automatic layout changes with the width), `error`, `link`, `scroll`, `brokenAnchor`, `tableWidths` (a table's column widths after the user changed them, kept by `TableWidths` in `core`), `found` (count, current, error of a search in the file), `findOpen` and `findClose` (Ctrl+F and Escape in the page), `export` (a part of an exported page: `id`, `index`, `count`, `data`) and `exportError`; for comments `select` (the picked lines) and `comments` (the ids behind a tapped badge) | [ViewerWebView.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/web/ViewerWebView.kt) |
 | viewer -> repository files | `GET https://appassets.androidplatform.net/repo/<repoId>/<rev>/<path>`, answered from git objects; a revision that is a commit id is cached for ever. The revision `~local` (a `~` is never in a git ref) answers from the repository's local files added by hand, and else from git at the branch tip, so a local document sees the repository's images | same |
 | desktop -> viewer | The same as app -> viewer and viewer -> app. `window.Bridge.postMessage` is `bridge.js`, inserted into `viewer.html` when it is served, which forwards to JCEF's `window.cefQuery`. Files come from `https://app.docsreader.invalid` (reserved, so no server answers it; the app answers every request, though Chromium may look the name up first): `/assets/web/*` from the app's resources, `/repo/<repoId>/<rev>/<path>` from git; other pages open in the system browser | [ChromiumViewer.kt](../desktop/src/main/kotlin/io/github/ehabshweiki/docsreader/desktop/ChromiumViewer.kt), [bridge.js](../desktop/src/main/resources/desktop/bridge.js) |
 | app -> git | `GitRepo`: clone, fetch, list, read, log, file history, changed files. Read only: the app never commits or pushes | [GitRepo.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/GitRepo.kt) |
@@ -101,6 +101,21 @@ list item by item. Side by side, each block is a cell of a row; the raw HTML of 
 a changed block inline, is balanced (`balanceHtml`), and a container left open is opened again in
 the next cells of its side, so a `<div dir="rtl">` closed only at the end of a file does not
 swallow the rows after it.
+
+**Export a page.** *Export as an HTML page…* asks the viewer for `exportPage` with a header written
+in the app's language (`PageExporter`: the repository, the two sides, what changed). The viewer
+copies what it shows, drops the app's marks (comments, find, table handles) and anything that could
+run (scripts, handlers, frames, forms), points links to the repository's files at its platform
+(`webLink`), puts the repository's images and the KaTeX fonts the page was drawn with inside it as
+data, and writes one document with `viewer.css`, its own policy and, for folded code, one script
+allowed by its hash ([export.ts](../web/src/core/export.ts)). It posts the page in parts of 256 KB;
+`PageChunks` joins them. The app shares the file from `cache/exports/` through a `FileProvider`, or
+writes it where the system's picker says; `PageExport` names it.
+
+**The files tree beside a file.** `FileTree` in `core` turns the repository's paths at a version,
+and the local files at the branch's tip, into rows: folders first, only the open ones expanded, the
+folders of the open file opened. On a wide screen the panel is beside the viewer
+(`ViewSettings.treePanel`); on a phone it is drawn over it.
 
 **Sign in.** *Sign in with GitHub*: `GitHubAuth` asks GitHub for a short code, the
 user types it on GitHub in the browser, and the app asks every few seconds until the
@@ -172,5 +187,9 @@ GitHub (above).
   Google at start. Two requests are still sent: the profile's Google accounts and a check
   of Chrome's AI mode. They carry nothing of the user's, and are to be stopped by Chrome
   policies from the installer ([report](testing/reports/2026-12-14-p5.1.md#google)).
+- An exported page leaves the viewer's policy behind, so it carries its own: no script but the
+  fold script, by its hash; no frame, form or base; styles and fonts from inside it; images from
+  inside it or from the document's own links. Scripts, handlers and `javascript:` links are also
+  removed from the copy ([report](testing/reports/2026-12-14-p4.19.md)).
 - A debug build can be pointed at the [fake GitHub](testing/README.md#fake-github); the
   code for that is in `app/src/debug` and is not part of a release build.

@@ -33,6 +33,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
@@ -83,6 +84,7 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
     BackHandler(enabled = tab.canGoBack) { vm.back() }
 
     val env = ScreenEnv(vm, state, tab, pool) { showTabs = true }
+    CompositionLocalProvider(LocalForward provides Forward(tab.canGoForward) { vm.forward() }) {
     Box(Modifier.fillMaxSize()) {
         when (val loc = tab.location) {
             Location.Home -> HomeScreen(env)
@@ -105,6 +107,7 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
                 SwipeToDismissBox(swipe, backgroundContent = {}) { Snackbar(data) }
             }
         }
+    }
     }
 
     if (showTabs) {

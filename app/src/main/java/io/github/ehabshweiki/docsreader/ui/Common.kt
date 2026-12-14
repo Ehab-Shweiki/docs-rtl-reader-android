@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -61,6 +63,11 @@ import androidx.compose.ui.unit.sp
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.FileKinds
+
+/** التقدّم في سجلّ التبويب بعد الرجوع: تضعه الشاشة الرئيسية، فيظهر زره في شريط كل شاشة. */
+class Forward(val enabled: Boolean, val go: () -> Unit)
+
+val LocalForward = staticCompositionLocalOf { Forward(false) {} }
 
 /** عدد التبويبات في مربع، كما في المتصفحات. */
 @Composable
@@ -111,8 +118,15 @@ fun ScreenScaffold(
                         }
                     },
                     navigationIcon = {
-                        if (canGoBack) {
-                            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                        // التقدّم يظهر بعد الرجوع وحده، كما في المتصفح؛ والرجوع معه ولو لم يبقَ خلفه شيء
+                        val forward = LocalForward.current
+                        Row {
+                            if (canGoBack || forward.enabled) {
+                                IconButton(onClick = onBack, enabled = canGoBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                            }
+                            if (forward.enabled) {
+                                IconButton(onClick = forward.go) { Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.forward)) }
+                            }
                         }
                     },
                     actions = {

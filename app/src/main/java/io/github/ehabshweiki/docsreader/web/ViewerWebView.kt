@@ -22,6 +22,7 @@ import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.LineRange
+import io.github.ehabshweiki.docsreader.core.PageChunks
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -107,6 +108,8 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
         const val HOST = "appassets.androidplatform.net"
         const val ORIGIN = "https://$HOST"
         fun rawBase(repoId: String) = "$ORIGIN/repo/$repoId"
+        /** أطول ما يُنتظر فيه تصدير صفحة (صور كثيرة على هاتف بطيء). */
+        const val EXPORT_TIMEOUT_MS = 60_000L
         private val SHA = Regex("^[0-9a-f]{40}$")
     }
 
@@ -117,6 +120,13 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
     var shownKey: String? = null
         private set
     private val main = Handler(Looper.getMainLooper())
+
+    /** تصدير جارٍ: أجزاء الصفحة كما تصل، وما يُستدعى بها أو بسبب فشلها. */
+    private class Export(val done: (html: String?, error: String?) -> Unit) {
+        var chunks: PageChunks? = null
+    }
+    private val exports = HashMap<Int, Export>()
+    private var exportId = 0
 
     init {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -246,6 +256,17 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
             }
             "findOpen" -> ui.findOpenAsks++
             "findClose" -> ui.findCloseAsks++
+            "export" -> {
+                val id = msg.optInt("id")
+                val e = exports[id] ?: return
+                val count = msg.optInt("count")
+                if (count <= 0) return
+                val chunks = e.chunks ?: PageChunks(count).also { e.chunks = it }
+                val html = chunks.add(msg.optInt("index"), count, msg.optString("data")) ?: return
+                exports.remove(id)
+                e.done(html, null)
+            }
+            "exportError" -> exports.remove(msg.optInt("id"))?.done?.invoke(null, msg.optString("message"))
             "comments" -> msg.optJSONArray("ids")?.let { ids ->
                 ui.tappedComments = (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() }
             }
@@ -275,6 +296,19 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
 
     private fun call(js: String) {
         if (ready) evaluateJavascript("window.viewer && window.viewer.$js", null)
+    }
+
+    /**
+     * يصدّر المعروض صفحةً واحدة (HTML تُفتح في أي متصفح)، برأس [request] ({head, statLabels}).
+     * [done] يُستدعى مرة على الخيط الرئيسي: بالصفحة، أو null وسبب الفشل (ومنه أن الصفحة لم تجب
+     * في [EXPORT_TIMEOUT_MS]).
+     */
+    fun exportPage(request: JSONObject, done: (html: String?, error: String?) -> Unit) {
+        if (!ready) return done(null, "viewer not ready")
+        val id = ++exportId
+        exports[id] = Export(done)
+        evaluateJavascript("window.viewer && window.viewer.exportPage($id, $request)", null)
+        main.postDelayed({ exports.remove(id)?.done?.invoke(null, "timeout") }, EXPORT_TIMEOUT_MS)
     }
 
     /** يبحث داخل المستند المعروض ويعلّم التطابقات؛ [scroll]: يُمرَّر إلى الحالي منها. */

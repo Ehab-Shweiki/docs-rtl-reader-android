@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ما يُشارَك من ملفات التطبيق: الصفحات المصدَّرة وحدها، في ذاكرة مؤقتة يمحوها النظام إن احتاج -->
+<paths>
+    <cache-path name="exports" path="exports/" />
+</paths>

@@ -10,6 +10,8 @@ import { createComments } from './comments';
 import { createTables, SavedWidths } from './tables';
 import { enhance } from './rich';
 import { createFind, FindQuery } from './find';
+import { buildExport, ExportRequest } from './export';
+import { chunks } from '../core/export';
 import { RICH_SELECTOR } from '../core/math';
 import { TableFit } from '../core/tables';
 import { encodePath, isMarkdown, LinkTarget, RepoIdentity, resolveLink, dirname, normalizePath } from '../core/paths';
@@ -73,6 +75,9 @@ let changeIndex = -1;
 const SPLIT_MIN_WIDTH = 840;
 /** ما عُرضت به المقارنة الحالية؛ undefined لغير المقارنات. */
 let renderedSplit: boolean | undefined;
+/** ما تغيّر في المقارنة المعروضة، والنسخة التي تُفهم بها روابط المعروض (القديمة لملف محذوف). */
+let shownStats: RenderResult['stats'];
+let linkBase: { rev: string; path: string } | undefined;
 
 function splitFor(req: OpenRequest): boolean {
   const l = req.style?.diffLayout;
@@ -151,6 +156,7 @@ function mount(html: string, rev: string, path: string): void {
   });
   content.textContent = ''; // replaceChildren غير متاحة في WebView قبل Chrome 86
   content.appendChild(tpl.content);
+  linkBase = { rev, path };
 }
 
 /** المستند المعروض (لا شكله): البحث داخله يبقى إن أُعيد عرضه هو نفسه (إعداد تغيّر)، ويُمحى إن فُتح غيره. */
@@ -163,6 +169,8 @@ async function open(req: OpenRequest): Promise<void> {
   if (!sameDoc) finder.clear();
   current = req;
   changeIndex = -1;
+  shownStats = undefined;
+  linkBase = { rev: req.rev, path: req.path };
   comments.reset();
   tables.setDocument({ kind: req.kind, path: req.path, widths: req.tableWidths });
   applyStyle(req.style);
@@ -172,6 +180,7 @@ async function open(req: OpenRequest): Promise<void> {
     if (current !== req) return; // طلب أحدث سبقه
     await drawRich(req);
     if (current !== req) return;
+    shownStats = result.stats;
     post({ type: 'rendered', token: req.token, ...result });
     restorePosition(req);
     if (req.find?.query) finder.find(req.find, req.line);
@@ -478,8 +487,39 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/** أجزاء الصفحة المصدَّرة: رسائل الجسر تبقى صغيرة مهما كبرت الصفحة بصورها. */
+const EXPORT_CHUNK = 256 * 1024;
+
+/**
+ * يصدّر المعروض صفحةً واحدة ويرسلها إلى التطبيق أجزاءً ({type:'export', id, index, count, data})،
+ * أو سبب الفشل ({type:'exportError', id, message}).
+ */
+async function exportPage(id: number, req: ExportRequest): Promise<void> {
+  try {
+    const shown = current;
+    if (!shown || !linkBase) throw new Error('nothing shown');
+    const html = await buildExport(
+      {
+        content,
+        path: linkBase.path,
+        rev: linkBase.rev,
+        repo: shown.repo,
+        theme: shown.style?.theme === 'dark' ? 'dark' : 'light',
+        userCss: userStyle.textContent ?? '',
+        stats: shownStats,
+      },
+      req,
+    );
+    const parts = chunks(html, EXPORT_CHUNK);
+    parts.forEach((data, index) => post({ type: 'export', id, index, count: parts.length, data }));
+  } catch (e) {
+    post({ type: 'exportError', id, message: String((e as Error)?.message ?? e) });
+  }
+}
+
 const api = {
   open,
+  exportPage,
   find: (q: FindQuery, near?: number, scroll?: boolean) => finder.find(q, near, scroll ?? true),
   findStep: (delta: number) => finder.step(delta),
   findClear: () => finder.clear(),

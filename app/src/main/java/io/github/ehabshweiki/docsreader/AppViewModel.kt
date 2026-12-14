@@ -255,6 +255,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun str(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
 
+    /** رسالة قصيرة أسفل الشاشة من نص في الموارد (لما تفعله الشاشات بنفسها، كالتصدير). */
+    fun say(@StringRes id: Int) = message(str(id))
+
     private fun message(text: String, actionLabel: String? = null, action: (() -> Unit)? = null) {
         _messages.tryEmit(UiMessage(text, actionLabel, action))
     }

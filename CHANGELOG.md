@@ -6,6 +6,24 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.19 Forward; the files tree beside a file; a page exported to share
+
+- **Forward** beside Back: an arrow in the bar once the tab has gone back, Alt+→ and the mouse's
+  forward button (Alt+← and its back button go back).
+- **The files tree beside an open file**, not only beside a comparison: *Show the files tree* in
+  the ⋮. The repository's files at the open version, the open file marked, local files with their
+  badge; a tap opens a file, a long press opens a menu. On a tablet it stays beside the viewer (kept);
+  on a phone it slides over it, and so does the list of changed files of a comparison.
+- **Export as an HTML page…** in the ⋮ of a file or a comparison, then *Share* or *Save to the
+  device…*: one file that opens in any browser without the app, with the comparison's colours,
+  deleted text struck, its layout (one column on a phone), formulas, diagrams, the repository's
+  images inside it, folded code lines that open on a tap, and links to the repository's files on
+  its platform. Comment marks and search marks are left out, and a policy in the page lets no
+  script of the document run.
+- **For developers:** `FileTree` and `PageExport` (with `PageChunks`) in `core`;
+  `ViewSettings.treePanel`; the viewer's `exportPage(id, request)` and its `export` and
+  `exportError` messages; a `FileProvider` for `cache/exports/`.
+
 ### P4.18 Comparing any two files; a long press opens a menu
 
 - **Compare any two files** of a repository, not only two versions of one file:

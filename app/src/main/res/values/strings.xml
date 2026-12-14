@@ -370,4 +370,20 @@
     <string name="delete_local_confirm">Delete “%1$s” from this device? It is not in git, so it cannot be brought back.</string>
     <string name="storage_local_title">Local files (outside git)</string>
     <string name="storage_local_note">Files you added by hand, kept beside the copy and shown in its folders with a badge. An update or another branch leaves them as they are.</string>
+    <string name="forward">Forward</string>
+    <string name="show_files_tree">Show the files tree</string>
+    <string name="hide_files_tree">Hide the files tree</string>
+    <string name="files_tree_title">Files (%1$d)</string>
+    <string name="open_folder">Open the folder</string>
+    <string name="export_page">Export as an HTML page…</string>
+    <string name="export_title">Export as an HTML page</string>
+    <string name="export_note">One HTML file that opens in any browser, without this app: what is shown here with its colours, the deleted text struck through, the layout of the comparison, and its images and formulas inside the file. Links to files of the repository go to its page on the platform.</string>
+    <string name="export_share">Share</string>
+    <string name="export_save">Save to the device…</string>
+    <string name="export_saved">The page was saved</string>
+    <string name="export_failed">The page could not be exported. Try again.</string>
+    <string name="export_new_side">New: %1$s</string>
+    <string name="export_base_side">Base: %1$s</string>
+    <string name="export_no_base">nothing (the file was added)</string>
+    <string name="export_footer">Exported from %1$s on %2$s</string>
 </resources>

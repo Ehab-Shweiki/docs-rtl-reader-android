@@ -642,3 +642,30 @@ tested on the JVM and the comparisons in the viewer in Chromium
 | MT-318 | A long press on a link to another site | *Open in browser*, *Copy link*, *Share link*; nothing opens before a choice | not run |
 | MT-319 | An update's list of changed files (or a commit's), a long press on a file | *Open in new tab*, *View this version*, *Copy path* (no *View* for a deleted file) | not run |
 | MT-320 | Close the app with a comparison of two files open in a tab, and start it again | The tab shows the same comparison | not run |
+
+## Forward, the files tree beside a file, a page exported (P4.19)
+
+This repository on a phone, and on a tablet (or a window wider than 720 dp). The tree and the name
+of an exported page are tested on the JVM, and the export in the viewer in Chromium
+([report](reports/2026-12-14-p4.19.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-321 | Open `README.md`, follow a link to `docs/progress.md`, then Back | After Back a forward arrow shows beside the back arrow in the bar; it opens `docs/progress.md` again at its place, and then goes | not run |
+| MT-322 | With a keyboard: Alt+← then Alt+→; with a mouse: its back and forward buttons | Back and forward as the arrows; nothing when there is nowhere to go | not run |
+| MT-323 | On a phone, open `samples/01-text.md`, ⋮ -> *Show the files tree* | A panel slides over the file from the start side, with a shade over the rest; «الملفات (n)» at its top; `samples` opened, `01-text.md` marked, folders first | not run |
+| MT-324 | In that panel tap `10-compare.md`; open the panel again and tap outside it; open it again and press Back | The file opens and the panel closes; a tap outside and Back close it and stay on the file | not run |
+| MT-325 | In the panel, tap a folder's row; then the button that folds all | The folder opens under its row and closes on a second tap; all fold, and the folders of the next file opened open again | not run |
+| MT-326 | A long press on a file in the panel | *Open in new tab*, *Compare the open file with it*, *Copy path*; *Compare* opens the comparison of the open file with it | not run |
+| MT-327 | A long press on a folder in the panel | *Open the folder* opens it in the files screen; *Copy path* | not run |
+| MT-328 | On a tablet, ⋮ -> *Show the files tree*, open another file, then close the app and start it again | The tree stays beside the viewer for every file, and after the restart, until *Hide the files tree* | not run |
+| MT-329 | A file at an old commit (the file's History -> a commit -> *View this version*), then the tree | The files of that commit; a tap opens a file at the same commit | not run |
+| MT-330 | Add a local file (⋮ of a folder -> *Add local files…*), open a file at the branch's tip, show the tree | The local file in its folder with its badge; it opens as a local file | not run |
+| MT-331 | On a phone, compare a file with an older commit, then ⋮ -> the list of changed files | It slides over the comparison as the tree does; a tap on a file opens its comparison and closes the list | not run |
+| MT-332 | Compare `samples/10-compare.md` with its first version, search for a word, write a comment on a block; ⋮ -> *Export as an HTML page…* -> *Share*, choose Files or a messaging app | A dialog says what the page holds; a file named `10-compare.md (ddb7201..<the branch>).html` is shared, a `/` in the branch's name written `_` | not run |
+| MT-333 | Open that file in a phone's browser, and in a computer's | The comparison as in the app: added and removed coloured, deleted text struck, formulas and diagrams drawn; a header with the repository, the two sides and «+a أضيف · ~m عُدّل · −r حُذف»; no search marks and no comment marks; on the phone one column, unchanged blocks once | not run |
+| MT-334 | ⋮ -> *Export as an HTML page…* -> *Save to the device…*, choose Downloads | The system's picker with the name filled in; «حُفظت الصفحة»; the file opens in a browser | not run |
+| MT-335 | Export a comparison of a long code file with folded lines, open it in a browser, tap a folded row | The lines open as in the app | not run |
+| MT-336 | Export `samples/06-links-images.md` of a repository cloned from GitHub, open it without a connection, then tap a link to another file of the repository | The images show without a connection; with a connection the link opens the file on github.com at the commit shown | not run |
+| MT-337 | In the dark theme, export `samples/03-diagrams.md` | The page is dark, the diagrams as shown | not run |
+| MT-338 | Open an image of the repository, then its ⋮ | No *Export as an HTML page…* | not run |
