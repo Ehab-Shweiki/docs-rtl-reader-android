@@ -598,3 +598,23 @@ Any repository, and this one for its `README.md`. The fix is tested in Node and 
 | MT-293 | On a phone: ⋮ -> *Side by side*, then ⋮ -> *Inline*, then open *Settings* | The comparison is drawn side by side at once, then inline; *Settings* shows *Inline* | not run |
 | MT-294 | This repository's `README.md`: ⋮ -> *File history*, compare an old version with the latest, side by side | Every row in two equal columns across the whole width, the old on one side and the new on the other, right to left; no half of the page left empty | not run |
 | MT-295 | The same comparison inline, then ⋮ -> *Text diff* with *Side by side* | Inline: the whole file right to left as before, its changed blocks marked; the text comparison side by side line by line | not run |
+
+## The desktop app (P5.1)
+
+On Windows, from the MSI in the `docs-rtl-reader-windows` artifact of the `build`
+workflow (its `desktop` job), and any public repository. The app was run under Xvfb on
+Linux by its smoke mode ([report](reports/2026-12-14-p5.1.md)); on Windows it is **not
+run** by hand.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-296 | Install the MSI, then start *DocsRtlReader* from the Start menu | The window «قارئ التوثيق RTL» opens right to left. The first start can take a few seconds while Chromium's files are unpacked; the next ones do not | not run |
+| MT-297 | Paste a public repository's `https` link in the field at the top and press Enter | A progress line under the bar, then the repository in the list with its branch, its folders below, and its `README.md` open in the viewer, right to left | not run |
+| MT-298 | Click a folder, then ↑ beside the path, then go in again and press Alt+↑ | The folder's files; ↑ goes back to the parent, and so does Alt+↑ | not run |
+| MT-299 | Open a file with formulas and one with Mermaid diagrams | Formulas and diagrams drawn as on the phone; a broken diagram keeps its text with the line saying why | not run |
+| MT-300 | Click a link in the viewer to another file of the repository, then one to a folder | The file opens and its row is marked in the list; the folder opens in the list | not run |
+| MT-301 | Click a link to another site | It opens in the default browser; the viewer stays on the file | not run |
+| MT-302 | Close the app and start it again | The repositories are still there, the first one chosen and its `README.md` open | not run |
+| MT-303 | Choose a repository, then the bin beside it | It leaves the list, and its folder under `%LOCALAPPDATA%\DocsRtlReader\repos` is deleted | not run |
+| MT-304 | Set Windows to the dark mode, then start the app | The window and the viewer are dark | not run |
+| MT-305 | A repository with `.github` and `.gitignore` at its top | The list shows `.github` and `.gitignore` with the dot first, not `github.` | not run |

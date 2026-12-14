@@ -4,6 +4,34 @@ Changes that a user or a developer of the app can notice, newest first. The form
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); entries of a version
 in progress are grouped by [step](docs/roadmap/README.md).
 
+## [Unreleased]
+
+Phase 5: the app on Windows desktop, built the way
+[ADR-0009](docs/adr/0009-desktop-compose-and-jcef.md) decides.
+
+### P5.1 The desktop app's walking skeleton
+
+- A **desktop app** (`desktop/`, Compose for desktop, Arabic right to left).
+  - Add a repository by its link, with the clone's progress, and remove it.
+  - Browse the branch's folders, going up with ↑ or Alt+↑.
+  - Open a file in **the same viewer** as the phone. Its `README.md` opens first.
+  - Links to the repository's files open inside the app; links to other sites open in
+    the browser.
+- The viewer runs in an embedded Chromium. Its files and the repository's files are
+  served by the app itself, from a reserved address that never reaches the network.
+  Chromium's files ship inside the build.
+- Data lives in `%LOCALAPPDATA%\DocsRtlReader` on Windows (`DOCS_READER_HOME`
+  overrides it), with the same `state.json` and `repos/` layout as the phone.
+- **For developers:**
+  - `./gradlew :desktop:run` starts the app.
+  - `./gradlew :desktop:smoke -Pargs="<repository> <file> [image]"` runs it on a file and
+    reports what the viewer drew.
+  - The `build` workflow has a `desktop` job on Windows: tests, the smoke check in both
+    drawing modes, and an MSI installer.
+- **Fixed before anyone met it:** Chromium 152 hung or exited on its first start with a
+  new data folder, and it contacted Google's servers at start. Both are fixed by the
+  switches the app now always passes.
+
 ## [0.3.0] - 2026-12-14, phase 4: polish
 
 Published by the release workflow when the commit that raised `versionName` reached the

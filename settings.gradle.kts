@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "docs-rtl-reader"
-include(":core", ":app")
+include(":core", ":app", ":desktop")

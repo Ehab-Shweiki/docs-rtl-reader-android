@@ -2,29 +2,43 @@
 
 # Phase 5: Windows desktop
 
-> Status: ⬜ planned, not started. The owner wants the app on Windows desktop
-> ([ADR-0007](../adr/0007-windows-desktop-is-a-target.md)). This file holds only what is
-> known today; its steps are written when the phase starts, and the way the screens are
-> built (the same Compose screens or a desktop shell of their own) gets its own ADR then.
+> Status: 🔄 started on 2026-12-14, after release 0.3.0, at the owner's request ("then
+> move on to the Windows app"). The way it is built is
+> [ADR-0009](../adr/0009-desktop-compose-and-jcef.md):
+>
+> - Compose for desktop over `core`;
+> - the same viewer (`web/`) in an embedded Chromium (JCEF);
+> - checked by running the real app on Windows in CI.
+>
+> The rules of [ADR-0007](../adr/0007-windows-desktop-is-a-target.md) still hold.
 
-## What is decided
+Legend: ✅ done · 🔄 in progress · ⬜ planned
 
-The rules the steps of [phase 4](phase-4-polish.md) and later follow so that the move
-is cheap: logic in `core`, platform services behind interfaces, mouse and keyboard
-ways for every touch action, a viewer free of Android.
+| Step | What | Status |
+| --- | --- | --- |
+| <a id="p51"></a>**P5.1** | **Walking skeleton.** A `desktop` module (Compose for desktop, Arabic right to left) over `core`:<br>• add a repository by its link (a clone with its progress), remove it;<br>• the folders of the branch;<br>• open a file in the viewer and follow its links (a file or folder of the repository inside the app, another site in the system browser).<br>The viewer is `web/` in an embedded Chromium with the same contract as Android (`window.viewer`, messages through `Bridge`, files from an intercepted origin). Chromium's files are inside the build, and the data folder is per system. A smoke check runs the real app on a file; CI runs it on Windows in both drawing modes and builds an MSI | ✅ |
+| <a id="p52"></a>**P5.2** | **Shared screens.** Move what the Android screens still decide into `core` (building the viewer's requests, the tabs and their back stack, the history and comparison lists), then move the screens into a shared Compose module, screen by screen. On the desktop this brings history, comparisons with "since last read", tabs, search, settings and local files | ⬜ |
+| <a id="p53"></a>**P5.3** | **GitHub on the desktop.** A `TokenVault` for Windows (DPAPI or the Credential Manager), sign-in by the device flow, private repositories, existing comments, and writing and sending comments | ⬜ |
+| <a id="p54"></a>**P5.4** | **Updates in the background.** Fetch on a schedule while the app runs or sits in the tray, and a Windows notification of what changed since the user last opened each repository (the rules already in `BackgroundUpdates`) | ⬜ |
+| <a id="p55"></a>**P5.5** | **Keyboard and mouse.** A shortcut for every action (Ctrl+F, Ctrl+L, Alt+← and Alt+→, F5, Ctrl+W for a tab), and a right click wherever the phone uses a long press. Panes resized by dragging, and their sizes kept | ⬜ |
+| <a id="p56"></a>**P5.6** | **Packaging.** An MSI with a trimmed Java runtime and the upgrade id kept between versions, attached to a release by the release workflow. Code signing if the owner provides a certificate | ⬜ |
 
-## What is left open
+## Exit criteria
 
-| Question | Why it waits |
-| --- | --- |
-| Screens: shared Compose or a desktop shell | Depends on how far the Compose screens end up free of Android services |
-| The viewer in a desktop web view (WebView2 or an embedded Chromium) | Needs a trial with the real bundle |
-| Where tokens are kept on Windows (Credential Manager or DPAPI) | Behind the `TokenVault` interface of `core` |
-| Background update and notifications on Windows | [P4.1](phase-4-polish.md) is built for the phone first |
-| Packaging: an installer, updates, signing | The owner's choice |
+- On Windows, the app reads, compares and comments as the phone does.
+- It is installed from an MSI attached to a release.
+- The owner has run it on their own Windows machine.
 
 ## Plan changes
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-14 | Phase started: the way it is built decided ([ADR-0009](../adr/0009-desktop-compose-and-jcef.md)), steps P5.1 to P5.6 written, P5.1 built | the owner asked to publish 0.3.0 and then to move on to the Windows app |
 | 2026-12-10 | Phase created | the owner said the app is meant to move to Windows desktop and asked that the later steps be built on that |
+
+<a id="log"></a>
+## Log
+
+| Commit | Date | Step | What it delivered |
+| --- | --- | --- | --- |
+| this commit | 2026-12-14 | P5.1 | The `desktop` module:<br>• `Main.kt` (the window), `DesktopModel` (repositories, folders, the open file over `StateStore` and `RepoStorage`), `DesktopRequests` (the viewer's request for a file);<br>• `ChromiumViewer` (JCEF, `bridge.js`, the origin `app.docsreader.invalid` served from resources and git), `DesktopDirs` (the data folder per system), `Bidi` (a name's direction from its first strong letter), `Smoke` (`--smoke`);<br>• the `:desktop:smoke` task;<br>• in CI, the `desktop` job on `windows-latest` with `tools/desktop-smoke.ps1` and an MSI;<br>• `:app:buildWeb` runs with `cmd` on Windows;<br>• 12 JVM tests |

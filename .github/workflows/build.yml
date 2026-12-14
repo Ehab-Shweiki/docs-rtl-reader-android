@@ -69,3 +69,59 @@ jobs:
         with:
           name: docs-rtl-reader
           path: out/*
+
+  # تطبيق سطح المكتب (المرحلة 5، ADR-0009) على ويندوز نفسه: اختبارات، ثم فحص آلي يفتح README في
+  # Chromium المضمَّن بطريقتي الرسم، ثم مثبّت MSI.
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # الفحص يستنسخ هذا المستودع نفسه، وJGit لا يستنسخ من نسخة سطحية
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Web viewer build
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Desktop tests
+        run: ./gradlew --no-daemon -PskipWeb :desktop:test
+
+      - name: Smoke, native window
+        run: ./tools/desktop-smoke.ps1 -Out out/desktop-readme-window.png
+
+      - name: Smoke, offscreen
+        env:
+          DOCS_READER_OFFSCREEN: "true"
+        run: ./tools/desktop-smoke.ps1 -Out out/desktop-readme-offscreen.png
+
+      - name: Installer
+        run: |
+          ./gradlew --no-daemon -PskipWeb :desktop:packageMsi
+          Copy-Item desktop/build/compose/binaries/main/msi/*.msi out/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docs-rtl-reader-windows
+          path: out/*
+

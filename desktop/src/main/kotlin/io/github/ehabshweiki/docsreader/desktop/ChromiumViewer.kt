@@ -1,0 +1,324 @@
+package io.github.ehabshweiki.docsreader.desktop
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.ehabshweiki.docsreader.core.FileKinds
+import io.github.ehabshweiki.docsreader.core.GitRepo
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import me.friwi.jcefmaven.CefAppBuilder
+import org.cef.CefApp
+import org.cef.CefClient
+import org.cef.CefSettings
+import org.cef.browser.CefBrowser
+import org.cef.browser.CefFrame
+import org.cef.browser.CefMessageRouter
+import org.cef.callback.CefCallback
+import org.cef.callback.CefQueryCallback
+import org.cef.handler.CefMessageRouterHandlerAdapter
+import org.cef.handler.CefRequestHandlerAdapter
+import org.cef.handler.CefResourceHandler
+import org.cef.handler.CefResourceHandlerAdapter
+import org.cef.handler.CefResourceRequestHandler
+import org.cef.handler.CefResourceRequestHandlerAdapter
+import org.cef.misc.BoolRef
+import org.cef.misc.IntRef
+import org.cef.misc.StringRef
+import org.cef.network.CefRequest
+import org.cef.network.CefResponse
+import java.awt.Component
+import java.io.File
+import java.net.URI
+import java.net.URLDecoder
+import javax.swing.SwingUtilities
+
+/** Chromium واحد للتطبيق كله (JCEF): يُجهَّز مرة، وتُفكّ ملفاته من البناء عند أول تشغيل. */
+object Chromium {
+    @Volatile
+    private var app: CefApp? = null
+
+    /** يغلب الاختيار الافتراضي لطريقة الرسم: `true` خارج الشاشة، `false` نافذة أصلية. */
+    const val OFFSCREEN_OVERRIDE = "DOCS_READER_OFFSCREEN"
+
+    /** سجلّ Chromium في ملف، للتشخيص فقط. */
+    const val LOG_FILE = "DOCS_READER_CEF_LOG"
+
+    /** خيارات Chromium إضافية مفصولة بمسافات، للتشخيص فقط. */
+    const val EXTRA_ARGS = "DOCS_READER_CEF_ARGS"
+
+    /**
+     * خيارات ثابتة: العارض صفحات محلية لا تحتاج شيئاً من خدمات Google.
+     * بلا `--no-first-run` يعامل Chromium (من 152) كل ملف تخزين جديد كأول تشغيل: يخرج برمز 28
+     * (EULA_REFUSED) حين يُرسم خارج الشاشة، ويعلق في التهيئة حين يُرسم في نافذة.
+     */
+    val SWITCHES = listOf("--no-first-run", "--disable-background-networking", "--disable-component-update")
+
+    /**
+     * هل يُرسم العارض خارج الشاشة (OSR) بدل نافذة أصلية؟ في لينكس نعم: النافذة الأصلية داخل
+     * SwingPanel لا تأخذ حجمها هناك. في ويندوز وماك نافذة أصلية، أسرع وأدقّ في الإدخال.
+     */
+    fun offscreen(osName: String, override: String?): Boolean =
+        override?.trim()?.lowercase()?.toBooleanStrictOrNull() ?: osName.lowercase().startsWith("linux")
+
+    /** طريقة الرسم المختارة عند التهيئة. */
+    var isOffscreen = false
+        private set
+
+    /**
+     * يجهّز Chromium (قد يستغرق ثواني في أول تشغيل: فكّ الملفات). يُستدعى قبل أول نافذة وخارج خيط الواجهة.
+     * [onProgress]: وصف المرحلة ونسبتها (أو -1).
+     */
+    fun init(base: File, onProgress: (String, Float) -> Unit = { _, _ -> }): CefApp = synchronized(this) {
+        app?.let { return it }
+        val os = System.getProperty("os.name")
+        isOffscreen = offscreen(os, System.getenv(OFFSCREEN_OVERRIDE))
+        val builder = CefAppBuilder()
+        builder.setInstallDir(DesktopDirs.chromium(base))
+        builder.setProgressHandler { state, percent -> onProgress(state.name, percent) }
+        val settings = builder.cefSettings
+        settings.windowless_rendering_enabled = isOffscreen
+        settings.root_cache_path = DesktopDirs.chromiumCache(base).absolutePath
+        val log = System.getenv(LOG_FILE)?.takeIf { it.isNotBlank() }
+        if (log != null) {
+            settings.log_file = log
+            settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_INFO
+        } else {
+            settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_DISABLE
+        }
+        builder.addJcefArgs(*SWITCHES.toTypedArray())
+        // لينكس بحساب root (حاويات الفحص): Chromium يرفض العمل بصندوق العزل
+        if (os.lowercase().startsWith("linux") && System.getProperty("user.name") == "root") {
+            builder.addJcefArgs("--no-sandbox")
+        }
+        System.getenv(EXTRA_ARGS)?.split(' ')?.filter { it.isNotBlank() }?.let { builder.addJcefArgs(*it.toTypedArray()) }
+        builder.build().also { app = it }
+    }
+
+    fun dispose() {
+        app?.dispose()
+        app = null
+    }
+}
+
+data class DiffStats(val added: Int, val removed: Int, val modified: Int) {
+    val total get() = added + removed + modified
+}
+
+/** ما يعرضه العارض حالياً، تقرؤه واجهة Compose. */
+class ViewerUi {
+    var loading by mutableStateOf(true)
+    var error by mutableStateOf<String?>(null)
+    var stats by mutableStateOf<DiffStats?>(null)
+    var dir by mutableStateOf<String?>(null)
+    var renderCount by mutableIntStateOf(0)
+}
+
+/**
+ * العارض نفسه (web/) في متصفح JCEF، بالعقد نفسه الذي في أندرويد ([ADR-0007](../../../../../../../../../docs/adr/0007-windows-desktop-is-a-target.md)):
+ * `window.viewer.open(طلب)` إلى الصفحة، ورسائل JSON منها. ملفات العارض وملفات المستودع تُقدَّم من
+ * عناوين [ORIGIN] يعترضها التطبيق، فلا خادم ولا منفذ مفتوح.
+ */
+class ChromiumViewer(cef: CefApp, private val host: Host) {
+
+    interface Host {
+        fun repoForId(id: String): GitRepo?
+
+        /** رابط في الصفحة: هدف داخل المستودع أو خارجه، كما يفهمه العارض (paths.ts). */
+        fun onLink(target: JsonObject)
+
+        /** كل رسالة من العارض، بعد أن يعالجها هذا الصنف (للفحص الآلي). */
+        fun onMessage(message: JsonObject) = Unit
+    }
+
+    companion object {
+        /** نطاق محجوز (RFC 2606) لا يصل إلى الشبكة: كل طلب إليه يجيب عنه التطبيق. */
+        const val ORIGIN = "https://app.docsreader.invalid"
+        fun rawBase(repoId: String) = "$ORIGIN/repo/$repoId"
+        private val SHA = Regex("^[0-9a-f]{40}$")
+        private val json = Json { ignoreUnknownKeys = true }
+    }
+
+    val ui = ViewerUi()
+    private val client: CefClient = cef.createClient()
+    private val browser: CefBrowser
+    private var ready = false
+    private var pending: String? = null
+    /** رقم آخر طلب عُرض: رسالة «rendered» تحمله، وما يحمل رقماً أقدم جواب لطلب سابق. */
+    var token = 0
+        private set
+    var shownKey: String? = null
+        private set
+
+    init {
+        val router = CefMessageRouter.create()
+        router.addHandler(object : CefMessageRouterHandlerAdapter() {
+            override fun onQuery(browser: CefBrowser, frame: CefFrame, queryId: Long, request: String, persistent: Boolean, callback: CefQueryCallback): Boolean {
+                callback.success("")
+                if (frame.isMain) SwingUtilities.invokeLater { handle(request) }
+                return true
+            }
+        }, true)
+        client.addMessageRouter(router)
+        client.addRequestHandler(object : CefRequestHandlerAdapter() {
+            override fun getResourceRequestHandler(
+                browser: CefBrowser?, frame: CefFrame?, request: CefRequest, isNavigation: Boolean, isDownload: Boolean,
+                requestInitiator: String?, disableDefaultHandling: BoolRef?,
+            ): CefResourceRequestHandler? {
+                if (!request.url.startsWith("$ORIGIN/")) return null
+                return object : CefResourceRequestHandlerAdapter() {
+                    override fun getResourceHandler(browser: CefBrowser?, frame: CefFrame?, request: CefRequest): CefResourceHandler = serve(request.url)
+                }
+            }
+
+            // الصفحة لا تنتقل إلى غير العارض: رابط خارجي يُفتح في المتصفح، وغيره يُمنع
+            override fun onBeforeBrowse(browser: CefBrowser?, frame: CefFrame?, request: CefRequest, userGesture: Boolean, isRedirect: Boolean): Boolean {
+                val url = request.url
+                if (url.startsWith("$ORIGIN/")) return false
+                val scheme = url.substringBefore(':').lowercase()
+                if (scheme == "http" || scheme == "https" || scheme == "mailto") {
+                    SwingUtilities.invokeLater { host.onLink(buildJsonObject { put("kind", JsonPrimitive("external")); put("url", JsonPrimitive(url)) }) }
+                }
+                return true
+            }
+        })
+        browser = client.createBrowser("$ORIGIN/assets/web/viewer.html", Chromium.isOffscreen, false)
+        browser.createImmediately()
+    }
+
+    /** المكوّن الذي يُرسم فيه العارض (يُضمَّن في Compose بـ SwingPanel). */
+    val component: Component get() = browser.uiComponent
+
+    private fun serve(url: String): CefResourceHandler {
+        val path = URI(url).rawPath.orEmpty()
+        return when {
+            path.startsWith("/repo/") -> serveRepo(path.removePrefix("/repo/").split('/').map { URLDecoder.decode(it, Charsets.UTF_8) })
+            path == "/assets/web/bridge.js" -> resource("desktop/bridge.js", "bridge.js")
+            path == "/assets/web/viewer.html" -> {
+                // جسر سطح المكتب قبل العارض: يعرّف window.Bridge قبل أول رسالة («ready»)
+                val html = javaClass.classLoader.getResource("web/viewer.html")?.readText()
+                    ?.replace("<script src=\"viewer.js\"></script>", "<script src=\"bridge.js\"></script>\n<script src=\"viewer.js\"></script>")
+                if (html == null) notFound() else Bytes(200, "text/html", html.toByteArray(), emptyMap())
+            }
+            path.startsWith("/assets/web/") && ".." !in path -> resource("web/" + path.removePrefix("/assets/web/"), path)
+            else -> notFound()
+        }
+    }
+
+    private fun resource(name: String, path: String): CefResourceHandler {
+        val bytes = javaClass.classLoader.getResourceAsStream(name)?.use { it.readBytes() } ?: return notFound()
+        val mime = when (path.substringAfterLast('.')) {
+            "html" -> "text/html"
+            "js" -> "text/javascript"
+            "css" -> "text/css"
+            "woff2" -> "font/woff2"
+            else -> "text/plain"
+        }
+        return Bytes(200, mime, bytes, emptyMap())
+    }
+
+    private fun serveRepo(segments: List<String>): CefResourceHandler {
+        // [id, rev, ...path]
+        if (segments.size < 3) return notFound()
+        val rev = segments[1]
+        val path = segments.drop(2).joinToString("/")
+        val bytes = try {
+            host.repoForId(segments[0])?.readFile(rev, path)
+        } catch (_: Exception) {
+            null
+        } ?: return notFound()
+        val headers = mutableMapOf("Access-Control-Allow-Origin" to ORIGIN)
+        if (SHA.matches(rev)) headers["Cache-Control"] = "max-age=31536000, immutable"
+        return Bytes(200, FileKinds.mimeType(path), bytes, headers)
+    }
+
+    private fun notFound(): CefResourceHandler = Bytes(404, "text/plain", ByteArray(0), emptyMap())
+
+    /** جواب من الذاكرة لطلب يعترضه التطبيق. */
+    private class Bytes(private val status: Int, private val mime: String, private val bytes: ByteArray, private val headers: Map<String, String>) :
+        CefResourceHandlerAdapter() {
+        private var offset = 0
+
+        override fun processRequest(request: CefRequest, callback: CefCallback): Boolean {
+            callback.Continue()
+            return true
+        }
+
+        override fun getResponseHeaders(response: CefResponse, responseLength: IntRef, redirectUrl: StringRef) {
+            response.status = status
+            response.mimeType = mime
+            if (mime.startsWith("text/")) response.setHeaderByName("Content-Type", "$mime; charset=utf-8", true)
+            headers.forEach { (k, v) -> response.setHeaderByName(k, v, true) }
+            responseLength.set(bytes.size)
+        }
+
+        override fun readResponse(dataOut: ByteArray, bytesToRead: Int, bytesRead: IntRef, callback: CefCallback): Boolean {
+            if (offset >= bytes.size) {
+                bytesRead.set(0)
+                return false
+            }
+            val n = minOf(bytesToRead, bytes.size - offset)
+            System.arraycopy(bytes, offset, dataOut, 0, n)
+            offset += n
+            bytesRead.set(n)
+            return true
+        }
+    }
+
+    private fun handle(text: String) {
+        val msg = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        val type = msg["type"]?.jsonPrimitive?.contentOrNull
+        val sameToken = msg["token"]?.jsonPrimitive?.intOrNull == token
+        when (type) {
+            "ready" -> {
+                ready = true
+                pending?.let { run(it) }
+                pending = null
+            }
+            "rendered" -> if (sameToken) {
+                ui.loading = false
+                ui.error = null
+                ui.dir = msg["dir"]?.jsonPrimitive?.contentOrNull
+                ui.stats = (msg["stats"] as? JsonObject)?.let { s ->
+                    fun n(k: String) = s[k]?.jsonPrimitive?.intOrNull ?: 0
+                    DiffStats(n("added"), n("removed"), n("modified"))
+                }
+                ui.renderCount++
+            }
+            "error" -> if (sameToken) {
+                ui.loading = false
+                ui.error = msg["message"]?.jsonPrimitive?.contentOrNull
+            }
+            "link" -> (msg["target"] as? JsonObject)?.let(host::onLink)
+        }
+        host.onMessage(msg)
+    }
+
+    /** يعرض طلباً إن اختلف مفتاحه عمّا هو معروض. */
+    fun show(key: String, request: JsonObject, force: Boolean = false) {
+        if (!force && key == shownKey) return
+        shownKey = key
+        token++
+        val req = JsonObject(request + ("token" to JsonPrimitive(token)))
+        ui.loading = true
+        ui.error = null
+        ui.stats = null
+        val js = "window.viewer && window.viewer.open($req)"
+        if (ready) run(js) else pending = js
+    }
+
+    /** ينفّذ نصاً في الصفحة (للفحص الآلي أيضاً). */
+    fun run(js: String) = browser.executeJavaScript(js, "$ORIGIN/app", 0)
+
+    fun close() {
+        browser.close(true)
+        client.dispose()
+    }
+}

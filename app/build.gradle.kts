@@ -108,7 +108,12 @@ kotlin {
 val buildWeb by tasks.registering(Exec::class) {
     val web = rootProject.file("web")
     workingDir = web
-    commandLine("sh", "-c", "[ -d node_modules ] || npm ci --no-audit --no-fund; npm run build")
+    // في ويندوز (تطبيق سطح المكتب يبنى هناك) بـ cmd، وفي غيره بـ sh
+    if (System.getProperty("os.name").lowercase().startsWith("windows")) {
+        commandLine("cmd", "/c", "(if not exist node_modules npm ci --no-audit --no-fund) & npm run build")
+    } else {
+        commandLine("sh", "-c", "[ -d node_modules ] || npm ci --no-audit --no-fund; npm run build")
+    }
     inputs.dir(web.resolve("src"))
     inputs.dir(web.resolve("static"))
     inputs.file(web.resolve("package.json"))

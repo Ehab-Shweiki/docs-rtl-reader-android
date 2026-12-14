@@ -57,7 +57,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-14 | release | 0.3.0: `versionName` 0.3.0, `versionCode` 4, the notes [0.3.0.md](../releases/0.3.0.md); the release workflow publishes it from this commit |
+| `d87a446` | 2026-12-14 | release | 0.3.0: `versionName` 0.3.0, `versionCode` 4, the notes [0.3.0.md](../releases/0.3.0.md); the release workflow publishes it from this commit |
 | `638995e` | 2026-12-14 | P4.17 | `balanceHtml` (an unclosed tag closed at the end of its block, a stray closing tag dropped, a container carried to the next cell of its side) on every cell side by side and on every changed block inline; *Comparison layout* in the ⋮ of a comparison, three choices (`DIFF_LAYOUTS`, shared with *Settings*), the margin-bars toggle removed from it; 5 Node tests, a browser check of a wrapped file side by side |
 | `bcab2c5` | 2026-12-14 | P4.5 | the records of the carry; the code is `d04c2d9` in [markdown-rtl-diff](https://github.com/Ehab-Shweiki/markdown-rtl-diff): `markersToHtml` (the image description), `githubSlug`, `renderTableDiff`, `alignSteps`, `renderListDiff` without the side-by-side branches, the styles of rows and items in `preview.css`, 23 tests, every `test/*.test.ts` built |
 | `388a2b7` | 2026-12-14 | P4.13 | `alignSteps` (likeness of words, the most alike pairs without crossing, what is left in place when it has the same shape) for the blocks of a comparison, inline and side by side; `renderListDiff`: a changed list item by item, with the numbers, the lines in the new file and a task's box kept; the bars and colours of an item in `viewer.css`; the check of the comparison sample asks for each item and the renamed heading |

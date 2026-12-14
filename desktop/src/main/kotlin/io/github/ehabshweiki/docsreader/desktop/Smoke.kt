@@ -1,0 +1,122 @@
+package io.github.ehabshweiki.docsreader.desktop
+
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import java.awt.Rectangle
+import java.awt.Robot
+import java.io.File
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
+import kotlin.system.exitProcess
+
+/**
+ * فحص آلي للتطبيق كما هو: يستنسخ مستودعاً (رابطاً أو مجلداً محلياً) في مجلد مؤقت بالنافذة نفسها، ويفتح
+ * ملفاً فيه، وينتظر أن يرسمه العارض، ثم يطبع سطراً `SMOKE {...}` بما في الصفحة (وصورة النافذة إن طُلبت)
+ * ويخرج: 0 إن رُسم، و1 إن فشل أو تأخّر. لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
+ */
+object Smoke {
+    private const val TIMEOUT_MS = 180_000L
+
+    /**
+     * ما يُقرأ من الصفحة بعد الرسم: الاتجاه، والعناوين، والجداول، والمعادلات، والمخططات، والصور التي لم
+     * تُحمَّل، وأول النص. المخططات والصور تأتي بعد الرسم، فينتظر حتى تستقر (8 ثوان على الأكثر).
+     */
+    private const val PROBE = """(function(){var c=document.getElementById('content');var t0=Date.now();
+function pending(){var b=c.querySelectorAll('.mermaid-block');var n=0;for(var i=0;i<b.length;i++){if(!b[i].querySelector('.mermaid-svg,.mermaid-error')&&!b[i].classList.contains('mermaid-failed'))n++;}
+var im=c.querySelectorAll('img');for(var j=0;j<im.length;j++){if(!im[j].complete)n++;}return n;}
+function report(){var imgs=c.querySelectorAll('img');var broken=0;for(var i=0;i<imgs.length;i++){if(imgs[i].complete&&imgs[i].naturalWidth===0)broken++;}
+window.Bridge.postMessage(JSON.stringify({type:'probe',direction:getComputedStyle(c).direction,headings:c.querySelectorAll('h1,h2,h3').length,
+tables:c.querySelectorAll('table').length,katex:c.querySelectorAll('.katex').length,mermaid:c.querySelectorAll('.mermaid-svg svg').length,
+mermaidErrors:c.querySelectorAll('.mermaid-error').length,images:imgs.length,brokenImages:broken,width:window.innerWidth,
+firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.slice(0,120)}));}
+(function wait(){if(pending()===0||Date.now()-t0>8000)report();else setTimeout(wait,200);})();})()"""
+
+    fun run(args: List<String>, userBase: File): Int {
+        if (args.size < 2) {
+            System.err.println("usage: --smoke <git-url-or-dir> <path> [out.png]")
+            return 2
+        }
+        val source = args[0].let { if (File(it).isDirectory) "file://" + File(it).absoluteFile.invariantSeparatorsPath.let { p -> if (p.startsWith("/")) p else "/$p" } else it }
+        val path = args[1]
+        val shot = args.getOrNull(2)?.let(::File)
+        val temp = Files.createTempDirectory("docs-reader-smoke").toFile()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            println("SMOKE uncaught on ${t.name}: $e")
+            e.stackTrace.take(8).forEach { println("SMOKE   at $it") }
+        }
+        thread(isDaemon = true) {
+            Thread.sleep(TIMEOUT_MS)
+            println("SMOKE timeout after ${TIMEOUT_MS / 1000}s")
+            exitProcess(1)
+        }
+        val started = System.currentTimeMillis()
+        val cef = Chromium.init(userBase) { state, percent -> println("Chromium: $state ${if (percent >= 0) "${percent.toInt()}%" else ""}") }
+        println("SMOKE chromium ready in ${System.currentTimeMillis() - started} ms")
+        var code = 1
+        application(exitProcessOnExit = false) {
+            val model = remember { DesktopModel(temp) }
+            val window = remember { arrayOfNulls<java.awt.Window>(1) }
+            val viewer = remember {
+                lateinit var v: ChromiumViewer
+                v = ChromiumViewer(cef, object : ChromiumViewer.Host by model {
+                    override fun onMessage(message: JsonObject) {
+                        val type = message["type"]?.jsonPrimitive?.contentOrNull
+                        if (type != "scroll") println("SMOKE message $type")
+                        when (type) {
+                            // الملف المطلوب وحده: README يُفتح أولاً حين يُختار المستودع
+                            "rendered" -> if (model.file?.path == path && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
+                            "error" -> {
+                                println("SMOKE error $message")
+                                exitApplication()
+                            }
+                            "probe" -> {
+                                println("SMOKE $message")
+                                code = 0
+                                thread {
+                                    Thread.sleep(400)
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, out) } }
+                                    SwingUtilities.invokeLater { exitApplication() }
+                                }
+                            }
+                        }
+                    }
+                })
+                v
+            }
+            Window(onCloseRequest = ::exitApplication, title = APP_TITLE, state = rememberWindowState(size = DpSize(1280.dp, 840.dp))) {
+                window[0] = this.window
+                DesktopApp(model, viewer)
+                LaunchedEffect(Unit) {
+                    model.add(source)
+                    model.message?.let { println("SMOKE message-bar $it") }
+                    println("SMOKE repos ${model.state.repos.map { it.name + "@" + it.branch }}")
+                    delay(200)
+                    model.goTo(path.substringBeforeLast('/', ""))
+                    model.open(path)
+                }
+            }
+        }
+        Chromium.dispose()
+        temp.deleteRecursively()
+        return code
+    }
+
+    private fun capture(window: java.awt.Window, out: File) {
+        val r = Rectangle(window.locationOnScreen, window.size)
+        out.absoluteFile.parentFile?.mkdirs()
+        ImageIO.write(Robot().createScreenCapture(r), "png", out)
+        println("SMOKE screenshot ${out.absolutePath}")
+    }
+}
