@@ -9,6 +9,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.13 Lists item by item, changed blocks paired by likeness
+
+- A changed **list** is compared **item by item**, as a table is row by row: an item removed stays in
+  its place struck through, an item added is marked, a changed item has only its changed words
+  marked, and the items that did not change have no mark. A numbered list keeps its numbers, a
+  checked task shows its new box. Side by side, each side shows its own items.
+- A changed block is paired with **the block most like it** in the other version, not with the next
+  changed block: a heading renamed after a removed section reads as renamed, and the section as
+  removed.
+
 ### P4.16 Local files added by hand
 
 - **Add local files…** in the ⋮ of a repository's folder: files picked from the device are copied

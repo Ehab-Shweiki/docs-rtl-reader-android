@@ -812,6 +812,11 @@ await check('the two versions of the sample to compare: every kind of change sho
       added: Array.from(document.querySelectorAll('.diff-added, .sbs-add')).map((e) => e.textContent),
       removed: Array.from(document.querySelectorAll('.diff-removed, .sbs-del')).map((e) => e.textContent),
       rows: document.querySelectorAll('tr.diff-removed, tr.diff-added, tr.diff-mod').length,
+      itemsGone: Array.from(document.querySelectorAll('li.diff-removed')).map((e) => e.textContent.trim()),
+      itemsCame: Array.from(document.querySelectorAll('li.diff-added')).map((e) => e.textContent.trim()),
+      itemsChanged: document.querySelectorAll('li.diff-mod').length,
+      headingsGone: Array.from(document.querySelectorAll('.diff-removed h2, .sbs-removed .sbs-old h2')).map((e) => e.textContent.trim()),
+      headingsChanged: Array.from(document.querySelectorAll('h2 del.diff-del')).map((e) => e.textContent),
       diagrams: document.querySelectorAll('.mermaid-svg').length,
       formulas: document.querySelectorAll('.math-display.math-done').length,
     }));
@@ -819,8 +824,13 @@ await check('the two versions of the sample to compare: every kind of change sho
     assert.ok(d.ins.some((t) => t.includes('المستندات')) && d.del.some((t) => t.includes('الملفات')), `${layout}: a changed word marked in its line`);
     const gone = [...d.del, ...d.removed].join('\n');
     const came = [...d.ins, ...d.added].join('\n');
-    // القائمة كتلة واحدة تُقارَن بكلماتها (لا بنداً ببند كصفوف الجدول): يُعلَّم المحذوف والمضاف داخلها
-    assert.ok(gone.includes('سيُحذف') && came.includes('أُضيف'), `${layout}: the removed item's words and the added item's words marked`);
+    // القائمة بنداً ببند (P4.13): البند المحذوف محذوف كله في مكانه، والمضاف مضاف كله، لا كلمات تغيّرت عبر البنود
+    assert.deepEqual(d.itemsGone, ['بند سيُحذف في النسخة التالية'], `${layout}: the removed item read as removed`);
+    assert.deepEqual(d.itemsCame, ['بند أُضيف في النسخة الثانية'], `${layout}: the added item read as added`);
+    assert.equal(d.itemsChanged, 0, `${layout}: no item read as changed`);
+    // الكتلة المعدَّلة مع أشبه كتلة (P4.13): العنوان تغيّر اسمه، والقسم المحذوف قبله محذوف
+    assert.deepEqual(d.headingsChanged, ['سيتغيّر'], `${layout}: the renamed heading read as renamed`);
+    assert.ok(d.headingsGone.includes('فقرة ستُحذف'), `${layout}: the heading of the removed section read as removed`);
     assert.ok(d.rows >= 2, `${layout}: the table changed row by row`);
     assert.ok(gone.includes('هذه الفقرة كلها') && came.includes('هذه الفقرة لم تكن'), `${layout}: a paragraph removed and one added`);
     assert.ok(d.diagrams >= 2, `${layout}: the old and the new diagram drawn`);

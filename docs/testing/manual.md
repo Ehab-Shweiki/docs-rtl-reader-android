@@ -561,3 +561,16 @@ tests ([report](reports/2026-12-14-p4.16.md)); in the app it is **not run**.
 | MT-282 | ⋮ -> *Storage location* | A *Local files (outside git)* part with its path, size and number of files | not run |
 | MT-283 | Open an old commit's tree, and a comparison of two commits | No local file in them, and no *Add local files…* | not run |
 | MT-284 | Delete a local file from the list, and another from its own ⋮ | A confirmation that it cannot be brought back; it is gone; the tab on it goes back; deleting the repository removes the `local/` folder too | not run |
+
+## Lists and changed blocks in a comparison (P4.13)
+
+The two versions of [`samples/10-compare.md`](../../samples/10-compare.md) in this repository. The
+comparison is tested in Node and in a browser ([report](reports/2026-12-14-p4.13.md)); in the app
+it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-285 | `10-compare.md`: ⋮ -> *File history*, compare the two versions; the list under *بنود تُضاف وتُحذف* | One list of four items: the removed item in its place, struck on red with a red bar; the added item last, on green with a green bar; the two others unmarked | not run |
+| MT-286 | The end of the same comparison | The section *فقرة ستُحذف* and its paragraph struck as removed; the heading *عنوان تغيّر اسمه* with only *سيتغيّر* -> *تغيّر* marked; the added section last | not run |
+| MT-287 | The same comparison on a wide screen (side by side), then with margin bars in the settings | The removed item on the old side only, the added on the new side only; with margin bars the items keep their colours and no word is marked | not run |
+| MT-288 | Tap a removed item in comment mode, then an added one | The removed item cannot be picked; the added one is picked on its own line | not run |

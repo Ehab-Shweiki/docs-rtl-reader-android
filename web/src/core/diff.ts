@@ -2,8 +2,11 @@
  * عرض الفروقات «المنسّقة»: يقارن المستند الحالي بنسخة أساس (git HEAD أو الملف المحفوظ)
  * على مستوى كتل Markdown، ثم على مستوى الكلمات داخل الكتل المعدّلة، ويُخرج HTML معروضاً
  * (وليس نصاً خاماً) تظهر فيه الإضافات والحذوفات مضمّنة في مكانها.
+ * الكتلة المعدَّلة تُزاوَج بأشبه كتلة من نوعها في النسخة الأخرى، والجدول يُقارَن صفاً بصف،
+ * والقائمة بنداً ببند.
  */
 import type MarkdownIt from 'markdown-it';
+import type Token from 'markdown-it/lib/token.mjs';
 import { diffArrays } from 'diff';
 import { RenderEnv } from './renderer';
 
@@ -359,6 +362,325 @@ function renderTableDiff(
   return fixed.replace(/(<table[^>]*?)data-line-end="\d+"/, `$1data-line-end="${n.end}"`);
 }
 
+// ───────── المزاوجة: أي محذوف هو المضاف نفسه بعد تعديله ─────────
+
+/** كلمات نص (ما فيه حرف أو رقم، بلا صياغة ولا مسافات) وعدد مرات كل منها. */
+function wordBag(src: string): Map<string, number> {
+  const bag = new Map<string, number>();
+  for (const w of tokenize(src)) {
+    if (!/[\p{L}\p{N}]/u.test(w)) continue;
+    const k = w.toLowerCase();
+    bag.set(k, (bag.get(k) ?? 0) + 1);
+  }
+  return bag;
+}
+
+/** شبه نصين بكلماتهما، من 0 إلى 1: ضعف الكلمات المشتركة على مجموع كلماتهما (معامل دايس). */
+export function likeness(a: string, b: string): number {
+  return bagLikeness(wordBag(a), wordBag(b));
+}
+
+function bagLikeness(a: Map<string, number>, b: Map<string, number>): number {
+  let na = 0;
+  let nb = 0;
+  for (const v of a.values()) na += v;
+  for (const v of b.values()) nb += v;
+  if (!na || !nb) return 0;
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  let common = 0;
+  for (const [w, v] of small) common += Math.min(v, big.get(w) ?? 0);
+  return (2 * common) / (na + nb);
+}
+
+/** نصّان يشتركان في نصف كلماتهما على الأقل نصٌّ واحد عُدِّل. */
+const ALIKE = 0.5;
+/** فوق هذا العدد من الأزواج الممكنة في سلسلة تغييرات واحدة لا تُوازَن الكلمات (تبقى المزاوجة في المكان). */
+const MAX_PAIRS = 40000;
+
+/** خطوة من المقارنة: r رقم العنصر في القديم، و a رقمه في الجديد. */
+export type Step =
+  | { kind: 'eq'; r: number; a: number }
+  | { kind: 'pair'; r: number; a: number }
+  | { kind: 'added'; a: number }
+  | { kind: 'removed'; r: number };
+
+export interface Side {
+  /** ما يُقارَن به التطابق التام */
+  keys: string[];
+  /** ما تُوازَن به الكلمات */
+  texts: string[];
+  /** نوع العنصر: لا يُزاوَج إلا عنصران من نوع واحد */
+  kinds: string[];
+}
+
+/**
+ * يرتّب سلسلة متجاورة من المحذوفات والمضافات. كل مضاف يُزاوَج بأشبه محذوف من نوعه (أكبر مجموع
+ * للشبه، بلا تقاطع فيبقى ترتيب المستندين)، لا بالمحذوف التالي في الترتيب. وما بقي بين زوجين:
+ * إن كان له الشكل نفسه في الجهتين (inPlace) فهو كُتب في مكانه عنصراً بعنصر، وإلا فهو حذف وإضافة،
+ * المضاف أولاً ثم المحذوف تحته.
+ */
+function alignRun(o: Side, n: Side, rs: number[], as: number[], inPlace: boolean): Step[] {
+  const nr = rs.length;
+  const na = as.length;
+  const pairs: [number, number][] = [];
+  if (nr && na && nr * na <= MAX_PAIRS) {
+    const bagsR = rs.map((i) => wordBag(o.texts[i]));
+    const bagsA = as.map((j) => wordBag(n.texts[j]));
+    const w = new Float64Array(nr * na);
+    for (let i = 0; i < nr; i++)
+      for (let j = 0; j < na; j++) {
+        const s = o.kinds[rs[i]] === n.kinds[as[j]] ? bagLikeness(bagsR[i], bagsA[j]) : 0;
+        w[i * na + j] = s >= ALIKE ? s : -1;
+      }
+    // أكبر مجموع للشبه بأزواج لا تتقاطع (كأطول تسلسل مشترك، بوزن)
+    const W = na + 1;
+    const dp = new Float64Array((nr + 1) * W);
+    for (let i = 1; i <= nr; i++)
+      for (let j = 1; j <= na; j++) {
+        let best = Math.max(dp[(i - 1) * W + j], dp[i * W + j - 1]);
+        const s = w[(i - 1) * na + j - 1];
+        if (s > 0) best = Math.max(best, dp[(i - 1) * W + j - 1] + s);
+        dp[i * W + j] = best;
+      }
+    let i = nr;
+    let j = na;
+    while (i > 0 && j > 0) {
+      const s = w[(i - 1) * na + j - 1];
+      if (s > 0 && dp[i * W + j] === dp[(i - 1) * W + j - 1] + s) {
+        pairs.push([i - 1, j - 1]);
+        i--;
+        j--;
+      } else if (dp[i * W + j] === dp[(i - 1) * W + j]) i--;
+      else j--;
+    }
+    pairs.reverse();
+  }
+
+  const steps: Step[] = [];
+  let r = 0;
+  let a = 0;
+  const gap = (rEnd: number, aEnd: number) => {
+    const same =
+      inPlace && rEnd - r === aEnd - a && rEnd > r && rs.slice(r, rEnd).every((x, k) => o.kinds[x] === n.kinds[as[a + k]]);
+    if (same) for (let k = 0; k < rEnd - r; k++) steps.push({ kind: 'pair', r: rs[r + k], a: as[a + k] });
+    else {
+      for (let k = a; k < aEnd; k++) steps.push({ kind: 'added', a: as[k] });
+      for (let k = r; k < rEnd; k++) steps.push({ kind: 'removed', r: rs[k] });
+    }
+    r = rEnd;
+    a = aEnd;
+  };
+  for (const [pr, pa] of pairs) {
+    gap(pr, pa);
+    steps.push({ kind: 'pair', r: rs[pr], a: as[pa] });
+    r = pr + 1;
+    a = pa + 1;
+  }
+  gap(nr, na);
+  return steps;
+}
+
+/** يقارن تسلسلين: المتطابق تماماً يبقى، وكل سلسلة تغييرات بينهما تُرتَّب بـ alignRun. */
+export function alignSteps(o: Side, n: Side, inPlace: boolean): Step[] {
+  const steps: Step[] = [];
+  let oi = 0;
+  let ni = 0;
+  const changes = diffArrays(o.keys, n.keys);
+  for (let c = 0; c < changes.length; c++) {
+    const ch = changes[c];
+    if (!ch.added && !ch.removed) {
+      for (let k = 0; k < ch.value.length; k++) steps.push({ kind: 'eq', r: oi++, a: ni++ });
+      continue;
+    }
+    const rs: number[] = [];
+    const as: number[] = [];
+    while (c < changes.length && (changes[c].added || changes[c].removed)) {
+      const cc = changes[c];
+      for (let k = 0; k < cc.value.length; k++) {
+        if (cc.removed) rs.push(oi++);
+        else as.push(ni++);
+      }
+      c++;
+    }
+    c--;
+    steps.push(...alignRun(o, n, rs, as, inPlace));
+  }
+  return steps;
+}
+
+const blockSide = (blocks: Block[]): Side => ({
+  keys: blocks.map((b) => normalize(b.src)),
+  texts: blocks.map((b) => b.src),
+  kinds: blocks.map((b) => b.type),
+});
+
+// ───────── القوائم: مقارنة بنداً ببند ─────────
+
+interface ListItem {
+  /** أول سطر للبند داخل كتلة القائمة، والسطر التالي لآخر سطر فيه (بلا الأسطر الفارغة بعده) */
+  start: number;
+  end: number;
+  /** مربع المهمة كما كُتب مع المسافة بعده ([ ] أو [x])، أو فارغ */
+  box: string;
+  /** نص البند بلا علامته، وأسطره التالية بلا إزاحة البند */
+  body: string[];
+}
+
+interface ListParts {
+  ordered: boolean;
+  /** علامة البنود: - أو * أو +، أو . أو ) بعد الرقم */
+  markup: string;
+  /** رقم البند الأول في القائمة المرقّمة */
+  first: number;
+  /** بين بنودها أسطر فارغة (فقرات) */
+  loose: boolean;
+  items: ListItem[];
+}
+
+const LIST_BLOCK = /^(bullet_list|ordered_list)$/;
+const ITEM_START = /^( {0,3})([-*+]|\d{1,9}[.)])( *)(.*)$/;
+const TASK_BOX = /^\[[ xX]\][ \t]+/;
+
+/** بنود قائمة من المستوى الأعلى؛ undefined إن لم تُفهم (إزاحة بمحرف جدولة مثلاً) فتُقارَن القائمة كتلةً. */
+function listParts(md: MarkdownIt, b: Block, env: RenderEnv): ListParts | undefined {
+  const tokens = md.parse(b.src, { ...env, noLines: true });
+  const top = tokens.filter((t) => t.level === 0 && t.nesting === 1);
+  if (top.length !== 1 || !LIST_BLOCK.test(top[0].type.replace(/_open$/, ''))) return undefined;
+  const lines = b.src.split('\n');
+  const items: ListItem[] = [];
+  let markup = '';
+  for (const t of tokens) {
+    if (t.type !== 'list_item_open' || t.level !== 1 || !t.map) continue;
+    markup = t.markup;
+    const start = t.map[0];
+    let end = t.map[1];
+    while (end > start + 1 && !lines[end - 1].trim()) end--;
+    const own = lines.slice(start, end);
+    if (own.some((l) => /^ *\t/.test(l))) return undefined;
+    const m = ITEM_START.exec(own[0]);
+    if (!m) return undefined;
+    // بداية نص البند كما يحسبها CommonMark: بعد العلامة ومسافاتها، أو بعد مسافة واحدة لشيفرة مزاحة أو سطر فارغ
+    const pad = !m[4] || m[3].length > 4 ? 1 : m[3].length;
+    const width = m[1].length + m[2].length + pad;
+    let first = own[0].slice(width);
+    const box = TASK_BOX.exec(first)?.[0] ?? '';
+    first = first.slice(box.length);
+    const rest = own.slice(1).map((l) => l.slice(Math.min(width, /^ */.exec(l)![0].length)));
+    items.push({ start, end, box, body: [first, ...rest] });
+  }
+  if (!items.length) return undefined;
+  return {
+    ordered: top[0].type === 'ordered_list_open',
+    markup,
+    first: Number(top[0].attrGet('start') ?? 1),
+    loose: tokens.some((t) => t.type === 'paragraph_open' && t.level === 2 && !t.hidden),
+    items,
+  };
+}
+
+const itemSide = (items: ListItem[]): Side => ({
+  keys: items.map((i) => normalize(i.box + i.body.join('\n'))),
+  texts: items.map((i) => i.body.join('\n')),
+  kinds: items.map(() => 'item'),
+});
+
+interface ShownItem {
+  kind: 'eq' | 'mod' | 'added' | 'removed';
+  box: string;
+  body: string[];
+  num: number;
+  /** البند في المستند الجديد (لأرقام الأسطر)؛ لا يوجد للمحذوف */
+  line?: ListItem;
+}
+
+/**
+ * يدمج قائمتين في قائمة واحدة كما يُدمج الجدول: البند الذي لم يتغيّر يبقى، والمعدَّل يُعرض مرة واحدة
+ * بكلماته المتغيرة معلَّمة، والمحذوف في مكانه، والمضاف موسوماً. side: جهة واحدة للعرض جنباً إلى جنب.
+ * يعيد undefined إن لم تُفهم القائمتان أو انكسرت البنية، فتُقارَن القائمة كتلةً كما كانت.
+ */
+function renderListDiff(
+  md: MarkdownIt,
+  o: Block,
+  n: Block,
+  env: RenderEnv,
+  refs: RenderEnv['references'],
+  words: boolean,
+  side?: 'old' | 'new',
+): string | undefined {
+  const op = listParts(md, o, env);
+  const np = listParts(md, n, env);
+  if (!op || !np || op.ordered !== np.ordered) return undefined;
+  // البند المضاف أو المحذوف كله تُعلَّم كلماته كصف الجدول، إن كان نصاً لا تكسره العلامات (لا سياج ولا HTML ولا شيفرة مزاحة)
+  const mark = (body: string[], s: string, e: string) =>
+    words && !body.some((l) => /^\s*(?:`{3,}|~{3,}|\$\$|<)|^ {4,}\S/.test(l)) ? wrap(body.join('\n'), s, e, true).split('\n') : body;
+  const shown: ShownItem[] = [];
+  for (const s of alignSteps(itemSide(op.items), itemSide(np.items), false)) {
+    const oi = s.kind === 'added' ? undefined : op.items[s.r];
+    const ni = s.kind === 'removed' ? undefined : np.items[s.a];
+    const oNum = s.kind === 'added' ? 0 : op.first + s.r;
+    const nNum = s.kind === 'removed' ? 0 : np.first + s.a;
+    if (side === 'old' ? !oi : side === 'new' ? !ni : false) continue;
+    if (s.kind === 'pair') {
+      const a = oi!.body.join('\n');
+      const b = ni!.body.join('\n');
+      const body = !words ? (side === 'old' ? a : b) : side ? markSide(a, b, side) : mergeWithMarkers(a, b);
+      shown.push({ kind: 'mod', box: side === 'old' ? oi!.box : ni!.box, body: body.split('\n'), num: side === 'old' ? oNum : nNum, line: ni });
+    } else if (s.kind === 'removed') {
+      shown.push({ kind: 'removed', box: oi!.box, body: mark(oi!.body, DEL_S, DEL_E), num: oNum });
+    } else if (s.kind === 'added') {
+      shown.push({ kind: 'added', box: ni!.box, body: mark(ni!.body, INS_S, INS_E), num: nNum, line: ni });
+    } else if (side === 'old') {
+      shown.push({ kind: 'eq', box: oi!.box, body: oi!.body, num: oNum });
+    } else {
+      shown.push({ kind: 'eq', box: ni!.box, body: ni!.body, num: nNum, line: ni });
+    }
+  }
+
+  // نص القائمة المدمجة بعلامة واحدة لكل البنود (علامتان مختلفتان تقسمان القائمة في CommonMark)
+  const own = side === 'old' ? op : np;
+  const src: string[] = [];
+  const starts: number[] = [];
+  for (const item of shown) {
+    if (own.loose && src.length) src.push('');
+    starts.push(src.length);
+    const prefix = own.ordered ? `${item.num}${own.markup} ` : `${own.markup} `;
+    const pad = ' '.repeat(prefix.length);
+    item.body.forEach((l, k) => src.push(k === 0 ? prefix + item.box + l : l ? pad + l : l));
+  }
+
+  const renderEnv: RenderEnv = { ...env, references: { ...(refs || {}) }, noLines: true };
+  const tokens = md.parse(src.join('\n'), renderEnv);
+  const items = tokens.filter((t) => t.type === 'list_item_open' && t.level === 1);
+  if (items.length !== shown.length || tokens.filter((t) => t.level === 0 && t.nesting === 1).length !== 1) return undefined;
+  const setLines = (t: Token, start: number, end: number) => {
+    t.attrSet('data-line', String(start));
+    t.attrSet('data-line-end', String(end));
+    t.attrJoin('class', 'code-line');
+  };
+  let k = -1;
+  for (const t of tokens) {
+    if (t.type === 'list_item_open' && t.level === 1) {
+      const item = shown[++k];
+      const cls = item.kind === 'removed' ? 'diff-removed' : item.kind === 'added' ? 'diff-added' : item.kind === 'mod' ? 'diff-mod' : '';
+      if (cls) t.attrJoin('class', cls);
+      // في القائمة المدمجة المرقّمة: المحذوف برقمه القديم، وما سواه برقمه في الجديد
+      if (own.ordered && !side) t.attrSet('value', String(item.num));
+    }
+    if (side === 'old' || !t.map || t.nesting < 0) continue;
+    if (t.level === 0) {
+      setLines(t, n.start, n.end);
+      continue;
+    }
+    const line = shown[k]?.line;
+    if (!line) continue;
+    // سطر داخل البند المعروض ← سطره في البند الجديد (البند المعدَّل المدمج قد يزيد أسطراً: تُحسب على آخر سطر)
+    const last = line.end - line.start - 1;
+    const at = (x: number) => n.start + line.start + Math.max(0, Math.min(last, x - starts[k]));
+    setLines(t, at(t.map[0]), at(t.map[1] - 1) + 1);
+  }
+  return markersToHtml(md.renderer.render(tokens, md.options, renderEnv));
+}
+
 const BLOCK_LEVEL_ONLY = /^(table|html_block|hr|math_block)$/;
 /** كتلة معادلة أو مخطط: تُقارَن كاملةً (القديمة والجديدة)، لا كلمةً كلمة داخل نصها. */
 const RICH_FENCE = /^\s*(?:`{3,}|~{3,})\s*(?:math|mermaid)\b/;
@@ -394,15 +716,8 @@ export function renderDiff(
   const renderBlock = (b: Block, refs: RenderEnv['references'], extra: Partial<RenderEnv> = {}) =>
     md.render(b.src, { ...env, references: { ...(refs || {}) }, lineOffset: b.start, ...extra });
 
-  const changes = diffArrays(
-    oldBlocks.map((b) => normalize(b.src)),
-    newBlocks.map((b) => normalize(b.src)),
-  );
-
   const stats: DiffStats = { added: 0, removed: 0, modified: 0 };
   const out: string[] = [];
-  let oi = 0;
-  let ni = 0;
 
   const emitRemoved = (b: Block) => {
     stats.removed++;
@@ -420,6 +735,15 @@ export function renderDiff(
       const table = renderTableDiff(md, o, n, env, refs, granularity === 'word');
       if (table !== undefined) {
         out.push(`<div class="diff-block diff-modified" data-diff="modified" data-line="${n.start}">${table}</div>`);
+        return;
+      }
+    }
+    // قائمة: بنداً ببند، فالبند المحذوف والمضاف يُقرآن كذلك لا كلماتٍ تغيّرت عبر البنود
+    if (LIST_BLOCK.test(o.type) && o.type === n.type) {
+      const refs = { ...(oldEnv.references || {}), ...(newEnv.references || {}) };
+      const list = renderListDiff(md, o, n, env, refs, granularity === 'word');
+      if (list !== undefined) {
+        out.push(`<div class="diff-block diff-modified" data-diff="modified" data-line="${n.start}">${list}</div>`);
         return;
       }
     }
@@ -444,39 +768,12 @@ export function renderDiff(
     );
   };
 
-  for (let c = 0; c < changes.length; c++) {
-    const ch = changes[c];
-    const count = ch.count ?? ch.value.length;
-    if (!ch.added && !ch.removed) {
-      for (let k = 0; k < count; k++) out.push(renderBlock(newBlocks[ni++], newEnv.references));
-      oi += count;
-      continue;
-    }
-    // نجمع سلسلة حذف/إضافة متجاورة ونزاوج عناصرها ككتل «معدّلة»
-    const removed: Block[] = [];
-    const added: Block[] = [];
-    while (c < changes.length && (changes[c].added || changes[c].removed)) {
-      const cc = changes[c];
-      const n = cc.count ?? cc.value.length;
-      for (let k = 0; k < n; k++) {
-        if (cc.removed) removed.push(oldBlocks[oi++]);
-        else added.push(newBlocks[ni++]);
-      }
-      c++;
-    }
-    c--;
-    // مزاوجة الكتل من النوع نفسه بالترتيب؛ ما تبقّى يُعرض حذفاً أو إضافةً
-    let r = 0;
-    for (const a of added) {
-      const j = removed.findIndex((o, idx) => idx >= r && o.type === a.type);
-      if (j === -1) {
-        emitAdded(a);
-        continue;
-      }
-      while (r < j) emitRemoved(removed[r++]);
-      emitModified(removed[r++], a);
-    }
-    while (r < removed.length) emitRemoved(removed[r++]);
+  // كل كتلة معدَّلة تُزاوَج بأشبه كتلة من نوعها في الجهة الأخرى، لا بالتالية في الترتيب
+  for (const s of alignSteps(blockSide(oldBlocks), blockSide(newBlocks), true)) {
+    if (s.kind === 'eq') out.push(renderBlock(newBlocks[s.a], newEnv.references));
+    else if (s.kind === 'pair') emitModified(oldBlocks[s.r], newBlocks[s.a]);
+    else if (s.kind === 'added') emitAdded(newBlocks[s.a]);
+    else emitRemoved(oldBlocks[s.r]);
   }
 
   return { html: out.join('\n').replace(MARKERS, ''), stats };
@@ -500,7 +797,8 @@ function sbsRow(kind: 'eq' | 'added' | 'removed' | 'modified', oldHtml?: string,
 
 /**
  * المقارنة جنباً إلى جنب: الكتل بالمطابقة نفسها، كل كتلة صف؛ في الكتلة المعدّلة تُعلَّم الكلمات
- * المحذوفة في جهتها القديمة والمضافة في الجديدة، والجدول المعدَّل جدولان يُعلَّم في كلٍّ صفوفه.
+ * المحذوفة في جهتها القديمة والمضافة في الجديدة، والجدول المعدَّل جدولان يُعلَّم في كلٍّ صفوفه،
+ * والقائمة المعدَّلة قائمتان يُعلَّم في كلٍّ بنوده.
  */
 function renderSplit(md: MarkdownIt, oldText: string, newText: string, env: RenderEnv, granularity: Granularity): DiffRenderResult {
   const oldEnv: RenderEnv = { ...env };
@@ -525,6 +823,11 @@ function renderSplit(md: MarkdownIt, oldText: string, newText: string, env: Rend
       const right = renderTableDiff(md, o, n, env, both, words, 'new');
       if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));
     }
+    if (LIST_BLOCK.test(o.type) && o.type === n.type) {
+      const left = renderListDiff(md, o, n, env, both, words, 'old');
+      const right = renderListDiff(md, o, n, env, both, words, 'new');
+      if (left !== undefined && right !== undefined) return out.push(sbsRow('modified', left, right, n.start));
+    }
     if (words && o.type === n.type && !wholeBlock(n)) {
       const left = markersToHtml(render(markSide(o.src, n.src, 'old'), both, { lineOffset: o.start, noLines: true }));
       const right = markersToHtml(render(markSide(o.src, n.src, 'new'), both, { lineOffset: n.start }));
@@ -533,45 +836,15 @@ function renderSplit(md: MarkdownIt, oldText: string, newText: string, env: Rend
     out.push(sbsRow('modified', oldHtml(o), newHtml(n), n.start));
   };
 
-  const changes = diffArrays(oldBlocks.map((b) => normalize(b.src)), newBlocks.map((b) => normalize(b.src)));
-  let oi = 0;
-  let ni = 0;
-  for (let c = 0; c < changes.length; c++) {
-    const ch = changes[c];
-    const count = ch.count ?? ch.value.length;
-    if (!ch.added && !ch.removed) {
-      for (let k = 0; k < count; k++) out.push(sbsRow('eq', oldHtml(oldBlocks[oi++]), newHtml(newBlocks[ni++])));
-      continue;
-    }
-    const removed: Block[] = [];
-    const added: Block[] = [];
-    while (c < changes.length && (changes[c].added || changes[c].removed)) {
-      const cc = changes[c];
-      const k = cc.count ?? cc.value.length;
-      for (let i = 0; i < k; i++) {
-        if (cc.removed) removed.push(oldBlocks[oi++]);
-        else added.push(newBlocks[ni++]);
-      }
-      c++;
-    }
-    c--;
-    let r = 0;
-    for (const a of added) {
-      const j = removed.findIndex((o, idx) => idx >= r && o.type === a.type);
-      if (j === -1) {
-        stats.added++;
-        out.push(sbsRow('added', undefined, newHtml(a), a.start));
-        continue;
-      }
-      while (r < j) {
-        stats.removed++;
-        out.push(sbsRow('removed', oldHtml(removed[r++])));
-      }
-      modified(removed[r++], a);
-    }
-    while (r < removed.length) {
+  for (const s of alignSteps(blockSide(oldBlocks), blockSide(newBlocks), true)) {
+    if (s.kind === 'eq') out.push(sbsRow('eq', oldHtml(oldBlocks[s.r]), newHtml(newBlocks[s.a])));
+    else if (s.kind === 'pair') modified(oldBlocks[s.r], newBlocks[s.a]);
+    else if (s.kind === 'added') {
+      stats.added++;
+      out.push(sbsRow('added', undefined, newHtml(newBlocks[s.a]), newBlocks[s.a].start));
+    } else {
       stats.removed++;
-      out.push(sbsRow('removed', oldHtml(removed[r++])));
+      out.push(sbsRow('removed', oldHtml(oldBlocks[s.r])));
     }
   }
   return { html: `<div class="sbs">${out.join('\n').replace(MARKERS, '')}</div>`, stats };

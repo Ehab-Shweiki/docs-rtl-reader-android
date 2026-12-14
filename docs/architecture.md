@@ -89,7 +89,11 @@ long press). Back pops it and restores the scroll position.
 
 **Compare.** A `Diff` location names two revisions (and two paths, for renames). The
 viewer fetches both sides and renders one document: Markdown as a rendered diff with
-word marks, code as a unified diff with intra-line marks.
+word marks, code as a unified diff with intra-line marks. Markdown blocks are matched
+first; between unchanged blocks, a changed block is paired with the block of its kind in
+the other version that shares the most words with it (`alignSteps` in
+[diff.ts](../web/src/core/diff.ts)), a changed table is compared row by row and a changed
+list item by item.
 
 **Sign in.** *Sign in with GitHub*: `GitHubAuth` asks GitHub for a short code, the
 user types it on GitHub in the browser, and the app asks every few seconds until the
