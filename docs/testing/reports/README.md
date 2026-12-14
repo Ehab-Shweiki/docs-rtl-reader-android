@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-14 | P5.1 | not changed | 149 pass (not changed); desktop 12 pass (all new); the desktop app run on 4 files under Xvfb | - | MT-296 - MT-305 **not run**: nobody has used the app on Windows yet; the Windows CI job starts with this push | [P5.1](2026-12-14-p5.1.md) |
+| this commit | 2026-12-14 | P5.1 | not changed | not changed | - | records only: the first run of the Windows CI job, green in both drawing modes, MSI built | [Windows](2026-12-14-p5.1.md#windows) |
+| `070883d` | 2026-12-14 | P5.1 | not changed | 149 pass (not changed); desktop 12 pass (all new); the desktop app run on 4 files under Xvfb | - | MT-296 - MT-305 **not run**: nobody has used the app on Windows yet | [P5.1](2026-12-14-p5.1.md) |
 | `d87a446` | 2026-12-14 | release 0.3.0 | not changed | not changed | - | records only | - |
 | `638995e` | 2026-12-14 | P4.17 | 87 pass (5 new), 45 browser checks (1 new) | 149 pass (not changed) | not run (the emulator was not used) | MT-292 - MT-295 **not run**: the emulator was not used | [P4.17](2026-12-14-p4.17.md) |
 | `bcab2c5` | 2026-12-14 | P4.5 | not changed (the extension: 41 pass, 23 new; its VS Code integration test, 16 cases, pass) | not changed | - | MT-289 - MT-291 **not run** (the extension's side preview in VS Code) | [P4.5](2026-12-14-p4.5.md) |
