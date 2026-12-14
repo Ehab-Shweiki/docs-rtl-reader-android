@@ -2,8 +2,8 @@
 
 # Phase 4: polish
 
-> Status: 🔄 started on 2026-12-10 at the owner's request, while the owner's run of phase 3
-> on a device and on the real GitHub is still to come. Every step is built to the rules of
+> Status: ✅ built from 2026-12-10 to 2026-12-14 at the owner's request, and released as
+> 0.3.0; the owner's run of phase 3 on a device and on the real GitHub is still to come. Every step is built to the rules of
 > [ADR-0007](../adr/0007-windows-desktop-is-a-target.md): the app is meant to move to
 > Windows desktop later ([phase 5](phase-5-desktop.md)).
 
@@ -32,7 +32,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 ## Exit criteria
 
 - The steps above done, each with its records. ✅ (2026-12-14)
-- Version 0.3.0 published. ⬜
+- Version 0.3.0 published. ✅ (2026-12-14, by the release workflow from its release commit)
 
 ## Plan changes
 
@@ -57,7 +57,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-14 | P4.17 | `balanceHtml` (an unclosed tag closed at the end of its block, a stray closing tag dropped, a container carried to the next cell of its side) on every cell side by side and on every changed block inline; *Comparison layout* in the ⋮ of a comparison, three choices (`DIFF_LAYOUTS`, shared with *Settings*), the margin-bars toggle removed from it; 5 Node tests, a browser check of a wrapped file side by side |
+| this commit | 2026-12-14 | release | 0.3.0: `versionName` 0.3.0, `versionCode` 4, the notes [0.3.0.md](../releases/0.3.0.md); the release workflow publishes it from this commit |
+| `638995e` | 2026-12-14 | P4.17 | `balanceHtml` (an unclosed tag closed at the end of its block, a stray closing tag dropped, a container carried to the next cell of its side) on every cell side by side and on every changed block inline; *Comparison layout* in the ⋮ of a comparison, three choices (`DIFF_LAYOUTS`, shared with *Settings*), the margin-bars toggle removed from it; 5 Node tests, a browser check of a wrapped file side by side |
 | `bcab2c5` | 2026-12-14 | P4.5 | the records of the carry; the code is `d04c2d9` in [markdown-rtl-diff](https://github.com/Ehab-Shweiki/markdown-rtl-diff): `markersToHtml` (the image description), `githubSlug`, `renderTableDiff`, `alignSteps`, `renderListDiff` without the side-by-side branches, the styles of rows and items in `preview.css`, 23 tests, every `test/*.test.ts` built |
 | `388a2b7` | 2026-12-14 | P4.13 | `alignSteps` (likeness of words, the most alike pairs without crossing, what is left in place when it has the same shape) for the blocks of a comparison, inline and side by side; `renderListDiff`: a changed list item by item, with the numbers, the lines in the new file and a task's box kept; the bars and colours of an item in `viewer.css`; the check of the comparison sample asks for each item and the renamed heading |
 | `92b903b` | 2026-12-14 | P4.16 | `LocalFiles` (clean names, safe paths, a free name against git and local files, write through a temporary file, list, read, binary, delete with empty folders) and `RepoStorage.localDir` in `core`; `Location.File.local`; `RepoManager` keeps and deletes `local/<dirName>`; the viewer's `~local` revision; *Add local files…* (the system picker) and the delete button in the files screen; the badge, the note bar and the delete item in the viewer, without history, comparison or comments; links to a local file; the local part of *Storage location* |

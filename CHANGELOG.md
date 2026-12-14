@@ -4,7 +4,10 @@ Changes that a user or a developer of the app can notice, newest first. The form
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); entries of a version
 in progress are grouped by [step](docs/roadmap/README.md).
 
-## [Unreleased] - phase 4: polish
+## [0.3.0] - 2026-12-14, phase 4: polish
+
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
 
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.

@@ -70,6 +70,7 @@ time (copy the last file); *what was not tried yet* is the honest list from
 
 | Version | Notes | Status |
 | --- | --- | --- |
+| 0.3.0 | [0.3.0.md](0.3.0.md) | phase 4 (P4.1 - P4.17); published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch |
 | 0.2.1 | [0.2.1.md](0.2.1.md) | phase 3 up to P3.15; published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch (the automatic path) |
 | 0.2.0 | [0.2.0.md](0.2.0.md) | published by the owner, tag `v0.2.0` on `4239d08` (phase 3 up to P3.10, the GitHub App's client id and slug in the build) |
 | 0.1.1 | no notes file (published before this folder) | published by the owner, tag `v0.1.1` on `ff41742` (phase 3 up to P3.6); the APK inside still says versionName 0.1.0 |
