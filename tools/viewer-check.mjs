@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -96,12 +97,27 @@ const FILES = {
 };
 FILES['old/docs/guide.md'] = FILES['docs/guide.md'].replace('ولها سطر ثانٍ.', 'ولها سطر قديم.').replace('فقرة أخيرة.\n', '').replace('| أ | 1 |\n', '| أ | 1 |\n| ب | 2 |\n');
 
+/** النسخة الأولى من ملف في git، أو undefined إن لم يكن السجل كاملاً (استنساخ سطحي). */
+function firstVersion(file) {
+  try {
+    const added = execFileSync('git', ['log', '--diff-filter=A', '--format=%H', '--', file], { cwd: root, encoding: 'utf8' }).trim().split('\n').pop();
+    return added ? execFileSync('git', ['show', `${added}:${file}`], { cwd: root, encoding: 'utf8' }) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const repo = /^\/repo\/r1\/([^/]+)\/(.+)$/.exec(decodeURIComponent(url.pathname));
   if (repo) {
     // ملفات العيّنات تُقرأ من المستودع نفسه، بأنواعها (الصور)
     if (repo[2].startsWith('samples/') && !repo[2].includes('..')) {
+      // «old» لملف المقارنة: نسخته الأولى من git (الكوميت الذي أضافه)
+      if (repo[1] === 'old') {
+        const text = firstVersion(repo[2]);
+        return text === undefined ? res.writeHead(404).end() : res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(text);
+      }
       const file = path.join(root, repo[2]);
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
       const mime = { '.svg': 'image/svg+xml', '.png': 'image/png' }[path.extname(file)] ?? 'text/plain; charset=utf-8';
@@ -774,6 +790,43 @@ await check('a wide diagram scrolls rather than shrinking past half, a broken on
   await open({ kind: 'markdown', path: 'samples/09-forced-ltr.md' });
   assert.equal(await page.locator('#content').getAttribute('dir'), 'ltr', 'dir: ltr in the front matter wins over Arabic text');
   assert.equal(await page.locator('details.front-matter').count(), 1, 'the front matter is shown folded at the top');
+});
+
+await check('the two versions of the sample to compare: every kind of change shown, formulas and diagrams drawn on both sides', async () => {
+  const before = firstVersion('samples/10-compare.md');
+  const now = fs.readFileSync(path.join(root, 'samples/10-compare.md'), 'utf8');
+  if (before === undefined || before === now) {
+    console.log('# skipped: samples/10-compare.md has one version here');
+    return;
+  }
+  for (const layout of ['inline', 'split']) {
+    await open({ kind: 'mdDiff', path: 'samples/10-compare.md', baseRev: 'old', basePath: 'samples/10-compare.md', style: diffStyle(layout) });
+    await page.waitForFunction(() => {
+      const all = document.querySelectorAll('.mermaid-block').length;
+      return all > 0 && all === document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error').length;
+    }, null, { timeout: 30000 });
+    const d = await page.evaluate(() => ({
+      errors: document.querySelectorAll('.katex-error, .mermaid-error, .math-failed, .mermaid-failed').length,
+      ins: Array.from(document.querySelectorAll('ins.diff-ins')).map((e) => e.textContent),
+      del: Array.from(document.querySelectorAll('del.diff-del')).map((e) => e.textContent),
+      added: Array.from(document.querySelectorAll('.diff-added, .sbs-add')).map((e) => e.textContent),
+      removed: Array.from(document.querySelectorAll('.diff-removed, .sbs-del')).map((e) => e.textContent),
+      rows: document.querySelectorAll('tr.diff-removed, tr.diff-added, tr.diff-mod').length,
+      diagrams: document.querySelectorAll('.mermaid-svg').length,
+      formulas: document.querySelectorAll('.math-display.math-done').length,
+    }));
+    assert.equal(d.errors, 0, `${layout}: no error`);
+    assert.ok(d.ins.some((t) => t.includes('المستندات')) && d.del.some((t) => t.includes('الملفات')), `${layout}: a changed word marked in its line`);
+    const gone = [...d.del, ...d.removed].join('\n');
+    const came = [...d.ins, ...d.added].join('\n');
+    // القائمة كتلة واحدة تُقارَن بكلماتها (لا بنداً ببند كصفوف الجدول): يُعلَّم المحذوف والمضاف داخلها
+    assert.ok(gone.includes('سيُحذف') && came.includes('أُضيف'), `${layout}: the removed item's words and the added item's words marked`);
+    assert.ok(d.rows >= 2, `${layout}: the table changed row by row`);
+    assert.ok(gone.includes('هذه الفقرة كلها') && came.includes('هذه الفقرة لم تكن'), `${layout}: a paragraph removed and one added`);
+    assert.ok(d.diagrams >= 2, `${layout}: the old and the new diagram drawn`);
+    assert.ok(d.formulas >= 2, `${layout}: the old and the new formula drawn`);
+    if (shots) await page.screenshot({ path: path.join(shots, `s-10-compare-${layout}.png`), fullPage: true });
+  }
 });
 
 assert.deepEqual(errors, [], 'page errors');

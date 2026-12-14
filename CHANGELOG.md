@@ -20,6 +20,8 @@ move to Windows desktop.
 - A **broken diagram shows where it broke**: its line and a caret under the place, not only the first
   line of the message.
 - An **English item in an Arabic list** (or the reverse) keeps its bullet inside the page.
+- `samples/10-compare.md` has **two versions**, with every kind of change, to try the comparison; the
+  viewer check compares them inline and side by side.
 
 ### P4.11 Find in the open file
 
