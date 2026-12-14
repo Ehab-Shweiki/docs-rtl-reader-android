@@ -5,7 +5,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,6 +32,7 @@ import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
 import io.github.ehabshweiki.docsreader.core.GitHubException
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.withGit
+import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
@@ -376,15 +379,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         repo.resolveCommit(ref) != null -> ref
                         else -> currentRev
                     }
+                    val anchor = target.optString("anchor").takeIf { it.isNotEmpty() }
+                    val line = target.optInt("line", -1).takeIf { it > 0 }
+                    val lineEnd = target.optInt("lineEnd", -1).takeIf { it > 0 }
                     when (repo.pathType(rev ?: entry.branch, path)) {
                         PathType.DIR -> Location.Dir(repoId, path, rev)
-                        PathType.FILE -> Location.File(
-                            repoId, path, rev,
-                            anchor = target.optString("anchor").takeIf { it.isNotEmpty() },
-                            line = target.optInt("line", -1).takeIf { it > 0 },
-                            lineEnd = target.optInt("lineEnd", -1).takeIf { it > 0 },
-                        )
-                        PathType.NONE -> null
+                        PathType.FILE -> Location.File(repoId, path, rev, anchor = anchor, line = line, lineEnd = lineEnd)
+                        // ليس في git: ملف محلي أُضيف باليد، على رأس الفرع وحده (لا نسخة قديمة له)
+                        PathType.NONE -> repos.local(repoId)?.takeIf { rev == null }?.let { local ->
+                            when {
+                                local.isFile(path) -> Location.File(repoId, path, anchor = anchor, line = line, lineEnd = lineEnd, local = true)
+                                local.isDir(path) -> Location.Dir(repoId, path)
+                                else -> null
+                            }
+                        }
                     }
                 }
                 if (target2 == null) {
@@ -1153,6 +1161,83 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** للعارض: المستودع المفتوح بالمعرّف (يُستدعى من خيط الشبكة في WebView). */
     fun repoForViewer(id: String): GitRepo? = repos.get(id)
+
+    // ───────── الملفات المحلية (خارج git) ─────────
+
+    /** يزيد كلما أُضيف ملف محلي أو حُذف، فتعيد الشاشات قراءة ما تعرضه. */
+    private val _localChanges = MutableStateFlow(0)
+    val localChanges: StateFlow<Int> = _localChanges
+
+    /**
+     * ما يطلبه العارض لملف محلي (`~local`): الملف المحلي، وإلا الملف نفسه في git على رأس الفرع، فيرى
+     * المستند المحلي صور المستودع وملفاته. يُستدعى خارج الخيط الرئيسي.
+     */
+    fun readLocal(repoId: String, path: String): ByteArray? {
+        repos.local(repoId)?.read(path)?.let { return it }
+        val entry = repoEntry(repoId) ?: return null
+        return runCatching { repos.get(repoId)?.readFile(entry.branch, path) }.getOrNull()
+    }
+
+    /**
+     * ينسخ ملفات اختارها المستخدم من جهازه إلى [dir] في المستودع، خارج git. اسم يأخذه ملف محلي أو
+     * مجلد أو ملف في git يُعطى رقماً، فلا يُكتب فوق شيء ولا يُخفى ملف من git.
+     */
+    fun addLocalFiles(repoId: String, dir: String, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val entry = repoEntry(repoId) ?: return
+        val files = repos.local(repoId) ?: return
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            val (added, failed) = withContext(Dispatchers.IO) {
+                val git = repos.get(repoId)
+                val taken = { p: String ->
+                    files.isFile(p) || files.isDir(p) ||
+                        (git != null && runCatching { git.pathType(entry.branch, p) != PathType.NONE }.getOrDefault(false))
+                }
+                val added = ArrayList<String>()
+                val failed = ArrayList<String>()
+                for (uri in uris) {
+                    val raw = displayName(uri) ?: uri.lastPathSegment.orEmpty()
+                    val name = LocalFiles.cleanName(raw)
+                    if (name == null) {
+                        failed += raw
+                        continue
+                    }
+                    val path = LocalFiles.freePath(dir, name, taken)
+                    val ok = runCatching {
+                        resolver.openInputStream(uri)?.use { files.add(path, it) } ?: error("no stream")
+                    }.isSuccess
+                    if (ok) added += path else failed += name
+                }
+                added to failed
+            }
+            _localChanges.update { it + 1 }
+            when {
+                failed.isNotEmpty() -> message(str(R.string.local_add_failed, failed.joinToString("، ")))
+                added.size == 1 -> navigate(Location.File(repoId, added.single(), local = true))
+                else -> message(str(R.string.local_added, added.size))
+            }
+        }
+    }
+
+    private fun displayName(uri: Uri): String? = runCatching {
+        getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+
+    /** يحذف ملفاً محلياً من الجهاز؛ والتبويب المفتوح عليه يعود خطوة. */
+    fun deleteLocalFile(repoId: String, path: String) {
+        val files = repos.local(repoId) ?: return
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { files.delete(path) }
+            _localChanges.update { it + 1 }
+            if (!ok) return@launch
+            message(str(R.string.local_deleted, path.substringAfterLast('/')))
+            val at = activeTab?.location
+            if (at is Location.File && at.local && at.repoId == repoId && at.path == path && !back()) replace(Location.Dir(repoId))
+        }
+    }
 
     private companion object {
         const val MAX_COMMITS_READ = 20

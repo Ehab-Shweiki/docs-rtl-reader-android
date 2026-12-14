@@ -228,7 +228,7 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
         )
     }
     storageFor?.let { repo ->
-        StorageDialog(repo, vm.repos.dirFor(repo), onCopy = vm::copyToClipboard, onDismiss = { storageFor = null })
+        StorageDialog(repo, vm.repos.dirFor(repo), vm.repos.localDirFor(repo), onCopy = vm::copyToClipboard, onDismiss = { storageFor = null })
     }
     moveFor?.let { repo ->
         MoveToFolderDialog(

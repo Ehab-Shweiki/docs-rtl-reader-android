@@ -9,6 +9,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.16 Local files added by hand
+
+- **Add local files…** in the ⋮ of a repository's folder: files picked from the device are copied
+  into that folder on this device only, **outside git and its history**. A name taken by a file in
+  git or another local file gets a number; nothing is overwritten.
+- A local file shows with the badge **Local · no history**, in its folder and in the viewer, and
+  opens with the viewer's features (its links and images reach the repository's files). It has no
+  history, comparison or comments, stays through updates and branch changes, and is deleted from its
+  row or its ⋮, or with the repository.
+- *Storage location* shows the local files' folder, size and count.
+
 ### P4.15 Where a repository is kept
 
 - **Storage location** in a repository's menu (on the home screen, and in the new ⋮ of its files):

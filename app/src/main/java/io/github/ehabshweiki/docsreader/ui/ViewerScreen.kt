@@ -55,6 +55,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,6 +121,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
     val webView = remember(env.tab.id) { env.pool.get(env.tab.id) }
     val ui = webView.ui
+    // ملف محلي أُضيف باليد خارج git: لا تاريخ له ولا مقارنة ولا تعليق
+    val isLocal = loc is Location.File && loc.local
+    val localChanges by vm.localChanges.collectAsStateWithLifecycle()
+    var deleteLocal by remember(loc) { mutableStateOf(false) }
     val isMarkdown = FileKinds.isMarkdown(path)
     val direction = ViewerRequests.direction(env.state, repo.id, path)
     var sinceRead by remember(loc) { mutableStateOf<ReadMark?>(null) }
@@ -132,10 +137,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     // بناء طلب العرض (قراءة من Git خارج الخيط الرئيسي) ثم عرضه
     val dark = LocalDarkTheme.current
-    LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt, dark) {
+    LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt, dark, if (isLocal) localChanges else 0) {
         val spec: ViewerSpec? = withContext(Dispatchers.IO) {
             val git = vm.repos.get(repo.id) ?: return@withContext null
-            ViewerRequests.build(env.state, git, repo, loc, env.tab.current.scrollY, labels, dark)
+            ViewerRequests.build(env.state, git, repo, loc, env.tab.current.scrollY, labels, dark, local = if (isLocal) vm.repos.local(repo.id) else null)
         }
         if (spec == null) {
             ui.loading = false
@@ -166,7 +171,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         val onGitHub: Set<Pair<CommentTarget, Long?>> = fileRemote.map { it.target to it.id }.toSet()
         allComments.filter { c -> c.repoId == repo.id && c.path == path && c.sent?.let { (it.target to it.remoteId) in onGitHub } != true }
     }
-    val commentable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true && !(loc is Location.Diff && loc.deleted)
+    val commentable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true && !(loc is Location.Diff && loc.deleted) && !isLocal
     var marks by remember(loc) { mutableStateOf<List<CommentMark>>(emptyList()) }
     var remoteMarks by remember(loc) { mutableStateOf<List<RemoteMark>>(emptyList()) }
     var editing by remember(loc) { mutableStateOf<Comment?>(null) }
@@ -217,7 +222,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     // تعليقات الـ commit المعروض تُقرأ من GitHub مرة (بصمت إن لم يكن اتصال)
     LaunchedEffect(shown?.commit, env.state.account?.login) {
-        shown?.let { vm.readCommitComments(repo.id, it.commit) }
+        shown?.takeIf { !isLocal }?.let { vm.readCommitComments(repo.id, it.commit) }
     }
 
     // بعد كل عرض وكلما تغيّرت التعليقات: تُحسب مواضعها على النسخة المعروضة وتُرسم
@@ -269,7 +274,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     val subtitle = when (loc) {
         is Location.Diff -> stringResource(R.string.compare_with_label, loc.baseLabel ?: shortSha(loc.baseRev).ifEmpty { "∅" })
-        else -> joinParts(repo.name, rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', ""))
+        else -> joinParts(repo.name, if (isLocal) stringResource(R.string.local_badge) else rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', ""))
     }
 
     // قائمة الملفات الجانبية: للمقارنة بين نسختين، وفي الشاشة الواسعة (لوح أو سطح مكتب) لا في الهاتف
@@ -289,7 +294,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
     }
     val details = commitDetails(
-        vm, repo.id, shown?.commit,
+        vm, repo.id, shown?.commit?.takeIf { !isLocal },
         listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to path) +
             (if (loc is Location.Diff && loc.baseRev == null) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: "∅")) else emptyList()),
         compareRev = (loc as? Location.Diff)?.baseRev,
@@ -318,8 +323,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                 IconButton(onClick = { webView.gotoChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.next_change)) }
             } else {
                 if (findable) IconButton(onClick = { findOpen = true; findFocus = true }) { Icon(Icons.Filled.Search, stringResource(R.string.find_in_file)) }
-                else IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
-                IconButton(onClick = { picker = true }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, stringResource(R.string.compare_with)) }
+                else if (!isLocal) IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
+                if (!isLocal) IconButton(onClick = { picker = true }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, stringResource(R.string.compare_with)) }
             }
             if (isMarkdown && !(loc is Location.File && loc.asSource) && !(loc is Location.Diff && loc.asText)) {
                 Box {
@@ -351,8 +356,11 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                     onClick = { menu = false; vm.replace(loc.copy(asSource = !loc.asSource)) },
                                 )
                             }
-                            if (findable) {
+                            if (findable && !isLocal) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
+                            }
+                            if (isLocal) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.delete_local_file)) }, onClick = { menu = false; deleteLocal = true })
                             }
                         }
                         is Location.Diff -> {
@@ -386,7 +394,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         else -> Unit
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; copyText(context, path) })
-                    webUrl(repo, rev ?: repo.branch, path)?.let { url ->
+                    webUrl(repo, rev ?: repo.branch, path)?.takeIf { !isLocal }?.let { url ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.share_link)) }, onClick = { menu = false; share(context, url) })
                     }
                 }
@@ -394,6 +402,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         },
     ) {
         if (loc is Location.Diff) DiffInfoBar(ui.stats, ui.loading)
+        if (isLocal) LocalFileBar()
         sinceRead?.let { mark ->
             Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -615,6 +624,39 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     if (picker) {
         ComparePicker(env, repo, loc, path, rev) { picker = false }
     }
+    if (deleteLocal) {
+        DeleteLocalDialog(baseName(path), onDismiss = { deleteLocal = false }) {
+            deleteLocal = false
+            vm.deleteLocalFile(repo.id, path)
+        }
+    }
+}
+
+/** شريط تحت عنوان الملف المحلي: أنه أُضيف باليد خارج git، فلا تاريخ له ولا مقارنة ولا تعليق. */
+@Composable
+private fun LocalFileBar() {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            LocalBadge()
+            Text(
+                "  " + stringResource(R.string.local_file_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+    }
+}
+
+/** تأكيد حذف ملف محلي: لا نسخة له في git فلا يعود. */
+@Composable
+fun DeleteLocalDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_local_file)) },
+        text = { Text(stringResource(R.string.delete_local_confirm, name)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

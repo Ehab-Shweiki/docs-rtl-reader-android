@@ -46,7 +46,7 @@ class DocsApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        repos = RepoManager(RepoStorage.reposRoot(filesDir))
+        repos = RepoManager(RepoStorage.reposRoot(filesDir), RepoStorage.localRoot(filesDir))
         store = StateStore(File(filesDir, "state.json"))
         tokens = TokenStore(File(filesDir, "account.bin"))
         comments = CommentStore(File(filesDir, "comments.json"))

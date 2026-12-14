@@ -61,6 +61,8 @@ sealed interface Location {
         val asSource: Boolean = false,
         /** نص بحث فُتح الملف منه (نتيجة البحث في الملفات): يُبحث عنه داخل الملف فور عرضه. */
         val find: String? = null,
+        /** ملف محلي أضافه المستخدم بيده خارج git ([LocalFiles]): لا نسخة له ولا تاريخ ([rev] null). */
+        val local: Boolean = false,
     ) : Location
 
     /** مقارنة ملف بنسخة أخرى. baseRev = null يعني أن الملف مضاف (لا أصل له). */

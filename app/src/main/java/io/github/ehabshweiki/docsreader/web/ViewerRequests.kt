@@ -6,6 +6,7 @@ import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.FileKind
 import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.SearchOptions
@@ -70,6 +71,8 @@ object ViewerRequests {
         scrollY: Int,
         labels: JSONObject,
         dark: Boolean = false,
+        /** الملفات المحلية للمستودع، لملف فُتح بـ `local`. */
+        local: LocalFiles? = null,
     ): ViewerSpec? {
         val s = state.settings
         val json = JSONObject()
@@ -87,6 +90,29 @@ object ViewerRequests {
         entry.remote?.let { json.put("repo", JSONObject().put("host", it.host).put("owner", it.owner).put("name", it.name)) }
             ?: json.put("repo", JSONObject())
 
+        // ملف محلي: يقرؤه العارض بالمرجع ~local، ولا commit له ولا نسخة («آخر قراءة» والتعليق لا يُعرضان)
+        if (location is Location.File && location.local) {
+            val files = local?.takeIf { it.isFile(location.path) } ?: return null
+            val kind = FileKinds.kind(location.path) { files.isBinary(location.path) }
+            val dir = direction(state, entry.id, location.path)
+            json.put("kind", when (kind) {
+                FileKind.MARKDOWN -> if (location.asSource) "code" else "markdown"
+                FileKind.IMAGE -> "image"
+                FileKind.BINARY -> "binary"
+                FileKind.CODE -> "code"
+            })
+                .put("path", location.path)
+                .put("rev", LocalFiles.REV)
+                .put("direction", dir.name.lowercase())
+                .put("tableWidths", tableWidths(state, entry.id, location.path))
+            location.anchor?.let { json.put("anchor", it) }
+            location.line?.let { json.put("line", it) }
+            location.lineEnd?.let { json.put("lineEnd", it) }
+            location.find?.takeIf { it.isNotBlank() }?.let { json.put("find", findJson(it, s.searchOptions)) }
+            // وقت التعديل في المفتاح: ملف استُبدل بآخر يُعرض من جديد
+            val stamp = java.io.File(files.root, location.path).lastModified()
+            return ViewerSpec("$location|local|$stamp|$dir|${viewKey(s)}", json, kind, LocalFiles.REV, null)
+        }
         return when (location) {
             is Location.File -> {
                 val commit = repo.resolveCommit(location.rev ?: entry.branch)?.name ?: return null

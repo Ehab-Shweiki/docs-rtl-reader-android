@@ -2,6 +2,8 @@
 
 package io.github.ehabshweiki.docsreader.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -26,7 +28,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.SdStorage
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -95,6 +99,8 @@ internal data class DirRow(
     val removed: Int? = null,
     /** الاسم السابق لملف أُعيدت تسميته: بدايته في المقارنة. */
     val oldPath: String? = null,
+    /** ملف أو مجلد محلي أُضيف باليد خارج git ([LocalFiles]). */
+    val local: Boolean = false,
 )
 
 private class DirData(val rows: List<DirRow>, val tip: String?, val totals: Pair<Int, Int>?, val changedFiles: Int)
@@ -118,9 +124,16 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
     val s = env.state.settings
     var branchDialog by remember { mutableStateOf(false) }
     var storageDialog by remember { mutableStateOf(false) }
+    var deleteLocal by remember { mutableStateOf<DirRow?>(null) }
     val context = LocalContext.current
+    // الملفات المحلية على رأس الفرع وحده، لا في commit قديم ولا في مقارنة
+    val showLocal = loc.rev == null && !loc.mark
+    val localChanges by vm.localChanges.collectAsStateWithLifecycle()
+    val pickLocal = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        vm.addLocalFiles(repo.id, loc.path, uris)
+    }
 
-    val data by produceState<DirData?>(null, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
+    val data by produceState<DirData?>(null, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter, if (showLocal) localChanges else 0) {
         value = withContext(Dispatchers.IO) {
             val git = vm.repos.get(repo.id) ?: return@withContext DirData(emptyList(), null, null, 0)
             val tip = git.resolveCommit(rev)?.name
@@ -165,6 +178,17 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                         val inside = under(dir)
                         val t = totals(inside)
                         rows += DirRow(rel.substringBefore('/'), dir, EntryKind.DIR, ChangeKind.DELETED, ghost = true, files = inside.size, added = t?.first, removed = t?.second)
+                    }
+                }
+            }
+            // الملفات المحلية في هذا المجلد؛ ومجلد محلي ليس في git يظهر مجلداً
+            if (showLocal) {
+                val inGit = rows.mapTo(HashSet()) { it.path }
+                for (le in vm.repos.local(repo.id)?.list(loc.path).orEmpty()) {
+                    if (le.isDir) {
+                        if (le.path !in inGit) rows += DirRow(le.name, le.path, EntryKind.DIR, local = true)
+                    } else if (!filtering || matches(le.path)) {
+                        rows += DirRow(le.name, le.path, EntryKind.FILE, local = true)
                     }
                 }
             }
@@ -272,6 +296,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             FilesOptions(env, withViewToggle = false, withCounts = loc.mark)
             RepoMenu(
                 onBranch = if (loc.rev == null) ({ branchDialog = true }) else null,
+                onAddLocal = if (showLocal) ({ pickLocal.launch(arrayOf("*/*")) }) else null,
                 onStorage = { storageDialog = true },
             )
         },
@@ -382,13 +407,19 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 Text(stringResource(if (s.fileFilter != FileFilterMode.ALL) R.string.filter_none else R.string.empty_dir))
             }
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
-                items(d.rows, key = { (if (it.ghost) "g:" else "") + it.path }) { e ->
-                    DirRowItem(e, loc.mark, s.showLineCounts, null, openRow)
+                items(d.rows, key = { (if (it.ghost) "g:" else if (it.local) "l:" else "") + it.path }) { e ->
+                    DirRowItem(e, loc.mark, s.showLineCounts, null, openRow, onDelete = { deleteLocal = it })
                 }
             }
         }
     }
-    if (storageDialog) StorageDialog(repo, vm.repos.dirFor(repo), onCopy = vm::copyToClipboard, onDismiss = { storageDialog = false })
+    if (storageDialog) StorageDialog(repo, vm.repos.dirFor(repo), vm.repos.localDirFor(repo), onCopy = vm::copyToClipboard, onDismiss = { storageDialog = false })
+    deleteLocal?.let { e ->
+        DeleteLocalDialog(e.name, onDismiss = { deleteLocal = null }) {
+            deleteLocal = null
+            vm.deleteLocalFile(repo.id, e.path)
+        }
+    }
     if (branchDialog) {
         BranchDialog(env, repo, onDismiss = { branchDialog = false }) { b ->
             vm.switchBranch(repo.id, b)
@@ -407,6 +438,7 @@ private fun rowTarget(repoId: String, loc: Location.Dir, e: DirRow, rootLabel: S
         // في شجرة commit: الملف الذي تغيّر يُفتح مقارنةً مباشرة بما قبله؛ وبلا مقارنة من «عرض هذه النسخة»
         (e.kind == EntryKind.FILE || e.kind == EntryKind.SYMLINK) && loc.mark && e.change != null ->
             Location.Diff(repoId, e.path, loc.rev, baseRev = loc.base, basePath = e.oldPath ?: e.path, baseLabel = baseLabel)
+        e.local && e.kind == EntryKind.FILE -> Location.File(repoId, e.path, local = true)
         e.kind == EntryKind.FILE || e.kind == EntryKind.SYMLINK -> Location.File(repoId, e.path, loc.rev)
         else -> null
     }
@@ -414,7 +446,15 @@ private fun rowTarget(repoId: String, loc: Location.Dir, e: DirRow, rootLabel: S
 
 /** صف في الشجرة أو في نتائج البحث. [parent]: مجلده داخل المسار المفتوح، يُعرض في النتائج وحدها. */
 @Composable
-internal fun DirRowItem(e: DirRow, mark: Boolean, showCounts: Boolean, parent: String?, open: (DirRow, newTab: Boolean) -> Unit) {
+internal fun DirRowItem(
+    e: DirRow,
+    mark: Boolean,
+    showCounts: Boolean,
+    parent: String?,
+    open: (DirRow, newTab: Boolean) -> Unit,
+    /** حذف ملف محلي (زر في طرف صفه). */
+    onDelete: ((DirRow) -> Unit)? = null,
+) {
     val color = when (e.change) {
         ChangeKind.ADDED, ChangeKind.COPIED -> AddedColor
         ChangeKind.DELETED -> RemovedColor
@@ -422,6 +462,7 @@ internal fun DirRowItem(e: DirRow, mark: Boolean, showCounts: Boolean, parent: S
         null -> if (e.kind == EntryKind.DIR && e.files > 0) ModifiedColor else null
     }
     val status: (@Composable () -> Unit)? = when {
+        e.local -> ({ LocalBadge(Modifier.padding(top = 2.dp)) })
         e.kind == EntryKind.SUBMODULE -> ({ Text(stringResource(R.string.submodule)) })
         e.kind == EntryKind.DIR && e.files > 0 -> ({ Text(stringResource(R.string.dir_changed_files, e.files), style = MaterialTheme.typography.bodySmall) })
         e.change != null -> ({
@@ -467,7 +508,13 @@ internal fun DirRowItem(e: DirRow, mark: Boolean, showCounts: Boolean, parent: S
                 tint = color ?: if (e.kind == EntryKind.DIR) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        trailingContent = if (mark && showCounts && (e.added != null)) ({ LineCounts(e.added, e.removed) }) else null,
+        trailingContent = when {
+            e.local && e.kind == EntryKind.FILE && onDelete != null -> ({
+                IconButton(onClick = { onDelete(e) }) { Icon(Icons.Outlined.Delete, stringResource(R.string.delete_local_file)) }
+            })
+            mark && showCounts && (e.added != null) -> ({ LineCounts(e.added, e.removed) })
+            else -> null
+        },
         modifier = Modifier.combinedClickable(
             enabled = e.kind != EntryKind.SUBMODULE,
             onClick = { open(e, false) },
@@ -585,9 +632,12 @@ private fun Crumb(text: String, current: Boolean, onClick: () -> Unit, onLongCli
     }
 }
 
-/** قائمة المستودع في شاشة الملفات (⋮): تبديل الفرع (على رأس الفرع فقط)، ومكان الحفظ على الجهاز. */
+/**
+ * قائمة المستودع في شاشة الملفات (⋮): تبديل الفرع (على رأس الفرع فقط)، وإضافة ملفات محلية إلى المجلد
+ * المفتوح (على رأس الفرع، لا في مقارنة)، ومكان الحفظ على الجهاز.
+ */
 @Composable
-private fun RepoMenu(onBranch: (() -> Unit)?, onStorage: () -> Unit) {
+private fun RepoMenu(onBranch: (() -> Unit)?, onAddLocal: (() -> Unit)?, onStorage: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
@@ -597,6 +647,13 @@ private fun RepoMenu(onBranch: (() -> Unit)?, onStorage: () -> Unit) {
                     text = { Text(stringResource(R.string.switch_branch)) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallSplit, null) },
                     onClick = { open = false; onBranch() },
+                )
+            }
+            if (onAddLocal != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.add_local_files)) },
+                    leadingIcon = { Icon(Icons.Outlined.UploadFile, null) },
+                    onClick = { open = false; onAddLocal() },
                 )
             }
             DropdownMenuItem(

@@ -543,3 +543,21 @@ One full clone and one shallow clone. The layout and the count are JVM tests
 | MT-273 | The copy button, then paste in another app | The path pasted whole | not run |
 | MT-274 | Open a repository; ⋮ in its bar | *Switch branch* and *Storage location*, the same dialog; at an old commit only *Storage location* | not run |
 | MT-275 | The shallow clone's *Storage location* | It says the copy holds the last commit only; the size is smaller than the full clone's | not run |
+
+## Local files added by hand (P4.16)
+
+A repository with a `docs/` folder and an image in it; on the phone, two Markdown files, one of them
+named as a file in `docs/`, and one that links to `images/x.png` of the repository. The rules are JVM
+tests ([report](reports/2026-12-14-p4.16.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-276 | Open `docs/`; ⋮ -> *Add local files…*, pick one file | The system's file picker; the file opens at once, with *Local · no history* under the bar and *Added by hand on this device, outside git…* | not run |
+| MT-277 | Back to `docs/` | The file in the list with the badge and a delete button; the git files as before | not run |
+| MT-278 | *Add local files…* again, pick the file named as a file in `docs/` and another | *Local files added: 2*; the first is `name (2).md`, the git file is untouched | not run |
+| MT-279 | Open the local file that links to the repository's image and to a git file | The image is shown; the link opens the git file | not run |
+| MT-280 | In the local file's bar | No history, no compare, no comment button; ⋮ has no *File history* nor *Share link*, and has *Delete local file* | not run |
+| MT-281 | *Update* the repository, then switch to another branch and back | The local files are still there, in the same folders | not run |
+| MT-282 | ⋮ -> *Storage location* | A *Local files (outside git)* part with its path, size and number of files | not run |
+| MT-283 | Open an old commit's tree, and a comparison of two commits | No local file in them, and no *Add local files…* | not run |
+| MT-284 | Delete a local file from the list, and another from its own ⋮ | A confirmation that it cannot be brought back; it is gone; the tab on it goes back; deleting the repository removes the `local/` folder too | not run |

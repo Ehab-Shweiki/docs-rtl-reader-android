@@ -21,6 +21,13 @@ object RepoStorage {
 
     fun gitDir(base: File, entry: RepoEntry): File = File(reposRoot(base), entry.dirName)
 
+    /** مجلد الملفات المحلية (خارج git) لكل مستودع، بالاسم نفسه: [LocalFiles]. */
+    const val LOCAL = "local"
+
+    fun localRoot(base: File): File = File(base, LOCAL)
+
+    fun localDir(base: File, entry: RepoEntry): File = File(localRoot(base), entry.dirName)
+
     /**
      * يجمع أحجام الملفات تحت [dir] وعددها. الروابط الرمزية لا تُتبع ولا تُعدّ (لا يُحسب ما خارج المجلد)،
      * ومجلد غير موجود صفر. يُستدعى خارج الخيط الرئيسي: مستودع كبير فيه آلاف الملفات.

@@ -349,4 +349,14 @@
     <string name="storage_bare">A bare git copy: the documents are kept inside git\'s own database (its objects and packs), not as separate files, and the app reads them from there. Every commit that was fetched is in it.</string>
     <string name="storage_bare_shallow">A bare git copy of the last commit only (shallow): the documents are kept inside git\'s own database (its objects and packs), not as separate files, and the app reads them from there.</string>
     <string name="storage_private">The folder is in the app\'s private storage: a file manager or another app cannot open it. It is removed when the repository is deleted or the app is uninstalled.</string>
+    <string name="local_badge">Local · no history</string>
+    <string name="local_file_note">Added by hand on this device, outside git: no history, no comparison, no comments.</string>
+    <string name="add_local_files">Add local files…</string>
+    <string name="local_added">Local files added: %1$d</string>
+    <string name="local_add_failed">Could not add: %1$s</string>
+    <string name="local_deleted">Deleted: %1$s</string>
+    <string name="delete_local_file">Delete local file</string>
+    <string name="delete_local_confirm">Delete “%1$s” from this device? It is not in git, so it cannot be brought back.</string>
+    <string name="storage_local_title">Local files (outside git)</string>
+    <string name="storage_local_note">Files you added by hand, kept beside the copy and shown in its folders with a badge. An update or another branch leaves them as they are.</string>
 </resources>

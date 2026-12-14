@@ -349,4 +349,14 @@
     <string name="storage_bare">نسخة git مجرّدة: المستندات محفوظة داخل قاعدة بيانات git نفسها (كائناتها وحزمها)، لا ملفاتٍ منفصلة، ومنها يقرؤها التطبيق. وفيها كل commit جُلب.</string>
     <string name="storage_bare_shallow">نسخة git مجرّدة لآخر commit فقط (سطحية): المستندات محفوظة داخل قاعدة بيانات git نفسها (كائناتها وحزمها)، لا ملفاتٍ منفصلة، ومنها يقرؤها التطبيق.</string>
     <string name="storage_private">المجلد في التخزين الخاص بالتطبيق: لا يفتحه مدير الملفات ولا تطبيق آخر. ويُحذف بحذف المستودع أو بإزالة التطبيق.</string>
+    <string name="local_badge">محلي · بلا تاريخ</string>
+    <string name="local_file_note">أُضيف باليد على هذا الجهاز خارج git: لا تاريخ له ولا مقارنة ولا تعليق.</string>
+    <string name="add_local_files">إضافة ملفات محلية…</string>
+    <string name="local_added">أُضيفت ملفات محلية: %1$d</string>
+    <string name="local_add_failed">تعذّرت إضافة: %1$s</string>
+    <string name="local_deleted">حُذف: %1$s</string>
+    <string name="delete_local_file">حذف الملف المحلي</string>
+    <string name="delete_local_confirm">حذف «%1$s» من هذا الجهاز؟ ليس في git، فلا يمكن استعادته.</string>
+    <string name="storage_local_title">ملفات محلية (خارج git)</string>
+    <string name="storage_local_note">ملفات أضفتها بيدك، محفوظة بجانب النسخة وتظهر في مجلداتها بوسم. التحديث أو فرع آخر لا يغيّرها.</string>
 </resources>

@@ -36,14 +36,17 @@ import java.io.File
 
 /**
  * أين يُحفظ المستودع على الجهاز: مساره (يُحدَّد ويُنسخ)، وحجمه وعدد ملفاته، ونوع النسخة، وأنه في
- * التخزين الخاص بالتطبيق. الحجم يُحسب في الخلفية.
+ * التخزين الخاص بالتطبيق؛ والملفات المحلية التي أُضيفت باليد ([localDir]) إن وُجدت. الأحجام تُحسب في الخلفية.
  */
 @Composable
-fun StorageDialog(repo: RepoEntry, dir: File, onCopy: (String) -> Unit, onDismiss: () -> Unit) {
+fun StorageDialog(repo: RepoEntry, dir: File, localDir: File, onCopy: (String) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val path = dir.absolutePath
     val usage by produceState<DiskUsage?>(null, path) {
         value = withContext(Dispatchers.IO) { RepoStorage.measure(dir) }
+    }
+    val local by produceState<DiskUsage?>(null, localDir.absolutePath) {
+        value = withContext(Dispatchers.IO) { RepoStorage.measure(localDir) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -71,6 +74,27 @@ fun StorageDialog(repo: RepoEntry, dir: File, onCopy: (String) -> Unit, onDismis
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(stringResource(if (repo.shallow) R.string.storage_bare_shallow else R.string.storage_bare), style = MaterialTheme.typography.bodySmall)
+                local?.takeIf { it.files > 0 }?.let { l ->
+                    Text(stringResource(R.string.storage_local_title), style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SelectionContainer(Modifier.weight(1f)) {
+                            Text(
+                                localDir.absolutePath,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        IconButton(onClick = { onCopy(localDir.absolutePath) }) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy_path)) }
+                    }
+                    Text(
+                        joinParts(
+                            stringResource(R.string.storage_size, Formatter.formatShortFileSize(context, l.bytes)),
+                            stringResource(R.string.storage_files, l.files),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(stringResource(R.string.storage_local_note), style = MaterialTheme.typography.bodySmall)
+                }
                 Text(
                     stringResource(R.string.storage_private),
                     style = MaterialTheme.typography.bodySmall,

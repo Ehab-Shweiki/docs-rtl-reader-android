@@ -20,6 +20,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.LineRange
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,6 +91,9 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
 
     interface Host {
         fun repoForId(id: String): GitRepo?
+
+        /** ملف محلي (خارج git) أو، إن لم يوجد، الملف نفسه في git على رأس الفرع. */
+        fun readLocal(repoId: String, path: String): ByteArray?
         fun onLink(tabId: String, target: JSONObject, newTab: Boolean)
         fun onScroll(tabId: String, y: Int)
         fun onBrokenAnchor(tabId: String, anchor: String)
@@ -168,11 +172,11 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
     private fun serveRepo(segments: List<String>): WebResourceResponse {
         // ["repo", id, rev, ...path]
         if (segments.size < 4) return notFound()
-        val repo = host.repoForId(segments[1]) ?: return notFound()
         val rev = segments[2]
         val path = segments.drop(3).joinToString("/")
         val bytes = try {
-            repo.readFile(rev, path)
+            if (rev == LocalFiles.REV) host.readLocal(segments[1], path)
+            else host.repoForId(segments[1])?.readFile(rev, path)
         } catch (_: Exception) {
             null
         } ?: return notFound()

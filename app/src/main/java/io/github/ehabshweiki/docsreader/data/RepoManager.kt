@@ -2,6 +2,7 @@ package io.github.ehabshweiki.docsreader.data
 
 import io.github.ehabshweiki.docsreader.core.GitCredentials
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import org.eclipse.jgit.lib.ProgressMonitor
 import java.io.File
@@ -45,14 +46,23 @@ class ProgressReporter(private val onProgress: (Progress) -> Unit) : ProgressMon
     override fun showDuration(enabled: Boolean) = Unit
 }
 
-/** يدير المستودعات على القرص: مسار كل مستودع، وفتحه مرة واحدة ومشاركته بين الواجهة والعارض. */
-class RepoManager(private val root: File) {
+/**
+ * يدير المستودعات على القرص: مسار كل مستودع، وفتحه مرة واحدة ومشاركته بين الواجهة والعارض، وملفاته
+ * المحلية خارج git تحت [localRoot].
+ */
+class RepoManager(private val root: File, private val localRoot: File) {
     private val dirs = ConcurrentHashMap<String, File>()
+    private val localDirs = ConcurrentHashMap<String, File>()
     private val open = ConcurrentHashMap<String, GitRepo>()
 
     private val locks = ConcurrentHashMap<String, Any>()
 
     fun dirFor(entry: RepoEntry): File = File(root, entry.dirName)
+
+    fun localDirFor(entry: RepoEntry): File = File(localRoot, entry.dirName)
+
+    /** الملفات المحلية لمستودع مسجّل (موجودة أو لا). */
+    fun local(id: String): LocalFiles? = localDirs[id]?.let(::LocalFiles)
 
     /**
      * يجلب في المستودع وحده: تحديث من الواجهة وآخر في الخلفية لا يكتبان مراجع المستودع نفسه معاً.
@@ -63,9 +73,13 @@ class RepoManager(private val root: File) {
     /** يسجّل المستودعات المعروفة حتى يجدها العارض بالمعرّف. */
     fun register(entries: List<RepoEntry>) {
         val ids = entries.map { it.id }.toSet()
-        entries.forEach { dirs[it.id] = dirFor(it) }
+        entries.forEach {
+            dirs[it.id] = dirFor(it)
+            localDirs[it.id] = localDirFor(it)
+        }
         (dirs.keys - ids).forEach { id ->
             dirs.remove(id)
+            localDirs.remove(id)
             open.remove(id)?.close()
         }
     }
@@ -97,11 +111,18 @@ class RepoManager(private val root: File) {
         root.listFiles()
             ?.filter { it.isDirectory && it.lastModified() < olderThan && it.canonicalFile !in known }
             ?.forEach { it.deleteRecursively() }
+        // ملفات محلية لمستودع لم يعد موجوداً (حذف لم يكتمل)
+        val knownLocal = localDirs.values.map { it.canonicalFile }.toSet()
+        localRoot.listFiles()
+            ?.filter { it.isDirectory && it.lastModified() < olderThan && it.canonicalFile !in knownLocal }
+            ?.forEach { it.deleteRecursively() }
     }
 
     fun delete(entry: RepoEntry) {
         open.remove(entry.id)?.close()
         dirs.remove(entry.id)
+        localDirs.remove(entry.id)
         dirFor(entry).deleteRecursively()
+        localDirFor(entry).deleteRecursively()
     }
 }
