@@ -53,6 +53,13 @@ class ViewerUi {
     var selectedText by mutableStateOf("")
     /** معرّفات التعليقات التي لمس المستخدم شارتها. */
     var tappedComments by mutableStateOf<List<String>>(emptyList())
+    /** البحث داخل الملف: عدد التطابقات، والحالي منها (من 0، أو -1)، وسبب رفض تعبير نمطي. */
+    var findCount by mutableIntStateOf(0)
+    var findIndex by mutableIntStateOf(-1)
+    var findError by mutableStateOf<String?>(null)
+    /** تزيد كلما طلبت الصفحة فتح شريط البحث (Ctrl+F) أو إغلاقه (Escape). */
+    var findOpenAsks by mutableIntStateOf(0)
+    var findCloseAsks by mutableIntStateOf(0)
 
     fun reset() {
         commentMode = false
@@ -68,6 +75,9 @@ class ViewerUi {
         dirSource = null
         changeIndex = -1
         changeTotal = 0
+        findCount = 0
+        findIndex = -1
+        findError = null
     }
 }
 
@@ -224,6 +234,13 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
                 }
             }
             "text" -> if (ui.commentMode) ui.selectedText = msg.optString("text")
+            "found" -> {
+                ui.findCount = msg.optInt("count")
+                ui.findIndex = msg.optInt("index", -1)
+                ui.findError = msg.optString("error").ifEmpty { null }
+            }
+            "findOpen" -> ui.findOpenAsks++
+            "findClose" -> ui.findCloseAsks++
             "comments" -> msg.optJSONArray("ids")?.let { ids ->
                 ui.tappedComments = (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() }
             }
@@ -254,6 +271,14 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
     private fun call(js: String) {
         if (ready) evaluateJavascript("window.viewer && window.viewer.$js", null)
     }
+
+    /** يبحث داخل المستند المعروض ويعلّم التطابقات؛ [scroll]: يُمرَّر إلى الحالي منها. */
+    fun find(query: JSONObject, scroll: Boolean) = call("find($query, undefined, $scroll)")
+
+    /** التطابق التالي (1) أو السابق (-1). */
+    fun findStep(delta: Int) = call("findStep($delta)")
+
+    fun findClear() = call("findClear()")
 
     fun setCommentMode(on: Boolean) {
         ui.commentMode = on

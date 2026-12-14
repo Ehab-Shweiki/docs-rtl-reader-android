@@ -169,11 +169,16 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
     }
 
     // البحث بالاسم: يُغلق عند الانتقال إلى موضع آخر (مجلد من نتيجة مثلاً)
-    var searching by remember(loc) { mutableStateOf(false) }
-    var query by rememberSaveable(loc) { mutableStateOf("") }
+    // بحث فُتحت منه نتيجة ثم رجع المستخدم: يعود مفتوحاً بنصه ووضعه (محفوظاً في الموضع نفسه)
+    var searching by remember(loc) { mutableStateOf(loc.search != null) }
+    var query by rememberSaveable(loc) { mutableStateOf(loc.search.orEmpty()) }
     // الوضع يبقى ما دامت الشاشة، فينتقل مع المستخدم من مجلد إلى مجلد
-    var textMode by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = searching) { searching = false }
+    var textMode by rememberSaveable { mutableStateOf(loc.searchInText) }
+    val closeSearch = {
+        searching = false
+        if (loc.search != null) vm.replace(loc.copy(search = null, searchInText = false))
+    }
+    BackHandler(enabled = searching) { closeSearch() }
 
     val index by produceState<SearchIndex?>(null, searching, textMode, loc, repo.branch, repo.lastFetchedAt, s.fileFilter, s.customFilter) {
         if (!searching || textMode) {
@@ -303,8 +308,15 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 val names = result
                 val texts = textResult?.takeIf { it.query == query.trim() && it.options == options }
                 val q = query.trim()
+                // النتيجة تفتح ملفها والبحث فيه جارٍ بالنص نفسه؛ والبحث هنا يُحفظ في الموضع فيعود عند الرجوع
+                val keepSearch = { inText: Boolean -> vm.replace(loc.copy(search = query, searchInText = inText)) }
                 val openHit: (TextHit, Boolean) -> Unit = { h, newTab ->
-                    vm.navigate(Location.File(repo.id, h.path, loc.rev, line = h.line, lineEnd = h.line), newTab = newTab, background = newTab)
+                    if (!newTab) keepSearch(true)
+                    vm.navigate(Location.File(repo.id, h.path, loc.rev, line = h.line, lineEnd = h.line, find = q), newTab = newTab, background = newTab)
+                }
+                val openFound: (DirRow, Boolean) -> Unit = { e, newTab ->
+                    if (!newTab) keepSearch(false)
+                    openRow(e, newTab)
                 }
                 val notes = ArrayList<String>()
                 var empty: String? = null
@@ -333,7 +345,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                     scope = loc.path.ifEmpty { repo.name },
                     query = query,
                     onQuery = { query = it },
-                    onClose = { searching = false },
+                    onClose = closeSearch,
                     mode = if (textMode) SearchMode.TEXT else SearchMode.NAMES,
                     onMode = { textMode = it == SearchMode.TEXT },
                     options = options,
@@ -345,7 +357,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                     empty = empty,
                     onOpenFirst = {
                         if (textMode) texts?.found?.hits?.firstOrNull()?.let { openHit(it, false) }
-                        else names?.rows?.firstOrNull()?.let { openRow(it, false) }
+                        else names?.rows?.firstOrNull()?.let { openFound(it, false) }
                     },
                 ) {
                     if (textMode) {
@@ -354,7 +366,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                         // أين يقع داخل المسار المفتوح: مجلده، إن لم يكن في المجلد المفتوح نفسه
                         items(names?.rows.orEmpty(), key = { (if (it.ghost) "g:" else "") + it.path }) { e ->
                             val parent = e.path.removePrefix(prefix).substringBeforeLast('/', "").ifEmpty { null }
-                            DirRowItem(e, loc.mark, s.showLineCounts, parent, openRow)
+                            DirRowItem(e, loc.mark, s.showLineCounts, parent, openFound)
                         }
                     }
                 }

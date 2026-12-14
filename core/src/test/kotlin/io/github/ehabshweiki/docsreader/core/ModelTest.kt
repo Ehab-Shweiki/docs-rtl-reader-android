@@ -143,4 +143,18 @@ class ModelTest {
         val s = AppState(settings = ViewSettings(diffLayout = DiffLayout.SIDE_BY_SIDE))
         assertEquals(DiffLayout.SIDE_BY_SIDE, json.decodeFromString(AppState.serializer(), json.encodeToString(AppState.serializer(), s)).settings.diffLayout)
     }
+
+    @Test
+    fun aSearchIsKeptInTheTabsHistoryAndAnOldTabLoadsWithout() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+        // المجلد يحفظ البحث الذي فُتحت منه النتيجة، والملف يحمل نصه ليُبحث عنه داخله
+        val dir = Location.Dir("r", "docs", search = "الكتاب", searchInText = true)
+        val file = Location.File("r", "docs/a.md", line = 12, lineEnd = 12, find = "الكتاب")
+        val tab = Tab.new("t", dir).push(file)
+        val back = json.decodeFromString(Tab.serializer(), json.encodeToString(Tab.serializer(), tab))
+        assertEquals(tab, back)
+        assertEquals(dir, back.back()?.location)
+        val old = json.decodeFromString(Location.serializer(), """{"type":"file","repoId":"r","path":"a.md"}""") as Location.File
+        assertEquals(null, old.find)
+    }
 }

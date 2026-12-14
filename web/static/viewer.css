@@ -228,3 +228,9 @@ body:not(.commenting) .markdown-body th { -webkit-user-select: none; user-select
 .math-src, .mermaid-src { text-align: left; }
 .mermaid-svg svg { max-width: 100%; height: auto; }
 .mermaid-error { margin: 6px 0 0; text-align: start; }
+
+/* البحث داخل المستند: كل تطابق، والحالي منها أقوى لوناً */
+mark.find-hit { background: rgba(255, 213, 79, 0.55); color: inherit; border-radius: 2px; padding: 0; }
+mark.find-hit.find-current { background: #ff9632; color: #000; box-shadow: 0 0 0 1px #ff9632; }
+:root[data-theme="dark"] mark.find-hit { background: rgba(187, 128, 9, 0.55); }
+:root[data-theme="dark"] mark.find-hit.find-current { background: #f0883e; color: #000; }

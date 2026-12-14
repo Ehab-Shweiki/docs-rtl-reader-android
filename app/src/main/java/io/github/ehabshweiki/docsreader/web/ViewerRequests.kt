@@ -8,6 +8,7 @@ import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.SearchOptions
 import io.github.ehabshweiki.docsreader.core.TableWidths
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import org.json.JSONArray
@@ -25,6 +26,13 @@ data class ViewerSpec(
 )
 
 object ViewerRequests {
+
+    /** بحث داخل الملف كما يفهمه العارض. */
+    fun findJson(query: String, o: SearchOptions): JSONObject =
+        JSONObject().put("query", query).put("regex", o.regex).put("wholeWord", o.wholeWord).put("matchCase", o.matchCase)
+
+    /** الإعدادات التي تغيّر العرض: خيارات البحث لا تعيده (يُعاد البحث وحده). */
+    private fun viewKey(s: io.github.ehabshweiki.docsreader.core.ViewSettings): String = s.copy(searchOptions = SearchOptions()).toString()
 
     fun labels(context: Context): JSONObject = JSONObject()
         .put("frontMatter", context.getString(R.string.label_front_matter))
@@ -97,7 +105,8 @@ object ViewerRequests {
                 location.anchor?.let { json.put("anchor", it) }
                 location.line?.let { json.put("line", it) }
                 location.lineEnd?.let { json.put("lineEnd", it) }
-                ViewerSpec("$location|$commit|$dir|$s", json, kind, commit, repo.blobId(commit, location.path))
+                location.find?.takeIf { it.isNotBlank() }?.let { json.put("find", findJson(it, s.searchOptions)) }
+                ViewerSpec("$location|$commit|$dir|${viewKey(s)}", json, kind, commit, repo.blobId(commit, location.path))
             }
             is Location.Diff -> {
                 val commit = repo.resolveCommit(location.rev ?: entry.branch)?.name ?: return null
@@ -115,7 +124,7 @@ object ViewerRequests {
                     .put("direction", dir.name.lowercase())
                     .put("tableWidths", tableWidths(state, entry.id, location.path))
                 base?.let { json.put("baseRev", it) }
-                ViewerSpec("$location|$commit|$base|$dir|$s", json, kind, commit, null)
+                ViewerSpec("$location|$commit|$base|$dir|${viewKey(s)}", json, kind, commit, null)
             }
             else -> null
         }

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.DropdownMenu
@@ -77,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.R
+import kotlinx.coroutines.delay
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.Comment
 import io.github.ehabshweiki.docsreader.core.SentIndex
@@ -173,6 +175,31 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     var addingTo by remember(loc) { mutableStateOf<Comment?>(null) }
     // الخروج من وضع التعليق بأي طريق ينهي إضافة العنصر
     LaunchedEffect(ui.commentMode) { if (!ui.commentMode) addingTo = null }
+
+    // ───── البحث داخل الملف: يُفتح من الشريط العلوي أو Ctrl+F، أو مفتوحاً بنص نتيجة البحث في الملفات ─────
+    val carried = (loc as? Location.File)?.find?.takeIf { it.isNotBlank() }
+    var findOpen by remember(loc) { mutableStateOf(carried != null) }
+    var findQuery by remember(loc) { mutableStateOf(carried.orEmpty()) }
+    var findFocus by remember(loc) { mutableStateOf(false) }
+    val searchOptions = env.state.settings.searchOptions
+    val findable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true
+    // طلبات الصفحة (Ctrl+F وEscape) تُعدّ من لحظة فتح هذا الموضع، لا ما سبقه في التبويب
+    val opensBefore = remember(loc) { ui.findOpenAsks }
+    val closesBefore = remember(loc) { ui.findCloseAsks }
+    LaunchedEffect(ui.findOpenAsks) { if (ui.findOpenAsks > opensBefore && findable) { findOpen = true; findFocus = true } }
+    LaunchedEffect(ui.findCloseAsks) { if (ui.findCloseAsks > closesBefore) findOpen = false }
+    LaunchedEffect(findOpen, findQuery, searchOptions, ui.loading) {
+        if (ui.loading) return@LaunchedEffect
+        if (!findOpen || findQuery.isBlank()) {
+            webView.findClear()
+            ui.findCount = 0
+            ui.findIndex = -1
+            ui.findError = null
+            return@LaunchedEffect
+        }
+        delay(150) // ينتظر انقطاع الكتابة
+        webView.find(ViewerRequests.findJson(findQuery, searchOptions), scroll = true)
+    }
     val draft = remember(loc, editing?.id, replying?.thread?.id, ui.commentMode) { CommentDraft(editing) }
     val selection = ui.selection
     // ردود المستخدم تُعرض داخل نقاشها ما دام النقاش مرسوماً، لا تعليقاً مستقلاً بجانبه
@@ -290,7 +317,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                 IconButton(onClick = { webView.gotoChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.prev_change)) }
                 IconButton(onClick = { webView.gotoChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.next_change)) }
             } else {
-                IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
+                if (findable) IconButton(onClick = { findOpen = true; findFocus = true }) { Icon(Icons.Filled.Search, stringResource(R.string.find_in_file)) }
+                else IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
                 IconButton(onClick = { picker = true }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, stringResource(R.string.compare_with)) }
             }
             if (isMarkdown && !(loc is Location.File && loc.asSource) && !(loc is Location.Diff && loc.asText)) {
@@ -316,13 +344,19 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         onClick = { menu = false; vm.fetch(repo.id) },
                     )
                     when (loc) {
-                        is Location.File -> if (isMarkdown) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (loc.asSource) R.string.view_rendered else R.string.view_source)) },
-                                onClick = { menu = false; vm.replace(loc.copy(asSource = !loc.asSource)) },
-                            )
+                        is Location.File -> {
+                            if (isMarkdown) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (loc.asSource) R.string.view_rendered else R.string.view_source)) },
+                                    onClick = { menu = false; vm.replace(loc.copy(asSource = !loc.asSource)) },
+                                )
+                            }
+                            if (findable) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
+                            }
                         }
                         is Location.Diff -> {
+                            if (findable) DropdownMenuItem(text = { Text(stringResource(R.string.find_in_file)) }, onClick = { menu = false; findOpen = true; findFocus = true })
                             DropdownMenuItem(text = { Text(stringResource(R.string.compare_with)) }, onClick = { menu = false; picker = true })
                             if (isMarkdown) {
                                 DropdownMenuItem(
@@ -402,6 +436,20 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val panelMax = if (maxHeight < 420.dp) maxHeight else 360.dp
             Column(Modifier.fillMaxSize()) {
+                if (findOpen) {
+                    FindBar(
+                        query = findQuery,
+                        onQuery = { findQuery = it },
+                        count = ui.findCount,
+                        index = ui.findIndex,
+                        error = ui.findError,
+                        options = searchOptions,
+                        onOptions = { o -> vm.updateSettings { it.copy(searchOptions = o) } },
+                        onStep = { webView.findStep(it) },
+                        onClose = { findOpen = false },
+                        focusOnOpen = findFocus,
+                    )
+                }
                 key(env.tab.id) {
                     AndroidView(
                         factory = { webView.apply { detach() } },
@@ -554,6 +602,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
     }
 
+    BackHandler(enabled = findOpen && !(ui.commentMode || editing != null || replying != null || panelOpen)) { findOpen = false }
     BackHandler(enabled = ui.commentMode || editing != null || replying != null || panelOpen) {
         when {
             editing != null -> editing = null

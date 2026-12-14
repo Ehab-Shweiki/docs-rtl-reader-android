@@ -9,6 +9,7 @@ import { renderCode, renderCodeDiff } from '../core/code';
 import { createComments } from './comments';
 import { createTables, SavedWidths } from './tables';
 import { enhance } from './rich';
+import { createFind, FindQuery } from './find';
 import { RICH_SELECTOR } from '../core/math';
 import { TableFit } from '../core/tables';
 import { encodePath, isMarkdown, LinkTarget, RepoIdentity, resolveLink, dirname, normalizePath } from '../core/paths';
@@ -46,6 +47,8 @@ export interface OpenRequest {
   anchor?: string;
   line?: number;
   lineEnd?: number;
+  /** بحث يُجرى فور العرض (فُتح الملف من نتيجة البحث في الملفات): يُختار تطابقه في السطر [line] أو بعده. */
+  find?: FindQuery;
   labels: Record<string, string>;
 }
 
@@ -150,7 +153,14 @@ function mount(html: string, rev: string, path: string): void {
   content.appendChild(tpl.content);
 }
 
+/** المستند المعروض (لا شكله): البحث داخله يبقى إن أُعيد عرضه هو نفسه (إعداد تغيّر)، ويُمحى إن فُتح غيره. */
+const docKey = (r: OpenRequest): string => [r.kind, r.path, r.rev, r.basePath ?? '', r.baseRev ?? ''].join('\u0000');
+let shownDoc = '';
+
 async function open(req: OpenRequest): Promise<void> {
+  const sameDoc = docKey(req) === shownDoc;
+  shownDoc = docKey(req);
+  if (!sameDoc) finder.clear();
   current = req;
   changeIndex = -1;
   comments.reset();
@@ -164,6 +174,8 @@ async function open(req: OpenRequest): Promise<void> {
     if (current !== req) return;
     post({ type: 'rendered', token: req.token, ...result });
     restorePosition(req);
+    if (req.find?.query) finder.find(req.find, req.line);
+    else finder.reapply();
   } catch (e) {
     if (current !== req) return;
     content.innerHTML = `<div class="notice error">${escapeHtml(String((e as Error)?.message ?? e))}</div>`;
@@ -450,8 +462,27 @@ document.addEventListener(
   true,
 );
 
+// ───────── البحث داخل المستند ─────────
+const finder = createFind(content, { post });
+
+/** Ctrl+F (أو ⌘F) يطلب من التطبيق فتح شريط البحث؛ F3 وShift+F3 ينتقلان بين التطابقات؛ Escape يغلقه. */
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    post({ type: 'findOpen' });
+  } else if (e.key === 'F3' && finder.active) {
+    e.preventDefault();
+    finder.step(e.shiftKey ? -1 : 1);
+  } else if (e.key === 'Escape' && finder.active && !tables._active()) {
+    post({ type: 'findClose' });
+  }
+});
+
 const api = {
   open,
+  find: (q: FindQuery, near?: number, scroll?: boolean) => finder.find(q, near, scroll ?? true),
+  findStep: (delta: number) => finder.step(delta),
+  findClear: () => finder.clear(),
   gotoChange,
   scrollToAnchor,
   setStyle,

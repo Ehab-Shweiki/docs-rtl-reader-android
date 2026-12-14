@@ -38,6 +38,9 @@ sealed interface Location {
         /** تُعلَّم فيه الملفات المضافة والمعدّلة والمحذوفة مقارنةً بالنسخة [base] (null: لا أصل، فكلها مضافة). */
         val mark: Boolean = false,
         val base: String? = null,
+        /** بحث كان مفتوحاً حين فُتحت منه نتيجة: يعود مفتوحاً بنصه ووضعه عند الرجوع. */
+        val search: String? = null,
+        val searchInText: Boolean = false,
     ) : Location
 
     @Serializable
@@ -51,6 +54,8 @@ sealed interface Location {
         val lineEnd: Int? = null,
         /** عرض مصدر ملف Markdown كنص ملوّن بدل عرضه منسّقاً. */
         val asSource: Boolean = false,
+        /** نص بحث فُتح الملف منه (نتيجة البحث في الملفات): يُبحث عنه داخل الملف فور عرضه. */
+        val find: String? = null,
     ) : Location
 
     /** مقارنة ملف بنسخة أخرى. baseRev = null يعني أن الملف مضاف (لا أصل له). */

@@ -132,6 +132,12 @@
     <string name="search_mode_names">Names</string>
     <string name="search_mode_text">Text in files</string>
     <string name="search_hint_text">Type a word or a sentence (two letters at least). It is searched inside the files under this path at this version, ignoring Arabic diacritics, and letter case unless Case is on.</string>
+    <string name="find_in_file">Find in file</string>
+    <string name="find_count">%1$d of %2$d</string>
+    <string name="find_none">No match</string>
+    <string name="find_prev">Previous match</string>
+    <string name="find_next">Next match</string>
+    <string name="find_close">Close the search</string>
     <string name="search_opt_regex">Regex</string>
     <string name="search_opt_word">Word</string>
     <string name="search_opt_case">Case</string>

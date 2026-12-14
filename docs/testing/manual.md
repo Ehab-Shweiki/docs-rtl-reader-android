@@ -371,7 +371,7 @@ scan are `core` tests (7, [report](reports/2026-12-10-p4.8.md)); the screen is *
 | --- | --- | --- | --- |
 | MT-185 | Open the magnifier in a folder, choose *Text in files* | The hint says what is searched (a word or a sentence of two letters at least, ignoring Arabic diacritics, and case unless *Case* is on, [P4.10](#search-options-regex-whole-word-case-p410)); the same text field is kept | not run |
 | MT-186 | Type a sentence that is in two files | After a short pause a progress bar, then "N matches in M files"; each result is the line with the match **highlighted**, and under it `path:line` | not run |
-| MT-187 | Tap a result | The file opens at that line, which is highlighted in the page (a Markdown file too); back returns to the folder with the search closed | not run |
+| MT-187 | Tap a result | The file opens at that line, which is highlighted in the page (a Markdown file too); back returns to the folder with the search open as it was ([P4.11](#find-in-the-open-file-carried-from-the-search-p411)) | not run |
 | MT-188 | Long-press a result | The file opens in a background tab | not run |
 | MT-189 | Type `الكتاب` where the file has `الْكِتَابُ`, and the reverse | Both find it, and the whole vocalised word is highlighted | not run |
 | MT-190 | Search from a subfolder, then from the root | Only the files under the open path are searched | not run |
@@ -458,3 +458,26 @@ matching is checked by JVM tests ([report](reports/2026-12-14-p4.10.md)); the pa
 | MT-232 | *Regex* on, a slow expression such as `(a+)+b` in a folder with long lines, then change the text at once | The search stops and the new one starts; the app does not freeze | not run |
 | MT-233 | Close the app and open the search again | The chips keep their state | not run |
 | MT-234 | With a keyboard: Alt+R, Alt+W, Alt+C in the field | Each turns its chip on and off | not run |
+
+## Find in the open file, carried from the search (P4.11)
+
+A Markdown file where a word is written with and without diacritics and once half in bold, a code
+file, and a comparison. Marking and moving are checked in a browser (5 viewer tests and 4
+[viewer checks](README.md#viewer-check), [report](reports/2026-12-14-p4.11.md)); in the app it is
+**not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-235 | Open a Markdown file; the magnifier in the top bar | A bar under the top bar: the field (keyboard open), ↑ ↓ ✕ and the chips `.*` `W` `Aa`; *File history* moved to the menu ⋮ | not run |
+| MT-236 | Type a word that is in the file three times, once with diacritics | Every match yellow, the first orange and scrolled to; the field says *1 of 3* | not run |
+| MT-237 | ↓ three times, then ↑ | 2, 3, back to 1, then 3; the page follows the orange match | not run |
+| MT-238 | Search two words where the second is bold in the file | Found as one match | not run |
+| MT-239 | A word that is not there | *No match* in red, nothing marked | not run |
+| MT-240 | Turn on *Word*, *Case*, *Regex* in turn (the same chips as the search in files) | The marks change at once, the page is not drawn again; an invalid expression shows its reason under the field | not run |
+| MT-241 | ✕, or Back | The bar closes and the marks go; Back then leaves the file as before | not run |
+| MT-242 | In a folder: magnifier, *Text in files*, type a word, tap a result in the middle of a file | The file opens at that line with the bar open, the word in the field, every match marked and **the one on that line** orange (for example *4 of 9*) | not run |
+| MT-243 | Back from that file | The folder with the search open again, the same text and mode, the results listed | not run |
+| MT-244 | ✕ in that search, open another folder, come back | The search stays closed | not run |
+| MT-245 | Long-press a result | It opens in a background tab with the search done there too; the search in the folder stays as it is | not run |
+| MT-246 | A comparison: menu ⋮ -> *Find in file* | Matches marked on both sides (deleted and added text too) | not run |
+| MT-247 | Desktop or a keyboard: Ctrl+F in the page, Enter, Shift+Enter, F3, Escape | Ctrl+F opens the bar; Enter and F3 next, Shift+Enter and Shift+F3 previous; Escape closes it | not run |

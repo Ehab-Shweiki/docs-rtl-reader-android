@@ -132,6 +132,12 @@
     <string name="search_mode_names">الأسماء</string>
     <string name="search_mode_text">النص في الملفات</string>
     <string name="search_hint_text">اكتب كلمة أو جملة (حرفان على الأقل). يُبحث عنها داخل الملفات تحت هذا المسار في هذه النسخة، دون اعتبار تشكيل العربية، ولا حالة الأحرف إلا إن فعّلتَ «الحالة».</string>
+    <string name="find_in_file">بحث في الملف</string>
+    <string name="find_count">%1$d من %2$d</string>
+    <string name="find_none">لا تطابق</string>
+    <string name="find_prev">التطابق السابق</string>
+    <string name="find_next">التطابق التالي</string>
+    <string name="find_close">إغلاق البحث</string>
     <string name="search_opt_regex">نمطي</string>
     <string name="search_opt_word">كلمة</string>
     <string name="search_opt_case">الحالة</string>

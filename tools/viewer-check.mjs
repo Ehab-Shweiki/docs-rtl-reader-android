@@ -42,6 +42,21 @@ const FILES = {
     'فقرة أخيرة.', //                              21
   ].join('\n') + '\n',
   'src/App.kt': 'package app\n\nfun main() {\n    println("مرحبا")\n}\n',
+  'docs/find.md': [
+    '# بحث في الملف', //                                       0
+    '', //                                                     1
+    'الكتاب **الأول** هنا، والْكِتَابُ الثاني.', //            2
+    '', //                                                     3
+    '- The Cat sat on the cat mat; concatenate.', //           4
+    '', //                                                     5
+    'الطاقة $E = mc^2$ في سطر.', //                            6
+    '', //                                                     7
+    '```text', //                                              8
+    'log: took 120 ms', //                                     9
+    '```', //                                                  10
+    '', //                                                     11
+    'فقرة أخيرة فيها الكتاب.', //                              12
+  ].join('\n') + '\n',
   'docs/math.md': [
     '# معادلات ومخططات', //                                    0
     '', //                                                     1
@@ -603,6 +618,81 @@ await check('inline chosen in the settings stays inline on a wide page', async (
   assert.equal(await page.locator('.sbs-row').count(), 0);
   assert.ok((await page.locator('.diff-block').count()) > 0);
   await page.setViewportSize({ width: 400, height: 760 });
+});
+
+// ───────── البحث داخل الملف ─────────
+const found = () => last('found');
+const hitTexts = () => page.evaluate(() => {
+  const by = new Map();
+  document.querySelectorAll('mark.find-hit').forEach((m) => by.set(m.dataset.hit, (by.get(m.dataset.hit) ?? '') + m.textContent));
+  return Array.from(by.values());
+});
+const find = (q, near) => page.evaluate(([q, near]) => window.viewer.find(q, near), [q, near]);
+
+await check('find in the file marks every match, across bold text and Arabic diacritics', async () => {
+  await open({ kind: 'markdown', path: 'docs/find.md' });
+  const before = await page.locator('#content').innerText();
+  await find({ query: 'الكتاب الأول' });
+  assert.deepEqual(await hitTexts(), ['الكتاب الأول'], 'one match made of two marks, inside and outside the bold');
+  assert.equal(await page.locator('mark.find-hit').count(), 2);
+  await find({ query: 'الكتاب' });
+  assert.deepEqual(await hitTexts(), ['الكتاب', 'الْكِتَابُ', 'الكتاب']);
+  assert.deepEqual(await found(), { type: 'found', query: 'الكتاب', count: 3, index: 0 });
+  assert.equal(await page.locator('mark.find-current').textContent(), 'الكتاب');
+  await shot('9a-find');
+  // التالي، ثم السابق مرتين بالالتفاف إلى الأخير
+  await page.evaluate(() => window.viewer.findStep(1));
+  assert.equal((await found()).index, 1);
+  await page.evaluate(() => { window.viewer.findStep(-1); window.viewer.findStep(-1); });
+  assert.equal((await found()).index, 2);
+  assert.equal(await page.locator('mark.find-current').textContent(), 'الكتاب');
+  await page.evaluate(() => window.viewer.findClear());
+  assert.equal(await page.locator('mark.find-hit').count(), 0);
+  assert.equal(await page.locator('#content').innerText(), before, 'the text is as it was');
+});
+
+await check('the options: whole word, match case, a regular expression; formulas are not searched', async () => {
+  await find({ query: 'cat', wholeWord: true });
+  assert.deepEqual(await hitTexts(), ['Cat', 'cat']);
+  await find({ query: 'Cat', matchCase: true });
+  assert.deepEqual(await hitTexts(), ['Cat']);
+  await find({ query: '\\d+ ms', regex: true });
+  assert.deepEqual(await hitTexts(), ['120 ms'], 'inside a code block');
+  await find({ query: 'a(b', regex: true });
+  const bad = await found();
+  assert.equal(bad.count, 0);
+  assert.ok(bad.error, 'the reason is reported');
+  await find({ query: 'mc' });
+  assert.equal((await found()).count, 0, 'the drawn formula is not searched');
+  await page.evaluate(() => window.viewer.findClear());
+});
+
+await check('a file opened from a search result has the search done, at the match on its line', async () => {
+  await open({ kind: 'markdown', path: 'docs/find.md', line: 13, lineEnd: 13, find: { query: 'الكتاب' } });
+  assert.deepEqual(await found(), { type: 'found', query: 'الكتاب', count: 3, index: 2 });
+  assert.equal(await page.locator('mark.find-current').evaluate((m) => m.closest('p').textContent), 'فقرة أخيرة فيها الكتاب.');
+  // عرض المستند نفسه من جديد (إعداد تغيّر) يُبقي البحث؛ فتح مستند آخر يمحوه
+  await open({ kind: 'markdown', path: 'docs/find.md' });
+  assert.equal(await page.locator('mark.find-hit').count(), 3);
+  await open({ kind: 'markdown', path: 'docs/guide.md' });
+  assert.equal(await page.locator('mark.find-hit').count(), 0);
+  await open({ kind: 'code', path: 'docs/find.md', line: 10, find: { query: 'took' } });
+  assert.equal(await page.locator('tr#L10 mark.find-current').count(), 1, 'in the code view too, on its row');
+});
+
+await check('Ctrl+F asks the app for the find bar; F3 goes to the next match, Escape asks to close', async () => {
+  await open({ kind: 'markdown', path: 'docs/find.md' });
+  await find({ query: 'الكتاب' });
+  await clear();
+  await page.keyboard.press('Control+f');
+  assert.ok(await last('findOpen'));
+  await page.keyboard.press('F3');
+  assert.equal((await found()).index, 1);
+  await page.keyboard.press('Shift+F3');
+  assert.equal((await found()).index, 0);
+  await page.keyboard.press('Escape');
+  assert.ok(await last('findClose'));
+  await page.evaluate(() => window.viewer.findClear());
 });
 
 assert.deepEqual(errors, [], 'page errors');

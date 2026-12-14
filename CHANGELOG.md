@@ -9,6 +9,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.11 Find in the open file
+
+- **Search inside the open file**: the magnifier in the top bar of a file (in a comparison, the menu ⋮),
+  or Ctrl+F. Every match is marked, the current one in another colour, with *N of M*, ↑ and ↓ (Enter,
+  Shift+Enter, F3), and the same options as the search in files. Arabic diacritics are ignored; a match
+  may run across bold or a link. *File history* moved from the top bar to the menu ⋮.
+- A result of **the search in files opens its file with that search already done**, at the match on its
+  line. Going back finds the folder's search open as it was, with its text and mode.
+
 ### P4.10 Search options
 
 - The search in the text of files has three options, as in code editors: **Regex** (`.*`, a regular
