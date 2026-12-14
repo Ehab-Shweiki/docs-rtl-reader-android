@@ -2,6 +2,8 @@
 """Checks that every relative link in the repository's Markdown files points to a file that
 exists, and that a #anchor into another Markdown file names a heading or an <a id> there.
 
+A line that ends with <!-- check-links: broken on purpose --> is skipped.
+
 Usage: python3 tools/check-links.py   (from the repository root; exit code 1 on a broken link)
 """
 import os, re, sys, unicodedata
@@ -49,6 +51,8 @@ def main():
                     fence = not fence
                 if fence:
                     continue
+                if '<!-- check-links: broken on purpose -->' in line:
+                    continue  # samples/06-links-images.md: links that test how the app reports a broken link
                 for m in LINK.finditer(re.sub(r'`[^`]*`', '', line)):
                     href = m.group(1) or m.group(2)
                     if re.match(r'[a-z][a-z0-9+.-]*:', href):

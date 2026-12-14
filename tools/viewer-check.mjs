@@ -100,6 +100,13 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const repo = /^\/repo\/r1\/([^/]+)\/(.+)$/.exec(decodeURIComponent(url.pathname));
   if (repo) {
+    // ملفات العيّنات تُقرأ من المستودع نفسه، بأنواعها (الصور)
+    if (repo[2].startsWith('samples/') && !repo[2].includes('..')) {
+      const file = path.join(root, repo[2]);
+      if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
+      const mime = { '.svg': 'image/svg+xml', '.png': 'image/png' }[path.extname(file)] ?? 'text/plain; charset=utf-8';
+      return res.writeHead(200, { 'Content-Type': mime }).end(fs.readFileSync(file));
+    }
     const body = FILES[(repo[1] === 'old' ? 'old/' : '') + repo[2]];
     if (body === undefined) return res.writeHead(404).end();
     return res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(body);
@@ -693,6 +700,80 @@ await check('Ctrl+F asks the app for the find bar; F3 goes to the next match, Es
   await page.keyboard.press('Escape');
   assert.ok(await last('findClose'));
   await page.evaluate(() => window.viewer.findClear());
+});
+
+// ───────── ملفات العيّنات: كلها تُعرض بلا خطأ غير مقصود ─────────
+await check('every sample file is drawn with only the errors it says it has on purpose', async () => {
+  const dir = path.join(root, 'samples');
+  const mds = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
+  assert.ok(mds.length >= 12, 'the samples are there');
+  for (const f of mds) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    const want = /viewer-check: katex-errors=(\d+) mermaid-errors=(\d+)/.exec(src);
+    assert.ok(want, `${f} says what errors it expects`);
+    await open({ kind: 'markdown', path: `samples/${f}` });
+    // المخططات الكثيرة قد يتجاوز رسمها مهلة الأربع ثوانٍ قبل «rendered»: يُنتظر انتهاؤها
+    await page.waitForFunction(() => {
+      const all = document.querySelectorAll('.mermaid-block').length;
+      return all === document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error, .mermaid-failed').length;
+    }, null, { timeout: 30000 });
+    const got = await page.evaluate(() => ({
+      katex: document.querySelectorAll('.katex-error').length,
+      mermaid: document.querySelectorAll('.mermaid-error').length,
+      failed: document.querySelectorAll('.math-failed, .mermaid-failed').length,
+      math: document.querySelectorAll('.math').length,
+      drawn: document.querySelectorAll('.math-done').length,
+      images: Array.from(document.images).map((i) => i.complete && i.naturalWidth > 0),
+    }));
+    assert.equal(got.katex, Number(want[1]), `${f}: KaTeX errors`);
+    assert.equal(got.mermaid, Number(want[2]), `${f}: Mermaid errors`);
+    assert.equal(got.failed, 0, `${f}: a library failed to load`);
+    assert.equal(got.drawn, got.math, `${f}: every formula drawn`);
+    assert.ok(got.images.every(Boolean), `${f}: every image loaded`);
+    if (['02-math.md', '03-diagrams.md', '04-tables.md', '01-text.md'].includes(f) && shots) {
+      await page.screenshot({ path: path.join(shots, `s-${f.replace('.md', '')}.png`), fullPage: true });
+    }
+  }
+  for (const f of fs.readdirSync(path.join(dir, 'code')).sort()) {
+    await open({ kind: 'code', path: `samples/code/${f}` });
+    assert.ok((await page.locator('table.code tr').count()) > 5, `${f} is shown as code`);
+  }
+});
+
+await check('a wide diagram scrolls rather than shrinking past half, a broken one says where, a list item against its list keeps its marker, front matter sets the direction', async () => {
+  await open({ kind: 'markdown', path: 'samples/03-diagrams.md' });
+  await page.waitForFunction(() => {
+    const all = document.querySelectorAll('.mermaid-block').length;
+    return all === document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error').length;
+  }, null, { timeout: 30000 });
+  const d = await page.evaluate(() => {
+    const svgs = Array.from(document.querySelectorAll('.mermaid-svg svg'));
+    const scales = svgs.map((s) => s.getBoundingClientRect().width / s.viewBox.baseVal.width);
+    const chain = svgs.find((s) => s.getAttribute('aria-roledescription') === 'flowchart-v2' && s.viewBox.baseVal.width > 1000);
+    const block = chain?.closest('.mermaid-block');
+    const detail = Array.from(document.querySelectorAll('.mermaid-error-detail')).map((p) => p.textContent);
+    return { min: Math.min(...scales), scrolls: !!block && block.scrollWidth > block.clientWidth + 50, detail };
+  });
+  assert.ok(d.min >= 0.49, `no diagram is drawn below half its size (${d.min.toFixed(2)})`);
+  assert.ok(d.scrolls, 'the long chain scrolls sideways');
+  assert.ok(d.detail.some((t) => t.includes('^') && t.includes('-->')), 'the broken diagram shows the line and where it broke');
+  if (shots) {
+    // لقطة الصفحة الكاملة لا تتجاوز 16384 نقطة في Chromium: يُصوَّر آخر مخطط مكسور وحده
+    const broken = page.locator('.mermaid-block').filter({ has: page.locator('.mermaid-error-detail') }).last();
+    await broken.scrollIntoViewIfNeeded();
+    await broken.screenshot({ path: path.join(shots, 's-03-broken.png') });
+  }
+
+  await open({ kind: 'markdown', path: 'samples/01-text.md' });
+  const gap = await page.evaluate(() => {
+    const li = Array.from(document.querySelectorAll('li[dir="ltr"]')).find((l) => l.parentElement?.getAttribute('dir') === 'rtl');
+    return li ? li.getBoundingClientRect().left - document.getElementById('content').getBoundingClientRect().left : -1;
+  });
+  assert.ok(gap >= 20, `an English item in an Arabic list leaves room for its bullet (${gap})`);
+
+  await open({ kind: 'markdown', path: 'samples/09-forced-ltr.md' });
+  assert.equal(await page.locator('#content').getAttribute('dir'), 'ltr', 'dir: ltr in the front matter wins over Arabic text');
+  assert.equal(await page.locator('details.front-matter').count(), 1, 'the front matter is shown folded at the top');
 });
 
 assert.deepEqual(errors, [], 'page errors');

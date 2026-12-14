@@ -9,6 +9,18 @@ in progress are grouped by [step](docs/roadmap/README.md).
 Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
 move to Windows desktop.
 
+### P4.12 Sample documents
+
+- **[`samples/`](samples/README.md)**: documents that try every part of the viewer at length (mixed
+  directions, formulas, 20 kinds of diagram, tables, code, links and images, the search, a forced
+  direction, a long file, a file to compare), with an Arabic index. The viewer check opens each one
+  and fails on any error it does not say it has on purpose.
+- A **very wide diagram scrolls sideways** instead of shrinking below half its size, so its text can
+  still be read on a phone.
+- A **broken diagram shows where it broke**: its line and a caret under the place, not only the first
+  line of the message.
+- An **English item in an Arabic list** (or the reverse) keeps its bullet inside the page.
+
 ### P4.11 Find in the open file
 
 - **Search inside the open file**: the magnifier in the top bar of a file (in a comparison, the menu ⋮),

@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-14 | P4.11 | 67 pass (5 new), 41 browser checks (4 new) | 132 pass (1 new) | not run (no emulator) | MT-235 - MT-247 **not run**: no emulator in this session | [P4.11](2026-12-14-p4.11.md) |
+| this commit | 2026-12-14 | P4.12 | 67 pass (not changed), 43 browser checks (2 new) | 132 pass (not changed) | not run (no emulator) | MT-248 - MT-253 **not run**: no emulator in this session | [P4.12](2026-12-14-p4.12.md) |
+| `300aed6` | 2026-12-14 | P4.11 | 67 pass (5 new), 41 browser checks (4 new) | 132 pass (1 new) | not run (no emulator) | MT-235 - MT-247 **not run**: no emulator in this session | [P4.11](2026-12-14-p4.11.md) |
 | `c326242` | 2026-12-14 | P4.10 | 62 pass (not changed) | 131 pass (6 new) | not run (no emulator) | MT-227 - MT-234 **not run**: no emulator in this session | [P4.10](2026-12-14-p4.10.md) |
 | `5aafa9c` | 2026-12-13 | P4.3 | 62 pass (7 new), 37 browser checks (5 new) | 125 pass (not changed) | not run (no emulator) | MT-216 - MT-226 **not run**: no emulator in this session | [P4.3](2026-12-13-p4.3.md) |
 | `453dd6c` | 2026-12-13 | P4.4 | 55 pass (6 new), 32 browser checks (4 new) | 125 pass (1 new) | not run (no emulator) | MT-208 - MT-215 **not run**: no emulator in this session | [P4.4](2026-12-13-p4.4.md) |

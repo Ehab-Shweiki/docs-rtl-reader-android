@@ -50,6 +50,11 @@ serves the built page and a few files, drives it with Playwright as the app does
 node tools/viewer-check.mjs            # add a directory to keep screenshots
 ```
 
+It also opens every document in [`samples/`](../../samples/README.md): the first line of each says
+how many formula and diagram errors it has on purpose (`<!-- viewer-check: katex-errors=1
+mermaid-errors=0 -->`), and the check fails on any other error, a library that did not load, a
+formula not drawn or an image not loaded. A new sample needs that line.
+
 It needs Playwright with Chromium on the machine, so it is not part of CI; its result
 is written in the test report of a commit that changes the viewer page.
 

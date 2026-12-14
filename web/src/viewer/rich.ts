@@ -45,6 +45,32 @@ function load(file: string): Promise<void> {
 
 let diagrams = 0;
 
+/** أصغر ما يُصغَّر إليه مخطط ليسع العرض؛ ما كان أعرض من ذلك يُمرَّر أفقياً كي لا يضيع نصه. */
+export const MIN_DIAGRAM_SCALE = 0.5;
+
+/** يمنع المخطط من أن يصغر عن نصف حجمه: حدٌّ أدنى للعرض من مربع الرسم نفسه، فلا يتغير بتدوير الشاشة. */
+function keepReadable(svg: SVGSVGElement | null): void {
+  const width = svg?.viewBox?.baseVal?.width;
+  if (svg && width) svg.style.minWidth = `${Math.round(width * MIN_DIAGRAM_SCALE)}px`;
+}
+
+/** سطر الخطأ، ثم تفصيله كما كتبه Mermaid (موضع الخطأ والسهم تحته) بخط ثابت العرض. */
+function diagramError(message: string, label: (k: string, f: string) => string): HTMLElement {
+  const [first, ...rest] = message.split('\n');
+  const note = document.createElement('div');
+  note.className = 'notice error mermaid-error';
+  note.textContent = `${label('diagramError', 'The diagram could not be drawn')}: ${first}`;
+  const detail = rest.join('\n').trim();
+  if (detail) {
+    const pre = document.createElement('pre');
+    pre.className = 'mermaid-error-detail';
+    pre.dir = 'ltr';
+    pre.textContent = detail;
+    note.appendChild(pre);
+  }
+  return note;
+}
+
 /** يرسم معادلات العنصر ومخططاته. `stillCurrent` يوقف الرسم إن فُتح مستند آخر في أثنائه. */
 export async function enhance(root: HTMLElement, theme: 'light' | 'dark', stillCurrent: () => boolean, label: (k: string, f: string) => string): Promise<void> {
   const math = Array.from(root.querySelectorAll<HTMLElement>('.math[data-tex]'));
@@ -88,14 +114,12 @@ export async function enhance(root: HTMLElement, theme: 'light' | 'dark', stillC
               const box = document.createElement('div');
               box.className = 'mermaid-svg';
               box.innerHTML = svg;
+              keepReadable(box.querySelector('svg'));
               src.replaceWith(box);
             } catch (e) {
               // Mermaid يترك عنصر الخطأ في الصفحة: يُزال، ويبقى النص مع سطر يقول لماذا
               document.getElementById(`dmmd-${diagrams}`)?.remove();
-              const note = document.createElement('div');
-              note.className = 'notice error mermaid-error';
-              note.textContent = `${label('diagramError', 'The diagram could not be drawn')}: ${String((e as Error)?.message ?? e).split('\n')[0]}`;
-              el.appendChild(note);
+              el.appendChild(diagramError(String((e as Error)?.message ?? e), label));
             }
           }
         })

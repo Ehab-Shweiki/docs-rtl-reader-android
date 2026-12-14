@@ -481,3 +481,18 @@ file, and a comparison. Marking and moving are checked in a browser (5 viewer te
 | MT-245 | Long-press a result | It opens in a background tab with the search done there too; the search in the folder stays as it is | not run |
 | MT-246 | A comparison: menu ⋮ -> *Find in file* | Matches marked on both sides (deleted and added text too) | not run |
 | MT-247 | Desktop or a keyboard: Ctrl+F in the page, Enter, Shift+Enter, F3, Escape | Ctrl+F opens the bar; Enter and F3 next, Shift+Enter and Shift+F3 previous; Escape closes it | not run |
+
+## Sample documents (P4.12)
+
+The documents in [`samples/`](../../samples/README.md), opened from this repository in the app. Each
+one is drawn in a browser by the [viewer check](README.md#viewer-check), which counts its errors
+([report](reports/2026-12-14-p4.12.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-248 | Open `samples/README.md`, follow each link in the table | Each document opens; the table, the quote and the headings right to left | not run |
+| MT-249 | `01-text.md`: scroll through | Each paragraph and item in its own direction; the English item in the Arabic list has its bullet on its left, inside the page; the list from five starts at 5; `<details>` opens on a tap | not run |
+| MT-250 | `02-math.md`, then the dark theme | Every formula drawn, the wide ones scroll inside their block; the two intended errors in red; the formulas readable in the dark theme | not run |
+| MT-251 | `03-diagrams.md` on a phone held upright, then turned | 20 diagrams drawn; the long chain of boxes, the packet and the timeline scroll sideways instead of becoming too small to read; the three at the end show their text and a red box with the reason, the broken one with its line and a caret | not run |
+| MT-252 | `09-forced-ltr.md`; the direction button | The Arabic text left to right; *Front matter* folded at the top; the direction menu says it is set in the file | not run |
+| MT-253 | `10-compare.md`: ⋮ -> *File history*, compare the two versions; again on a wide screen | Changed words marked inside their lines, the added and removed items, rows, paragraph and block, the renamed heading, the changed formula and diagram drawn on both sides; side by side on the wide screen | not run |
