@@ -6,14 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.NoteSelection
 import io.github.ehabshweiki.docsreader.core.PageChunks
+import io.github.ehabshweiki.docsreader.core.ViewerMark
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -174,6 +177,32 @@ class ViewerUi {
         tappedNotes = emptyList()
         noteStates = emptyMap()
         notePartStates = emptyMap()
+    }
+
+    /** وضع التعليق: نقرة على فقرة أو سطر في العارض تختاره للتعليق، بدل فتح الروابط. */
+    var commentMode by mutableStateOf(false)
+    /** العنصر الأول المختار للتعليق (سطوره في المصدر)، والعناصر الأخرى للتعليق نفسه بعده. */
+    var selection by mutableStateOf<LineRange?>(null)
+    var extras by mutableStateOf<List<LineRange>>(emptyList())
+    /** العارض ينتظر النقر على عنصر آخر للتعليق نفسه. */
+    var adding by mutableStateOf(false)
+    /** ما حُدِّد بالفأرة من نص داخل العناصر المختارة: يُعلَّق عليه وحده إن اختير. */
+    var selectedText by mutableStateOf("")
+    /** التعليقات والنقاشات التي نُقرت شارتها في العارض (`r` ومعرّف النقاش، أو معرّف تعليق و`#n` لعنصر منه). */
+    var tappedComments by mutableStateOf<List<String>>(emptyList())
+
+    fun clearSelection() {
+        selection = null
+        extras = emptyList()
+        adding = false
+        selectedText = ""
+    }
+
+    /** صفحة جديدة: يخرج العارض من وضع التعليق، ولا شارة منقورة. */
+    fun resetComments() {
+        commentMode = false
+        clearSelection()
+        tappedComments = emptyList()
     }
 }
 
@@ -405,7 +434,33 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 exports.remove(id)?.done?.invoke(null, msg["message"]?.jsonPrimitive?.contentOrNull)
             }
             "noteSelect" -> ui.noteSelection = NoteSelection.of(msg)
-            "notes" -> ui.tappedNotes = (msg["ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.ifEmpty { null } }
+            "notes" -> {
+                ui.tappedNotes = (msg["ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.ifEmpty { null } }
+                // لوحة واحدة بجانب العارض: الملاحظات تغلق تعليقات ما نُقر قبلها
+                if (ui.tappedNotes.isNotEmpty()) ui.tappedComments = emptyList()
+            }
+            // اختيار للتعليق، في وضع التعليق وحده؛ سطر 0: لا شيء مختار
+            "select" -> if (ui.commentMode) {
+                val line = msg["line"]?.jsonPrimitive?.intOrNull ?: 0
+                val lineEnd = msg["lineEnd"]?.jsonPrimitive?.intOrNull ?: 0
+                if (line >= 1 && lineEnd >= line) {
+                    ui.selection = LineRange(line, lineEnd)
+                    ui.extras = (msg["extras"] as? JsonArray).orEmpty().mapNotNull { e ->
+                        val o = e as? JsonObject ?: return@mapNotNull null
+                        val l = o["line"]?.jsonPrimitive?.intOrNull ?: 0
+                        val end = o["lineEnd"]?.jsonPrimitive?.intOrNull ?: 0
+                        if (l >= 1 && end >= l) LineRange(l, end) else null
+                    }
+                    ui.adding = msg["adding"]?.jsonPrimitive?.booleanOrNull == true
+                } else if (line == 0) {
+                    ui.clearSelection()
+                }
+            }
+            "text" -> if (ui.commentMode) ui.selectedText = msg["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            "comments" -> {
+                ui.tappedComments = (msg["ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.ifEmpty { null } }
+                if (ui.tappedComments.isNotEmpty()) ui.tappedNotes = emptyList()
+            }
             "noteStates" -> (msg["states"] as? JsonObject)?.let { o ->
                 ui.noteStates = o.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull.orEmpty() }
                 ui.notePartStates = (msg["parts"] as? JsonObject).orEmpty().mapValues { (_, v) ->
@@ -428,6 +483,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         ui.changeIndex = -1
         ui.changeTotal = 0
         ui.resetNotes()
+        ui.resetComments()
         val js = "window.viewer && window.viewer.open($req)"
         if (ready) run(js) else pending = js
     }
@@ -483,6 +539,32 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
     fun dropNoteSelection(key: String) = call("dropNoteSelection(${JsonPrimitive(key)})")
 
     fun releaseNoteSelection() = call("releaseNoteSelection()")
+
+    /** يدخل وضع التعليق أو يخرج منه؛ الخروج يُسقط ما اختير. */
+    fun setCommentMode(on: Boolean) {
+        ui.commentMode = on
+        if (!on) ui.clearSelection()
+        call("setCommentMode($on)")
+    }
+
+    /** يوسّع السطور المختارة إلى الكتلة التالية (1) أو يتراجع عن آخر توسيع (-1). */
+    fun extendSelection(delta: Int) = call("extendSelection($delta)")
+
+    /** يُبقي ما اختير وينتظر النقر على عنصر آخر للتعليق نفسه. */
+    fun addSelection() = call("addSelection()")
+
+    /** يتراجع عن «إضافة عنصر» وهو منتظر: آخر ما أُضيف يعود هو المختار الجاري. */
+    fun undoAdd() = call("undoAdd()")
+
+    /** يزيل عنصراً مختاراً بسطوره كما أبلغ بها العارض. */
+    fun removeElement(range: LineRange) = call("removeElement(${range.line}, ${range.lineEnd})")
+
+    /** يرسم شارات التعليقات والنقاشات (`CommentMarks.viewerList` في النواة). */
+    fun setComments(marks: List<ViewerMark>) = call(
+        "setComments(" + JsonArray(
+            marks.map { m -> JsonObject(mapOf("id" to JsonPrimitive(m.id), "line" to JsonPrimitive(m.line), "lineEnd" to JsonPrimitive(m.lineEnd), "type" to JsonPrimitive(m.type))) },
+        ) + ")",
+    )
 
     /** تُبرز عبارات الملاحظات [ids] كلها في المعروض (لا شيء: يُطفأ الإبراز). */
     fun focusNotes(ids: List<String>) = call("focusNotes(${JsonArray(ids.map(::JsonPrimitive))})")

@@ -217,22 +217,32 @@ fun copy(text: String) {
     runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
 }
 
-/** فوق الشريط الجانبي لمستودع على GitHub: ملفاته، أو الـ Issues، أو الـ Pull Requests، وصفحته في المتصفح. */
+/** فوق الشريط الجانبي: ملفات المستودع أو تعليقاته، ولمستودع على GitHub الـ Issues والـ Pull Requests وصفحته في المتصفح. */
 @Composable
 fun PaneChips(model: DesktopModel) {
     val entry = model.selected ?: return
     val gh = model.github
-    if (!gh.onGitHub(entry)) return
+    val onGitHub = gh.onGitHub(entry)
     val scope = rememberCoroutineScope()
+    val pane = gh.paneFor(entry)
+    // ما لم يُرسل من تعليقات المستودع يُعدّ على شارته
+    val unsent = model.comments.all.count { it.repoId == entry.id && !it.isSent }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(selected = gh.pane == DesktopGitHub.Pane.FILES, onClick = { gh.pane = DesktopGitHub.Pane.FILES }, label = { Text("الملفات") })
-        FilterChip(selected = gh.pane == DesktopGitHub.Pane.ISSUES, onClick = { gh.pane = DesktopGitHub.Pane.ISSUES; scope.launch { gh.loadList() } }, label = { Text("Issues") })
-        FilterChip(selected = gh.pane == DesktopGitHub.Pane.PULLS || gh.pane == DesktopGitHub.Pane.CHANGES, onClick = { gh.pane = DesktopGitHub.Pane.PULLS; scope.launch { gh.loadList() } }, label = { Text("PRs") })
-        IconButton(onClick = { gh.repoUrl(entry)?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "المستودع على GitHub") }
+        FilterChip(selected = pane == DesktopGitHub.Pane.FILES, onClick = { gh.pane = DesktopGitHub.Pane.FILES }, label = { Text("الملفات") })
+        if (onGitHub) {
+            FilterChip(selected = pane == DesktopGitHub.Pane.ISSUES, onClick = { gh.pane = DesktopGitHub.Pane.ISSUES; scope.launch { gh.loadList() } }, label = { Text("Issues") })
+            FilterChip(selected = pane == DesktopGitHub.Pane.PULLS || pane == DesktopGitHub.Pane.CHANGES, onClick = { gh.pane = DesktopGitHub.Pane.PULLS; scope.launch { gh.loadList() } }, label = { Text("PRs") })
+        }
+        FilterChip(
+            selected = pane == DesktopGitHub.Pane.COMMENTS,
+            onClick = { gh.pane = DesktopGitHub.Pane.COMMENTS },
+            label = { Text(if (unsent > 0) "التعليقات ($unsent)" else "التعليقات") },
+        )
+        if (onGitHub) IconButton(onClick = { gh.repoUrl(entry)?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "المستودع على GitHub") }
     }
 }
 

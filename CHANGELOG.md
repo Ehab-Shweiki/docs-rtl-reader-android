@@ -6,6 +6,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.3 GitHub on the desktop, second part: comments
+
+- **Comments on the desktop**: *تعليق* in the viewer's bar, then a click on a paragraph or a line;
+  the comment is written in a pane beside the viewer, with more elements, a chosen sentence, its type
+  and a proposed text.
+- Comments are **sent** alone, as an Issue, or all at once (one review per branch), and wait in a
+  queue without a connection or an account.
+- **GitHub's comments** are read after an update and a sign-in, drawn on their lines and replied to.
+- A list of the comments in the sidebar, for every repository; a comment opens where it was written.
+- The message bar can carry an action: *إرسال* after a save, *تراجع* after a delete.
+
 ### P5.3 GitHub on the desktop, first part
 
 - **Sign in with GitHub on the desktop**: a button in the top bar; the short code is copied and

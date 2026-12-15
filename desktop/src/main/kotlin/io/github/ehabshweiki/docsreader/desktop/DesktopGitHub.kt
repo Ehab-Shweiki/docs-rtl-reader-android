@@ -49,6 +49,8 @@ class DesktopGitHub(private val model: DesktopModel) {
 
     /** ما يُعرض في الشريط الجانبي لهذا المستودع: الملفات لمستودع خارج GitHub، وقائمة الـ Pull Requests إن لم تبقَ ملفات مفتوحة. */
     fun paneFor(entry: RepoEntry): Pane = when {
+        // تعليقات المستودع تُكتب وتُعرض لأي مستودع؛ إرسالها لمستودعات GitHub وحدها
+        pane == Pane.COMMENTS -> Pane.COMMENTS
         !onGitHub(entry) -> Pane.FILES
         pane == Pane.CHANGES && pullFiles == null -> Pane.PULLS
         else -> pane
@@ -134,6 +136,9 @@ class DesktopGitHub(private val model: DesktopModel) {
             lists = emptyMap()
             items = emptyMap()
             model.message = "تمّ الدخول إلى GitHub باسم ${a.login}."
+            // ما انتظر الدخول من تعليقات يُرسل، ونقاشات المستودعات تُقرأ بالحساب
+            model.comments.resume()
+            model.state.repos.forEach { model.comments.read(it.id) }
         }.onFailure { e -> signIn = SignIn.Failed(signInError(e, pasted = !viaApp)) }
     }
 
@@ -182,7 +187,7 @@ class DesktopGitHub(private val model: DesktopModel) {
     // ───── الـ Issues والـ Pull Requests ─────
 
     /** ما يُعرض في الشريط الجانبي: ملفات المستودع، أو قائمة من GitHub، أو ملفات Pull Request. */
-    enum class Pane { FILES, ISSUES, PULLS, CHANGES }
+    enum class Pane { FILES, ISSUES, PULLS, CHANGES, COMMENTS }
 
     var pane by mutableStateOf(Pane.FILES)
 

@@ -17,6 +17,9 @@ import io.github.ehabshweiki.docsreader.core.CommentFetcher
 import io.github.ehabshweiki.docsreader.core.CommentLines
 import io.github.ehabshweiki.docsreader.core.CommentMark
 import io.github.ehabshweiki.docsreader.core.CommentPlacement
+import io.github.ehabshweiki.docsreader.core.CommentQueue
+import io.github.ehabshweiki.docsreader.core.CommentRead
+import io.github.ehabshweiki.docsreader.core.GitHubCalls
 import io.github.ehabshweiki.docsreader.core.CommentSender
 import io.github.ehabshweiki.docsreader.core.CommentTarget
 import io.github.ehabshweiki.docsreader.core.CompareSide
@@ -56,7 +59,6 @@ import io.github.ehabshweiki.docsreader.core.RemoteThread
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.RepoSort
 import io.github.ehabshweiki.docsreader.core.RepoSorting
-import io.github.ehabshweiki.docsreader.core.ReviewRead
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TableWidths
 import io.github.ehabshweiki.docsreader.core.TextDirection
@@ -1106,10 +1108,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             message(str(R.string.send_sign_in), str(R.string.sign_in)) { navigate(Location.Settings) }
             return
         }
-        val wanted = ids.toSet()
-        _comments.update { list ->
-            list.map { if (it.id in wanted && !it.isSent && canSend(it.repoId)) it.copy(queued = true, asIssue = asIssue ?: it.asIssue, failure = null) else it }
-        }
+        _comments.update { list -> CommentQueue.enqueue(list, ids, asIssue, ::canSend) }
         flushQueue()
     }
 
@@ -1125,90 +1124,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun sendQueued() {
-        val tried = HashSet<String>()
-        var sentCount = 0
-        var lastSent: Sent? = null
-        var refused = 0
-        var stopped: GitHubErrorKind? = null
-        /** عدد ما أُرسل مراجعةً واحدة، ورقم الـ Pull Request. */
-        var grouped = 0
-        var groupedPull: Int? = null
-        /** ما رُفضت مجموعته: يُرسل كل واحد وحده، ولا تُجرَّب له مجموعة أخرى. */
-        val noGroup = HashSet<String>()
-
-        /** رفض أو عطل: المؤقت يوقف الطابور وتبقى تعليقاته فيه، وغيره يُسجَّل سبباً تحت كل تعليق. */
-        fun failed(error: Throwable?, ids: List<String>) {
-            val github = error as? GitHubException
-            when (github?.kind) {
-                GitHubErrorKind.NETWORK, GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER, GitHubErrorKind.UNAUTHORIZED -> stopped = github.kind
-                else -> {
-                    refused += ids.size
-                    val failure = SendFailure(
-                        github?.kind ?: GitHubErrorKind.INVALID,
-                        error?.message ?: error?.javaClass?.simpleName.orEmpty(),
-                        github?.status,
-                        github?.requiredPermission,
-                    )
-                    ids.forEach { id -> updateComment(id) { it.copy(queued = false, failure = failure) } }
-                }
-            }
+        // الطابور نفسه في النواة، يستعمله سطح المكتب أيضاً
+        val out = withContext(Dispatchers.IO) {
+            CommentQueue(
+                comments = { _comments.value },
+                update = ::updateComment,
+                remoteOf = { id -> repoEntry(id)?.takeIf { canSend(it.id) }?.remote },
+                sending = { ids, on -> _sending.update { if (on) it + ids else it - ids.toSet() } },
+                github = object : GitHubCalls {
+                    override fun <T> call(block: (GitHubApi) -> T): Result<T>? = withGitHub(block)
+                },
+            ).run()
         }
-
-        while (stopped == null) {
-            val next = _comments.value.firstOrNull { it.queued && !it.isSent && it.id !in tried } ?: break
-            tried += next.id
-            val remote = repoEntry(next.repoId)?.takeIf { canSend(it.id) }?.remote
-            if (remote == null) {
-                updateComment(next.id) { it.copy(queued = false) }
-                continue
-            }
-            // تعليقات مراجعة على الفرع نفسه والـ commit نفسه: تخرج مراجعةً واحدة، لا إشعاراً لكل تعليق
-            val group = if (next.branch == null || next.replyTo != null || next.asIssue || next.id in noGroup) emptyList() else listOf(next) + _comments.value.filter {
-                it.queued && !it.isSent && it.id !in tried && it.id !in noGroup && it.repoId == next.repoId && it.branch == next.branch &&
-                    it.commit == next.commit && it.replyTo == null && !it.asIssue
-            }
-            if (group.size >= 2) {
-                group.forEach { tried += it.id }
-                val ids = group.map { it.id }
-                _sending.update { it + ids }
-                val result = withContext(Dispatchers.IO) { withGitHub { CommentSender(it, remote).sendReviewGroup(group) } }
-                _sending.update { it - ids.toSet() }
-                if (result == null) break
-                val sentMap = result.getOrNull()
-                if (sentMap != null) {
-                    group.forEach { c -> updateComment(c.id) { it.copy(sent = sentMap[c.id], queued = false, failure = null) } }
-                    sentCount += group.size
-                    grouped += group.size
-                    lastSent = sentMap.values.last()
-                    groupedPull = lastSent.number
-                    continue
-                }
-                if (result.isFailure) {
-                    failed(result.exceptionOrNull(), ids)
-                    continue
-                }
-                // لا تصلح مجموعةً (لا Pull Request مفتوح، أو سطر خارج ما غُيّر): يُرسل كل تعليق وحده فيأخذ شكله
-                noGroup += ids
-                ids.drop(1).forEach { tried -= it }
-            }
-            // بلا رمز (خرج المستخدم): يبقى الطابور كما هو إلى الدخول التالي
-            _sending.update { it + next.id }
-            val result = withContext(Dispatchers.IO) { withGitHub { CommentSender(it, remote).send(next) } }
-            _sending.update { it - next.id }
-            if (result == null) break
-            val sent = result.getOrNull()
-            if (sent != null) {
-                updateComment(next.id) { it.copy(sent = sent, queued = false, failure = null) }
-                sentCount++
-                lastSent = sent
-                continue
-            }
-            failed(result.exceptionOrNull(), listOf(next.id))
-        }
-
-        val waiting = _comments.value.count { it.queued && !it.isSent }
+        val sentCount = out.sent
+        val grouped = out.grouped
+        val groupedPull = out.groupedPull
+        val refused = out.refused
+        val stopped = out.stopped
+        val waiting = out.waiting
         val showAll: () -> Unit = { if (activeTab?.location != Location.Comments) navigate(Location.Comments) }
-        val one = lastSent
+        val one = out.last
         when {
             sentCount == 1 && one != null -> message(str(R.string.comments_sent_one, sentLabel(one)), str(R.string.open)) { openUrl(one.url) }
             grouped > 1 && grouped == sentCount -> message(str(R.string.comments_sent_review, grouped, groupedPull ?: 0), str(R.string.show), showAll)
@@ -1238,51 +1173,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val remote = entry.remote?.takeIf { canSend(repoId) } ?: return
         val login = _state.value.account?.login ?: return
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                withGitHub { api ->
-                    val fetcher = CommentFetcher(api, remote)
-                    // الـ commits والـ Issues لا يُسقطان قراءة المراجعة: كل منهما قد يُرفض وحده (Issues مطفأة، صلاحية ناقصة)
-                    Read(fetcher.readReview(entry.branch), runCatching { fetcher.commits() }, runCatching { fetcher.issues() })
-                }
-            } ?: return@launch
-            result.onSuccess { (review, commits, issues) ->
+            val result = withContext(Dispatchers.IO) { withGitHub { api -> CommentRead.read(api, remote, entry.branch) } } ?: return@launch
+            result.onSuccess { read ->
                 // بُدّل الفرع أثناء القراءة: ما وصل يخص الفرع السابق
                 if (repoEntry(repoId)?.branch != entry.branch) return@onSuccess
-                val known = _remote.value[repoId].orEmpty().map { it.target to it.id }.toSet()
-                replaceRemote(repoId, { it.target == CommentTarget.REVIEW }, review.comments)
-                // محادثة الـ Pull Request: تُستبدل إن قُرئت (ولو فارغة، فلا يبقى ما حُذف)، وإلا يبقى المحفوظ
-                review.conversation?.let { list -> replaceRemote(repoId, { c -> c.target == CommentTarget.ISSUE && c.issue == null }, list) }
-                commits.onSuccess { list ->
+                val before = _remote.value[repoId].orEmpty()
+                _remote.update { all -> all + (repoId to read.merge(all[repoId].orEmpty())) }
+                read.commits.onSuccess { list ->
                     commitsRead.removeAll { it.startsWith("$repoId ") }
                     list.forEach { commitsRead.add("$repoId ${it.anchor.commit}") }
-                    replaceRemote(repoId, { it.target == CommentTarget.COMMIT }, list)
                 }
-                issues.onSuccess { list -> replaceRemote(repoId, { c -> c.target == CommentTarget.ISSUE && c.issue != null }, list) }
-                val commitList = commits.getOrNull()
-                val issueList = issues.getOrNull()
+                val commitList = read.commits.getOrNull()
+                val issueList = read.issues.getOrNull()
                 _readSummary.update {
                     it + (
                         repoId to ReadSummary(
-                            entry.branch, review.pull, review.comments.size, commitList?.size, System.currentTimeMillis(),
-                            conversation = review.conversation?.size, issues = issueList?.count { c -> c.replyTo == null },
+                            entry.branch, read.review.pull, read.review.comments.size, commitList?.size, System.currentTimeMillis(),
+                            conversation = read.review.conversation?.size, issues = issueList?.count { c -> c.replyTo == null },
                         )
                         )
                 }
-                val all = review.comments + review.conversation.orEmpty() + commitList.orEmpty() + issueList.orEmpty()
-                val fresh = all.count { (it.target to it.id) !in known && it.author != login }
+                val fresh = read.fresh(before, login)
                 if (fresh > 0) {
                     message(str(R.string.comments_new_on_github, entry.name, fresh), str(R.string.show)) {
                         if (activeTab?.location != Location.Comments) navigate(Location.Comments)
                     }
                 }
-                commits.exceptionOrNull()?.let { reportCommentsReadFailure(it) }
-                issues.exceptionOrNull()?.let { reportCommentsReadFailure(it) }
+                read.commits.exceptionOrNull()?.let { reportCommentsReadFailure(it) }
+                read.issues.exceptionOrNull()?.let { reportCommentsReadFailure(it) }
             }.onFailure { reportCommentsReadFailure(it) }
         }
     }
-
-    /** ما قرأته جولة واحدة من GitHub. */
-    private data class Read(val review: ReviewRead, val commits: Result<List<RemoteComment>>, val issues: Result<List<RemoteComment>>)
 
     private fun reportCommentsReadFailure(e: Throwable) {
         val github = e as? GitHubException

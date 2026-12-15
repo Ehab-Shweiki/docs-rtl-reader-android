@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -81,7 +82,9 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.ehabshweiki.docsreader.core.EntryKind
+import io.github.ehabshweiki.docsreader.core.CommentMarks
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.SentIndex
 import io.github.ehabshweiki.docsreader.core.NoteSelection
 import io.github.ehabshweiki.docsreader.core.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -210,6 +213,39 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         allNotesOpen = false
         viewer.focusNotes(emptyList())
     }
+    // ───── التعليقات: علاماتها على المعروض بعد كل رسم، ولوحتها بجانب العارض ─────
+    val cu = remember(model.location) { CommentUi() }
+    val cm = model.comments
+    val commentRepo = model.location?.repoId
+    val commentPath = model.shownPath
+    val fileRemote = cm.remote[commentRepo].orEmpty().filter { it.path == commentPath }
+    val fileComments = if (commentRepo == null || commentPath == null) emptyList() else CommentMarks.own(cm.all, fileRemote, commentRepo, commentPath)
+    // ما انتظر الإرسال من تشغيل سابق يُرسل
+    LaunchedEffect(Unit) { cm.resume() }
+    // الخروج من وضع التعليق بأي طريق ينهي إضافة العنصر
+    LaunchedEffect(viewer.ui.commentMode) { if (!viewer.ui.commentMode) cu.addingTo = null }
+    // تعليقات الـ commit المعروض تُقرأ من GitHub مرة (بصمت إن لم يكن اتصال)
+    LaunchedEffect(model.shownCommit, model.state.account?.login, model.notable) {
+        val c = model.shownCommit ?: return@LaunchedEffect
+        if (model.notable && commentRepo != null) cm.readCommit(commentRepo, c)
+    }
+    LaunchedEffect(viewer.ui.renderCount, fileComments, fileRemote, model.notable) {
+        val repoId = commentRepo ?: return@LaunchedEffect
+        val path = commentPath ?: return@LaunchedEffect
+        val commit = model.shownCommit ?: return@LaunchedEffect
+        if (viewer.ui.loading || !model.notable) return@LaunchedEffect
+        val sentIndex = SentIndex(cm.all.filter { it.repoId == repoId })
+        val (placedRemote, placed, placedParts) = withContext(Dispatchers.IO) {
+            // كل عنصر إضافي علامة مستقلة تُتبَّع كما يُتبَّع التعليق، ونقرها يفتح التعليق نفسه
+            val parts = CommentMarks.parts(fileComments)
+            Triple(cm.placeRemote(repoId, path, commit), cm.place(repoId, path, commit, fileComments), cm.place(repoId, path, commit, parts))
+        }
+        cu.remoteMarks = placedRemote
+        cu.marks = placed
+        cu.outdated = (fileComments.size - placed.size) + (fileRemote.map { it.thread }.toSet().size - placedRemote.size)
+        viewer.setComments(CommentMarks.viewerList(placedRemote, placed + placedParts, sentIndex))
+    }
+    val commentOpen = model.location != null && (viewer.ui.commentMode || cu.editing != null || cu.replying != null || viewer.ui.tappedComments.isNotEmpty())
     // ملاحظة جديدة على العبارة المحدَّدة: تبقى مظلَّلة في العارض حتى تُحفظ أو تُلغى
     fun startNote() {
         val sel = viewer.ui.noteSelection ?: return
@@ -265,12 +301,19 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(msg, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    // زر الرسالة: «تراجع» بعد حذف، و«إرسال» بعد حفظ تعليق، وما شابه
+                    model.messageAction?.let { a ->
+                        TextButton(onClick = {
+                            model.message = null
+                            a.run()
+                        }) { Text(a.label) }
+                    }
                     IconButton(onClick = { model.message = null }) { Icon(Icons.Filled.Close, "إغلاق") }
                 }
             }
             HorizontalDivider()
             Row(Modifier.fillMaxSize()) {
-                Sidebar(model, Modifier.width(320.dp).fillMaxHeight())
+                Sidebar(model, onOpenAccount = { accountOpen = true }, Modifier.width(320.dp).fillMaxHeight())
                 VerticalDivider()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     TabStrip(model)
@@ -285,7 +328,20 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                         onNote = ::startNote,
                         onAllNotes = {
                             viewer.ui.tappedNotes = emptyList()
+                            viewer.ui.tappedComments = emptyList()
                             allNotesOpen = true
+                        },
+                        commentMode = viewer.ui.commentMode,
+                        onComment = {
+                            val on = !viewer.ui.commentMode
+                            if (on) {
+                                // لوحة واحدة بجانب العارض: الكتابة تغلق ما نُقر من ملاحظات وتعليقات
+                                closeNotes()
+                                viewer.ui.tappedComments = emptyList()
+                                cu.editing = null
+                                cu.replying = null
+                            }
+                            viewer.setCommentMode(on)
                         },
                     )
                     Banners(model)
@@ -313,8 +369,13 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                     VerticalDivider()
                     HistoryPane(model, Modifier.width(340.dp).fillMaxHeight())
                 }
+                // لوحة التعليق: كتابة تعليق أو ردّ، أو ما على كتلة نُقرت شارتها
+                if (commentOpen) {
+                    VerticalDivider()
+                    CommentPane(model, viewer, cu, onOpenAccount = { accountOpen = true }, Modifier.width(380.dp).fillMaxHeight())
+                }
                 // لوحة الملاحظات: تُكتب فيها ملاحظة، أو تُعرض ملاحظات ما نُقر في العارض أو الملف كله
-                if (model.location != null && (model.noteDraft != null || allNotesOpen || viewer.ui.tappedNotes.isNotEmpty())) {
+                else if (model.location != null && (model.noteDraft != null || allNotesOpen || viewer.ui.tappedNotes.isNotEmpty())) {
                     VerticalDivider()
                     NotesPane(model, viewer, allNotesOpen, onClose = ::closeNotes, Modifier.width(360.dp).fillMaxHeight())
                 }
@@ -360,7 +421,7 @@ private fun TopBar(onAdd: (String) -> Unit, busy: Boolean, onSettings: () -> Uni
 }
 
 @Composable
-private fun Sidebar(model: DesktopModel, modifier: Modifier) {
+private fun Sidebar(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     Column(modifier.onPreviewKeyEvent { e ->
         // Alt+↑: المجلد الأعلى، كزرّه
@@ -419,6 +480,10 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
                 }
                 DesktopGitHub.Pane.CHANGES -> {
                     PullFilesPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.COMMENTS -> {
+                    CommentsPane(model, onOpenAccount, Modifier.fillMaxWidth().weight(0.65f))
                     return@Column
                 }
                 DesktopGitHub.Pane.FILES -> {}
@@ -496,6 +561,8 @@ private fun ViewerBar(
     selection: NoteSelection?,
     onNote: () -> Unit,
     onAllNotes: () -> Unit,
+    commentMode: Boolean,
+    onComment: () -> Unit,
 ) {
     val loc = model.location ?: return
     val title = when (loc) {
@@ -535,6 +602,16 @@ private fun ViewerBar(
         }
         // ملاحظة سريعة على العبارة المظلَّلة في العارض، وقائمة ما يُرسم من الملاحظات
         if (model.notable) {
+            // وضع التعليق: نقرة على فقرة أو سطر تختاره للتعليق (يُرسل إلى GitHub لمستودع عليه)
+            if (commentMode) {
+                Button(onClick = onComment) { Text("إنهاء التعليق", maxLines = 1, softWrap = false) }
+            } else {
+                TextButton(onClick = onComment) {
+                    Icon(Icons.Outlined.AddComment, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("تعليق", maxLines = 1, softWrap = false)
+                }
+            }
             TextButton(onClick = onNote, enabled = selection != null && model.noteDraft == null) {
                 Icon(Icons.AutoMirrored.Outlined.StickyNote2, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))

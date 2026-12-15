@@ -874,3 +874,29 @@ and offscreen ([report](reports/2026-12-15-p5.3.md)); with the real GitHub and t
 | MT-432 | In a file, a link to an issue of the same repository; a link to another repository | The first opens its page in the app; the second opens the browser | not run |
 | MT-433 | Close the app with an issue's tab open, and open it again | The tab comes back and its page is read again | not run |
 | MT-434 | *الخروج من GitHub* | The message says the token was deleted from this computer; `account.bin` is gone; a public repository's lists are still read | not run |
+
+## The desktop app: comments (P5.3)
+
+On Windows, from the MSI of the `desktop` job, with the owner's GitHub account, on a repository of
+theirs that has a branch with an open pull request. Choosing a paragraph, saving a comment and its
+badge were checked by the smoke run, and the panes looked at ([report](reports/2026-12-15-p5.3-comments.md)); with the
+real GitHub they are **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-435 | Open a file; *تعليق* in the viewer's bar; click a paragraph, then a line of a code block | The button becomes *إنهاء التعليق*; the clicked element is marked and the pane beside the viewer shows *تعليق جديد* with its lines and its text; the second click chooses the line instead; a link is not followed while the mode is on | not run |
+| MT-436 | In the pane: *ضمّ الكتلة التالية* twice, then *استبعاد الأخيرة* | The lines grow by a block each time and shrink back; the quoted text follows | not run |
+| MT-437 | *إضافة عنصر آخر*, then click another paragraph; *تراجع عن الإضافة*; add it again and ✕ beside it | It is listed under the first, after *وكذلك:*, with its lines; the undo and ✕ each remove it | not run |
+| MT-438 | Select a few words of the chosen paragraph with the mouse; *التعليق على الجملة المحدَّدة وحدها* | The chip shows the words between «»; the saved comment quotes them alone | not run |
+| MT-439 | Each type (*ملاحظة*, *سؤال*, *اقتراح*, *خطأ*); with *اقتراح*, change the proposed text; an Arabic body; Ctrl+Enter | Each type in its colour; the proposed text starts as the lines' text, in a monospace box; Ctrl+Enter saves: *حُفظ التعليق على هذا الجهاز.* with *إرسال* in the message bar, a badge on the element, *التعليقات (1)* in the sidebar | not run |
+| MT-440 | *إرسال* in the message bar; another comment sent by ⋮ → *إرسال كـ Issue* in the sidebar's list | The first goes as a review comment on the branch's pull request (a commit comment when the branch has none), the second as an Issue with a link to its lines; each comment says where it went, and *فتح على GitHub* opens it; github.com shows both, the Arabic right to left | not run |
+| MT-441 | Three comments on the branch, then *إرسال الكل* | *أُرسلت التعليقات (3) مراجعةً واحدة على Pull Request رقم N.*; GitHub shows one review with three comments | not run |
+| MT-442 | Disconnect the network; *إرسال الكل*; connect again and F5 | *لا اتصال. تعليقات تنتظر: n، وتُرسل عند التحديث التالي.*; each shows *ينتظر الإرسال*; after the update they are sent | not run |
+| MT-443 | Signed out: save a comment and *إرسال*; then sign in and *إرسال* | Signed out: *إرسال التعليقات يحتاج الدخول إلى GitHub (زر الحساب في الأعلى). …* and the comment stays; signed in it is sent | not run |
+| MT-444 | On github.com, a review comment on the branch's pull request and a reply to it; F5 in the app | *تعليقات جديدة على GitHub في …: 1* with *عرض*; a badge in GitHub's colour on its lines; the discussion in the sidebar under *على GitHub* | not run |
+| MT-445 | Click that badge; *رد*, write, *إرسال* | The pane lists the comments on that element with their authors and dates; the reply goes to the same discussion and shows under it after the next read | not run |
+| MT-446 | From the file's history, show an older commit that has a commit comment | Its comments are read when it is shown and drawn on their lines | not run |
+| MT-447 | In the sidebar's list, click a comment written on an older version, then a discussion on GitHub | Each opens where it was written: on the branch if its lines did not change since, else on its own version, with the pane open on it | not run |
+| MT-448 | *تعديل* on an unsent comment, change its body, *حفظ*; ⋮ → *حذف*, then *تراجع*; *حذف* on a sent one | *عُدّل التعليق.*; *حُذف التعليق.* and the undo brings it back; for a sent one *أُزيل من هذا الجهاز، وهو باقٍ على GitHub.* | not run |
+| MT-449 | A comment on a repository not on GitHub (added from a link to another host, or a local folder's file) | The pane's note says it stays on this computer; no *إرسال*; the sidebar shows *التعليقات (n)* and a note that only GitHub's repositories send | not run |
+| MT-450 | Close the app with an unsent and a sent comment, and open it again | Both kept with their state; one left in the queue is sent at start when signed in | not run |

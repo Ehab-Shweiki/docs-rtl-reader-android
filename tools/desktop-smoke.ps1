@@ -70,6 +70,12 @@ if ($find) {
         Write-Host "::error::the GitHub token was not kept encrypted: $vault"; exit 1
     }
     Write-Host "ok: $vault"
+    # تعليق على فقرة بوضع التعليق: محفوظ في comments.json على الفرع، وشارته مرسومة، والنقر عليها يفتح لوحته
+    $comments = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE comments \{' } | Select-Object -Last 1
+    if (-not $comments -or $comments -notmatch '"selected":true' -or $comments -notmatch '"saved":true' -or $comments -notmatch '"stored":1' -or $comments -notmatch '"branch":"[^"]+"' -or $comments -notmatch '"badges":[1-9]' -or $comments -notmatch '"tapped":[1-9]') {
+        Write-Host "::error::the comment was not written, saved or drawn: $comments"; exit 1
+    }
+    Write-Host "ok: $comments"
     # صفحة Issue: عنوانها أول عنوان فيها، ومن اليمين إلى اليسار
     $issue = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE issue \{' } | Select-Object -Last 1
     if (-not $issue -or $issue -notmatch '"direction":"rtl"' -or $issue -notmatch 'Smoke issue page' -or $issue -notmatch '"width":[1-9]') {

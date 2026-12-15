@@ -30,7 +30,8 @@ import kotlin.system.exitProcess
  * `SMOKE diff {...}` (وصورة ثانية باسم ‎-diff). ثم يبحث في النص عن كلمة من الملف ويفتح سطرها (`SMOKE find`)،
  * ويصدّر المعروض صفحةً (`SMOKE export`)، وينسخ الملف ملفاً محلياً بجانبه ويعرضه ويُظهر الشجرة (`SMOKE local`
  * و`SMOKE tree`)، ثم يعود إلى الملف ويظلّل فيه كلمة ويكتب عليها ملاحظة سريعة ويحفظها، وينتظر أن يرسمها العارض
- * على عبارتها (`SMOKE notes`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
+ * على عبارتها (`SMOKE notes`)، ثم يكتب تعليقاً على فقرة منه بوضع التعليق ويحفظه وينقر شارته (`SMOKE comments`)،
+ * ثم يعرض صفحة Issue (`SMOKE issue`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
  * لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
  */
 object Smoke {
@@ -67,6 +68,17 @@ window.Bridge.postMessage(JSON.stringify({type:'probe-select',length:0}));})()""
     private const val MARKS = """(function(){var c=document.getElementById('content');window.Bridge.postMessage(JSON.stringify({type:'probe-notes',
 marks:c.querySelectorAll('mark.nt-mark').length,badges:c.querySelectorAll('.nt-badge').length,pending:c.querySelectorAll('mark.nt-pending').length}));})()"""
 
+    /** نقرة على أول فقرة في المعروض، كما ينقرها المستخدم في وضع التعليق. */
+    private const val TAP = """(function(){var c=document.getElementById('content');var el=c.querySelector('p[data-line]')||c.querySelector('[data-line]');
+if(el){el.scrollIntoView({block:'center'});el.click();}window.Bridge.postMessage(JSON.stringify({type:'probe-tap',found:!!el}));})()"""
+
+    /** شارات التعليقات المرسومة في الصفحة. */
+    private const val BADGES = """(function(){var c=document.getElementById('content');window.Bridge.postMessage(JSON.stringify({type:'probe-comments',
+badges:c.querySelectorAll('.cm-badge').length,marked:c.querySelectorAll('.cm-has').length}));})()"""
+
+    /** نقرة على أول شارة تعليق: يفتح التطبيق تعليقاتها. */
+    private const val TAP_BADGE = """(function(){var b=document.querySelector('#content .cm-badge');if(b)b.click();})()"""
+
     /** نقاط التغييرات على جانب شريط التمرير، والتي عليها الموضع الحالي. */
     private const val DOTS = """(function(){var s=document.getElementById('change-strip');window.Bridge.postMessage(JSON.stringify({type:'probe-dots',
 dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-current').length:0}));})()"""
@@ -98,6 +110,8 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
         // 4: تصديره ونسخه ملفاً محلياً، 5: الملف المحلي مرسوماً، 7: الملف ثانيةً تُكتب عليه ملاحظة
         var phase = 0
         var noteId: String? = null
+        // آخر ما أبلغت به الصفحة عن شارات التعليقات
+        var commentProbe: JsonObject? = null
         var word: String? = null
         application(exitProcessOnExit = false) {
             val model = remember { DesktopModel(temp) }
@@ -112,6 +126,7 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
                             // الملف المطلوب وحده: README يُفتح أولاً حين يُختار المستودع
                             "rendered" -> if ((model.shownPath == path || phase == 5 || phase == 9) && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
                             "probe-select" -> println("SMOKE select $message")
+                            "probe-comments" -> commentProbe = message
                             "probe-dots" -> println("SMOKE change {\"index\":${v.ui.changeIndex},\"total\":${v.ui.changeTotal},\"dots\":${message["dots"]},\"current\":${message["current"]}}")
                             "probe-notes" -> {
                                 val stored = io.github.ehabshweiki.docsreader.core.NoteStore(File(temp, "notes.json")).load()
@@ -122,9 +137,58 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
                                     shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-notes." + out.extension)) } }
                                     // رمز GitHub يُحفظ ويُقرأ: في ويندوز مشفَّراً بـ DPAPI، فلا يُرى نصه في الملف
                                     println("SMOKE vault ${vaultCheck(File(temp, "vault-check.bin"))}")
+                                    // تعليق كما يكتبه المستخدم: «تعليق»، ثم النقر على فقرة، ثم نصه و«حفظ»، ثم النقر على شارته
+                                    runBlocking(Dispatchers.Main) {
+                                        v.ui.tappedNotes = emptyList()
+                                        v.setCommentMode(true)
+                                    }
+                                    Thread.sleep(300)
+                                    v.run(TAP)
+                                    var waitedC = 0
+                                    while (v.ui.selection == null && waitedC < 6000) {
+                                        Thread.sleep(100)
+                                        waitedC += 100
+                                    }
+                                    val sel = v.ui.selection
+                                    // لوحة الكتابة بجانب العارض والفقرة المختارة، للصورة
+                                    Thread.sleep(500)
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-composer." + out.extension)) } }
+                                    val made = sel?.let {
+                                        runBlocking(Dispatchers.Main) {
+                                            val repoId = model.location?.repoId
+                                            val shownPath = model.shownPath
+                                            val c = model.shownCommit
+                                            val q = if (repoId != null && shownPath != null && c != null) model.comments.quote(repoId, shownPath, c, it) else null
+                                            q?.let { (range, text) ->
+                                                model.comments.create(range, text, CommentDraft(null).apply { body = "تعليق من الفحص الآلي" }, emptyList())
+                                                    .also { v.setCommentMode(false) }
+                                            }
+                                        }
+                                    }
+                                    // تُرسم شارته بعد حفظه (DesktopApp)
+                                    waitedC = 0
+                                    while (made != null && (commentProbe?.get("badges")?.jsonPrimitive?.intOrNull ?: 0) < 1 && waitedC < 8000) {
+                                        v.run(BADGES)
+                                        Thread.sleep(300)
+                                        waitedC += 300
+                                    }
+                                    v.run(TAP_BADGE)
+                                    waitedC = 0
+                                    while (made != null && v.ui.tappedComments.isEmpty() && waitedC < 4000) {
+                                        Thread.sleep(100)
+                                        waitedC += 100
+                                    }
+                                    Thread.sleep(400)
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-comments." + out.extension)) } }
+                                    val storedComments = io.github.ehabshweiki.docsreader.core.CommentStore(File(temp, "comments.json")).load()
+                                    println(
+                                        "SMOKE comments {\"selected\":${sel != null},\"line\":${sel?.line ?: 0},\"saved\":${made != null},\"stored\":${storedComments.size}," +
+                                            "\"branch\":\"${made?.branch.orEmpty()}\",\"badges\":${commentProbe?.get("badges") ?: 0},\"tapped\":${v.ui.tappedComments.size}}",
+                                    )
                                     // صفحة Issue في العارض كما تُقرأ من GitHub (بلا شبكة: محفوظة مسبقاً)
                                     runBlocking(Dispatchers.Main) {
                                         v.ui.tappedNotes = emptyList()
+                                        v.ui.tappedComments = emptyList()
                                         val loc = io.github.ehabshweiki.docsreader.core.Location.Issue(model.selectedId!!, 7)
                                         model.github.keep(loc, DesktopGitHub.ItemView(item = SMOKE_ISSUE, readAt = System.currentTimeMillis()))
                                         phase = 9

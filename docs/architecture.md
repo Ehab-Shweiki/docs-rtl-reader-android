@@ -12,7 +12,7 @@
 | [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones, formulas and diagrams. Bundled into one script the app ships as an asset; KaTeX and Mermaid are shipped beside it and loaded by the page only when a document has a formula or a diagram | markdown-it, diff, highlight.js, KaTeX, Mermaid (`@mermaid-js/tiny`) | `npm test` (Node) |
 | [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; the sign-in with a GitHub App (device flow) and the session that renews its token; comments (model, store, following lines between versions, choosing the form and the text sent to GitHub, reading the comments on GitHub and placing them); quick notes (model, store, following an element's lines); the viewer's request for a location (`ViewerRequests`: the file or the two versions read from git, its kind, place and options; the platform gives its labels and origin) and the history's choices (`FileHistory`: a version, *with the previous*, *with the current*, *since last read*), so the app and the desktop decide alike | JGit, kotlinx.serialization | `./gradlew :core:test` |
 | [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store (a `TokenVault` of `core`) | `core`, the built `web` bundle | on a device |
-| [`desktop/`](../desktop) | Kotlin (JVM, Compose for desktop) | The desktop app (phase 5, [ADR-0009](adr/0009-desktop-compose-and-jcef.md)): its window (`Main.kt`: a bar over the viewer, a file's history pane; `Panels.kt`: the tab strip, the search box and its results, the find bar, the settings dialog; `FilesPanels.kt`: the files tree, local rows, the export dialog; `NotesPanels.kt`: the quick notes' composer, list and menu; `GitHubPanels.kt`: the account window, the lists of issues and pull requests, a pull request's files, the bar over a page and the reply pane), `DesktopModel` over `StateStore` and `RepoStorage` (a `Workspace` of tabs with back and forward, kept in the saved state; the history, two files compared, read marks, an update; a search of names or of text in the open folder; the files tree; local files; the export; quick notes; a `GitHubSession` over `DesktopVault`, with `DesktopGitHub` for the sign-in, the account's repositories, the issues and pull requests, a reply and a pull request's files), and `ChromiumViewer`, which runs the same viewer in an embedded Chromium (JCEF), serves it from an intercepted origin (`~local` from the local files) and drives its find and export; the data folder per system (`DesktopDirs`); a smoke mode that runs the real app on a file | `core`, the built `web` bundle (as resources), JCEF with Chromium's files of the build machine | JVM tests; `:desktop:smoke` runs the app (Xvfb on Linux, the `desktop` job on Windows) |
+| [`desktop/`](../desktop) | Kotlin (JVM, Compose for desktop) | The desktop app (phase 5, [ADR-0009](adr/0009-desktop-compose-and-jcef.md)): its window (`Main.kt`: a bar over the viewer, a file's history pane; `Panels.kt`: the tab strip, the search box and its results, the find bar, the settings dialog; `FilesPanels.kt`: the files tree, local rows, the export dialog; `NotesPanels.kt`: the quick notes' composer, list and menu; `GitHubPanels.kt`: the account window, the lists of issues and pull requests, a pull request's files, the bar over a page and the reply pane; `CommentPanels.kt`: the comment pane beside the viewer and the comments list in the sidebar), `DesktopModel` over `StateStore` and `RepoStorage` (a `Workspace` of tabs with back and forward, kept in the saved state; the history, two files compared, read marks, an update; a search of names or of text in the open folder; the files tree; local files; the export; quick notes; a `GitHubSession` over `DesktopVault`, with `DesktopGitHub` for the sign-in, the account's repositories, the issues and pull requests, a reply and a pull request's files; `DesktopComments` for the comments, kept in `comments.json` and `remote-comments.json`, sent and read through `core`), and `ChromiumViewer`, which runs the same viewer in an embedded Chromium (JCEF), serves it from an intercepted origin (`~local` from the local files) and drives its find and export; the data folder per system (`DesktopDirs`); a smoke mode that runs the real app on a file | `core`, the built `web` bundle (as resources), JCEF with Chromium's files of the build machine | JVM tests; `:desktop:smoke` runs the app (Xvfb on Linux, the `desktop` job on Windows) |
 | [`buildSrc/`](../buildSrc) | Kotlin (Gradle) | A bytecode rewrite applied to JGit at build time ([ADR-0002](adr/0002-jgit-bare-clones.md)) | AGP instrumentation API | the API scan in the [test strategy](testing/README.md#api-level-scan) |
 
 ```mermaid
@@ -203,14 +203,16 @@ note's state (`same`, `changed`, `removed`, `gone`), sent back as `noteStates`. 
 Windows Chromium is drawn in a native window, so nothing is drawn over the page, and the window's
 menus and dialogs open as windows of their own (`compose.layers.type=WINDOW`).
 
-**Send a comment.** *Send* marks the comment `queued` and starts the queue: one
+**Send a comment.** *Send* marks the comment `queued` and starts the queue (`CommentQueue`, in
+`core` for both apps; review comments on one branch and commit go as one review): one
 comment at a time, `CommentSender` picks the form
 ([ADR-0005](adr/0005-comment-targets.md)) and calls `GitHubApi`. On success the comment
 keeps where it went (form, link, number). A refusal that needs the user (a missing
 permission, issues turned off) is stored with the comment and shown under it. No
 connection, a server error or a rate limit leave it queued; the queue runs again when
 `ConnectivityManager` reports a network, after a sign-in, and on the next *Send*. A
-rejected token signs the account out.
+rejected token signs the account out. The desktop runs the same queue at start, after an
+update and after a sign-in.
 
 **Read the comments on GitHub.** After an update, `CommentFetcher` asks for the review
 comments of the branch's open pull request; the comments of a commit are asked for when
@@ -220,6 +222,10 @@ discussion sits on the commit shown, from the lines it was written on, with the 
 following as the user's comments; the viewer draws them with their own badge colour.
 A reply is a `Comment` with a `replyTo`: it goes through the same queue, and
 `CommentSender` posts it to the discussion ([ADR-0005](adr/0005-comment-targets.md)).
+`CommentRead` (in `core`) does the reading for both apps and merges it with what is kept,
+and `CommentMarks` builds the viewer's list of marks, the user's and GitHub's. On the desktop a
+comment is chosen by a click in the viewer's comment mode and written in a pane beside it,
+since Chromium hides what is drawn over it.
 
 **Update.** `fetch` moves the branch refs of the bare clone; nothing can conflict
 because there is no working tree. The list of changed files between the old and the new

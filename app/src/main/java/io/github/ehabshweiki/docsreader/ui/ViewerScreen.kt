@@ -96,6 +96,7 @@ import io.github.ehabshweiki.docsreader.core.Comment
 import io.github.ehabshweiki.docsreader.core.SentIndex
 import io.github.ehabshweiki.docsreader.core.Part
 import io.github.ehabshweiki.docsreader.core.CommentMark
+import io.github.ehabshweiki.docsreader.core.CommentMarks
 import io.github.ehabshweiki.docsreader.core.CommentTarget
 import io.github.ehabshweiki.docsreader.core.CompareSide
 import io.github.ehabshweiki.docsreader.core.LocalFiles
@@ -192,10 +193,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     // ما أرسله المستخدم من التطبيق ثم قُرئ من GitHub: يبقى بهيئته (لون نوعه، بلا @)، وما كتبه غيره بهيئة GitHub
     val sentIndex = remember(allComments, repo.id) { SentIndex(allComments.filter { it.repoId == repo.id }) }
     // تعليق أرسله المستخدم ثم قُرئ من GitHub: يُعرض مرة واحدة، في نقاشه
-    val fileComments = remember(allComments, fileRemote, repo.id, path) {
-        val onGitHub: Set<Pair<CommentTarget, Long?>> = fileRemote.map { it.target to it.id }.toSet()
-        allComments.filter { c -> c.repoId == repo.id && c.path == path && c.sent?.let { (it.target to it.remoteId) in onGitHub } != true }
-    }
+    val fileComments = remember(allComments, fileRemote, repo.id, path) { CommentMarks.own(allComments, fileRemote, repo.id, path) }
     val commentable = shown?.let { it.kind != FileKind.IMAGE && it.kind != FileKind.BINARY } == true && !(loc is Location.Diff && loc.deleted) && !isLocal && !localNew
     var marks by remember(loc) { mutableStateOf<List<CommentMark>>(emptyList()) }
     var remoteMarks by remember(loc) { mutableStateOf<List<RemoteMark>>(emptyList()) }
@@ -258,21 +256,15 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         val placedRemote = vm.placeRemote(repo.id, path, spec.commit)
         val placed = vm.placeComments(repo.id, path, spec.commit, mine)
         // كل عنصر إضافي علامة مستقلة تُتبَّع كما يُتبَّع التعليق، ولمستها تفتح التعليق نفسه
-        val parts = mine.flatMap { c -> c.more.mapIndexed { i, p -> c.copy(id = "${c.id}#$i", line = p.line, lineEnd = p.lineEnd, more = emptyList(), sentence = null) } }
+        val parts = CommentMarks.parts(mine)
         val placedParts = if (parts.isEmpty()) emptyList() else vm.placeComments(repo.id, path, spec.commit, parts)
-        val threads = placedRemote.map { it.thread.id }.toSet()
         remoteMarks = placedRemote
         marks = placed
         outdated = (mine.size - placed.size) + (fileRemote.map { it.thread }.toSet().size - placedRemote.size)
+        // نقاش بدأه المستخدم من التطبيق يأخذ لون نوع تعليقه؛ ونقاش بدأه غيره (أو بدأه هو على GitHub) بنفسجي (النواة، كسطح المكتب)
         val all = JSONArray()
-        for (m in placedRemote) {
-            // نقاش بدأه المستخدم من التطبيق يأخذ لون نوع تعليقه؛ ونقاش بدأه غيره (أو بدأه هو على GitHub) بنفسجي
-            val type = sentIndex.of(m.thread.root)?.takeIf { it.replyTo == null }?.type?.name?.lowercase() ?: "remote"
-            all.put(JSONObject().put("id", "r${m.thread.id}").put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", type))
-        }
-        for (m in placed + placedParts) {
-            if (m.comment.replyTo?.id in threads) continue
-            all.put(JSONObject().put("id", m.comment.id).put("line", m.range.line).put("lineEnd", m.range.lineEnd).put("type", m.comment.type.name.lowercase()))
+        for (m in CommentMarks.viewerList(placedRemote, placed + placedParts, sentIndex)) {
+            all.put(JSONObject().put("id", m.id).put("line", m.line).put("lineEnd", m.lineEnd).put("type", m.type))
         }
         webView.setComments(all)
     }

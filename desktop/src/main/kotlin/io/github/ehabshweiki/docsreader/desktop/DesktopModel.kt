@@ -73,6 +73,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.SwingUtilities
 
+/** زر رسالة الشريط واسمه. */
+class MessageAction(val label: String, val run: () -> Unit)
+
 /**
  * حالة نافذة سطح المكتب فوق core: المستودعات من ملف الحالة نفسه الذي يكتبه أندرويد ([StateStore]) ونسخها
  * تحت `repos/` ([RepoStorage])، والمجلد المفتوح، وما يُعرض: ملف أو مقارنة، في تبويب له رجوع وتقدّم ([Tab]).
@@ -94,6 +97,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     /** الحساب، والـ Issues والـ Pull Requests. */
     val github = DesktopGitHub(this)
+
+    /** التعليقات: تُكتب على الجهاز، وتُرسل إلى GitHub، ونقاشاته تُقرأ منه (P5.3، الجزء الثاني). */
+    val comments = DesktopComments(this)
 
     /**
      * طلب إلى GitHub بالحساب: رمز رُفض قبل موعده يُجدَّد ويُعاد الطلب مرة. null إن لم يكن دخول. لا يُستدعى من
@@ -179,7 +185,23 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     /** وصف عملية جارية (استنساخ)؛ null إن لم توجد. */
     var progress by mutableStateOf<String?>(null)
         internal set
-    var message by mutableStateOf<String?>(null)
+    private var shownMessage by mutableStateOf<String?>(null)
+    /** الرسالة في الشريط تحت الأعلى؛ تغييرها يُسقط زر الرسالة السابقة. */
+    var message: String?
+        get() = shownMessage
+        set(value) {
+            shownMessage = value
+            messageAction = null
+        }
+    /** زر بجانب الرسالة («تراجع»، «إرسال»، «عرض»)، كما في رسائل أندرويد. */
+    var messageAction by mutableStateOf<MessageAction?>(null)
+        private set
+
+    /** رسالة بزر: [run] يُنفَّذ عند الضغط عليه، ثم تُغلق الرسالة. */
+    fun say(text: String, label: String, run: () -> Unit) {
+        message = text
+        messageAction = MessageAction(label, run)
+    }
     /** يزيد بعد كل تحديث جاء بجديد، فيُعاد رسم المعروض من رأس الفرع الجديد ولو بقي موضعه كما هو. */
     var revision by mutableStateOf(0)
         private set
@@ -310,6 +332,11 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             if (showHistory) loadHistory()
             revision++
         }.onFailure { message = "تعذّر التحديث: " + gitFailure(it) }
+        // بعد التحديث: ما بقي في طابور الإرسال يُرسل، ونقاشات GitHub تُقرأ من جديد
+        if (result.isSuccess) {
+            comments.resume()
+            comments.read(entry.id)
+        }
     }
 
     /** يحذف المستودع من القائمة ومن القرص. */
@@ -321,8 +348,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         update { it.copy(repos = it.repos.filterNot { r -> r.id == id }, workspace = workspace) }
         RepoStorage.gitDir(base, entry).deleteRecursively()
         RepoStorage.localDir(base, entry).deleteRecursively()
-        // ملاحظاته تُحذف معه، كما في أندرويد
+        // ملاحظاته وتعليقاته تُحذف معه، كما في أندرويد
         if (notes.any { it.repoId == id }) saveNotes(notes.filterNot { it.repoId == id })
+        comments.forget(id)
         if (selectedId == id) {
             selectedId = null
             entries = emptyList()
