@@ -364,7 +364,8 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 github = if (vm.onGitHub(repo)) GitHubEntry(
                     onIssues = { vm.navigate(Location.Issues(repo.id)) },
                     onPulls = { vm.navigate(Location.Issues(repo.id, pulls = true)) },
-                    onWeb = { repo.remote?.let { vm.openUrl(GitHubLinks.repo(vm.gitHubWeb, it)) } },
+                    // المجلد المفتوح بنسخته، لا صفحة المستودع وحدها (P4.28)
+                    onWeb = { vm.openOnGitHub(repo, loc) },
                 ) else null,
             )
         },

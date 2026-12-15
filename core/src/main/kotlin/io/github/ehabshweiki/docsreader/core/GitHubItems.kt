@@ -239,6 +239,96 @@ object GitHubLinks {
         listOf("repo:${remote.owner}/${remote.name}", if (pulls) "is:pr" else "is:issue", if (closed) "is:closed" else "is:open", words.trim())
             .filter { it.isNotEmpty() }.joinToString(" ")
 
+    /** مسار أو مرجع في رابط صفحة: كل جزء مُرمَّز وحده (المسافة والعربية)، والشرطة المائلة بينها كما هي. */
+    private fun segments(s: String): String =
+        s.split('/').joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+
+    /** المجلد [path] في [ref] (فرع أو commit)، أو جذره إن كان فارغاً. */
+    fun tree(web: String, remote: RemoteIdentity, ref: String, path: String = ""): String =
+        repo(web, remote) + "/tree/" + segments(ref) + (if (path.isEmpty()) "" else "/" + segments(path))
+
+    /**
+     * الملف [path] في [ref]، وسطوره إن كانت. ملف Markdown يُعرض على GitHub منسّقاً فلا سطور فيه: يُطلب
+     * مصدره (`plain=1`) حين تُطلب سطوره أو [plain].
+     */
+    fun blob(web: String, remote: RemoteIdentity, ref: String, path: String, line: Int? = null, lineEnd: Int? = null, plain: Boolean = false): String {
+        val source = (plain || line != null) && FileKinds.isMarkdown(path)
+        val lines = when {
+            line == null -> ""
+            lineEnd == null || lineEnd == line -> "#L$line"
+            else -> "#L$line-L$lineEnd"
+        }
+        return repo(web, remote) + "/blob/" + segments(ref) + "/" + segments(path) + (if (source) "?plain=1" else "") + lines
+    }
+
+    /** سجلّ الـ commits في [ref]، أو سجلّ الملف أو المجلد [path] وحده. */
+    fun commits(web: String, remote: RemoteIdentity, ref: String, path: String = ""): String =
+        repo(web, remote) + "/commits/" + segments(ref) + (if (path.isEmpty()) "" else "/" + segments(path))
+
+    /** صفحة commit، وعليها الملف [path] إن كان. */
+    fun commit(web: String, remote: RemoteIdentity, sha: String, path: String? = null): String =
+        repo(web, remote) + "/commit/" + sha + (path?.let(::fileAnchor) ?: "")
+
+    /**
+     * مقارنة نسختين مباشرة (`base..head`: ما بينهما كما يعرضه التطبيق، لا من نقطة الافتراق)، وعليها
+     * الملف [path] إن كان.
+     */
+    fun compare(web: String, remote: RemoteIdentity, base: String, head: String, path: String? = null): String =
+        repo(web, remote) + "/compare/" + segments(base) + ".." + segments(head) + (path?.let(::fileAnchor) ?: "")
+
+    /** مرساة الملف في صفحة commit أو مقارنة على GitHub: `#diff-` ثم SHA-256 لمساره. */
+    fun fileAnchor(path: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(path.toByteArray(Charsets.UTF_8))
+        return "#diff-" + digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * صفحة GitHub لما هو مفتوح في التبويب [loc] من المستودع [entry] (P4.28): المجلد، أو الملف وسطوره، أو
+     * المقارنة على ملفها، أو السجلّ، أو التغييرات، أو الـ Issues. ما بلا نسخة (null) هو آخر الفرع، فيُفتح
+     * باسم الفرع. [parentOf] أول أصل لـ commit: مقارنة الـ commit بأصله تُفتح صفحتَه (فيها رسالته
+     * وتعليقاته) بدل صفحة مقارنة. null لما لا صفحة له (الصفحة الرئيسية، الإعدادات).
+     */
+    fun at(web: String, entry: RepoEntry, loc: Location, parentOf: (String) -> String? = { null }): String? {
+        val remote = entry.remote ?: return null
+        fun ref(rev: String?) = rev?.takeIf { it != LocalFiles.REV } ?: entry.branch
+        fun dir(path: String) = path.substringBeforeLast('/', "")
+        return when (loc) {
+            is Location.Dir ->
+                if (loc.path.isEmpty() && loc.rev == null) repo(web, remote) else tree(web, remote, ref(loc.rev), loc.path)
+            // ملف محلي ليس على GitHub: مجلده في الفرع
+            is Location.File ->
+                if (loc.local) tree(web, remote, entry.branch, dir(loc.path))
+                else blob(web, remote, ref(loc.rev), loc.path, loc.line, loc.lineEnd, plain = loc.asSource)
+            is Location.Diff -> diff(web, remote, entry, loc, parentOf)
+            is Location.History -> commits(web, remote, ref(loc.rev), loc.path)
+            is Location.Log -> commits(web, remote, ref(loc.rev))
+            is Location.Changes -> {
+                val from = loc.fromRev
+                if (from == null || parentOf(loc.toRev) == from) commit(web, remote, loc.toRev) else compare(web, remote, from, loc.toRev)
+            }
+            is Location.Issues -> list(web, remote, loc.pulls, loc.closed, loc.query)
+            // GitHub يحوّل /issues/N إلى /pull/N إن كان Pull Request
+            is Location.Issue -> item(web, remote, loc.number, pull = false)
+            else -> null
+        }
+    }
+
+    private fun diff(web: String, remote: RemoteIdentity, entry: RepoEntry, loc: Location.Diff, parentOf: (String) -> String?): String {
+        val head = loc.rev ?: entry.branch
+        val basePath = loc.basePath ?: loc.path
+        return when {
+            // ملفان مختلفان: لا صفحة على GitHub تقارنهما، فالملف الجديد (أو الأصل إن كان الجديد محلياً)
+            loc.files || loc.localNew || loc.localBase ->
+                if (!loc.localNew) blob(web, remote, head, loc.path)
+                else if (!loc.localBase && loc.baseRev != null) blob(web, remote, loc.baseRev, basePath)
+                else tree(web, remote, entry.branch, loc.path.substringBeforeLast('/', ""))
+            // ملف أُضيف: لا أصل له
+            loc.baseRev == null -> blob(web, remote, head, loc.path)
+            loc.rev != null && parentOf(loc.rev) == loc.baseRev -> commit(web, remote, loc.rev, loc.path)
+            else -> compare(web, remote, loc.baseRev, head, loc.path)
+        }
+    }
+
     /** للمستودع Issues وPull Requests في التطبيق: مستودع على GitHub (أو على الخادم الوهمي في الاختبارات). */
     fun onGitHub(entry: RepoEntry, endpoints: GitHubEndpoints): Boolean =
         entry.remote != null && GitCredentials.forUrl(entry.url, "-", endpoints) != null

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -197,6 +198,15 @@ private fun HistoryView(
                     if (reference != null) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.history_reset_reference)) }, onClick = { options = false; reference = null })
                     }
+                    // سجلّ الملف أو المجلد أو المستودع نفسه على GitHub (P4.28)
+                    if (vm.onGitHub(repo)) {
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.open_on_github)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
+                            onClick = { options = false; vm.openOnGitHub(repo, env.tab.current.location) },
+                        )
+                    }
                 }
             }
         },
@@ -278,6 +288,12 @@ private fun HistoryView(
                             })
                         }
                         DropdownMenuItem(text = { Text(stringResource(R.string.copy_commit_id)) }, onClick = { menuOf = null; copyText(context, fc.commit.id) })
+                        if (vm.onGitHub(repo)) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.open_on_github)) }, onClick = {
+                                menuOf = null
+                                vm.openOnGitHub(repo, Location.Changes(repo.id, null, fc.commit.id))
+                            })
+                        }
                     }
                 }
                 if (kind == HistoryKind.FILE && previous != null && previous.path != fc.path) {
@@ -357,6 +373,10 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
             branch = repo.branch,
         ),
         actions = {
+            // الـ commit أو المقارنة على GitHub (P4.28)
+            if (vm.onGitHub(repo)) {
+                IconButton(onClick = { vm.openOnGitHub(repo, loc) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.open_on_github)) }
+            }
             FilesOptions(
                 env, withViewToggle = true, withCounts = true,
                 onExpandAll = { collapsed = emptySet() },

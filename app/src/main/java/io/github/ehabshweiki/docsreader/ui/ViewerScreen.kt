@@ -616,6 +616,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                     }
                     if (canExport) DropdownMenuItem(text = { Text(stringResource(R.string.export_page)) }, onClick = { menu = false; exportAsk = true })
                     DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; copyText(context, path) })
+                    // الملف بنسخته وسطوره، أو المقارنة على ملفها، على GitHub (P4.28)
+                    if (vm.onGitHub(repo)) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.open_on_github)) }, onClick = { menu = false; vm.openOnGitHub(repo, loc) })
+                    }
                     webUrl(repo, rev ?: repo.branch, path)?.takeIf { !isLocal && !localNew }?.let { url ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.share_link)) }, onClick = { menu = false; share(context, url) })
                     }

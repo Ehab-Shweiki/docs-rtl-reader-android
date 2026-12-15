@@ -178,6 +178,12 @@ the branch's tip; a link to the same repository's issue or pull request (`GitHub
 bare clone (`fetchPull`), and opens the existing `Changes` location from where it left its base to
 its head, as GitHub's *Files changed* does.
 
+**Open on GitHub.** `GitHubLinks.at` turns the open location into its page on GitHub (P4.28): a
+folder's `/tree/`, a file's `/blob/` with `#L` lines (and `?plain=1` for Markdown), a comparison of a
+commit with its first parent the commit's page and otherwise a direct `/compare/a..b`, both at the
+file's anchor (`#diff-` and the SHA-256 of its path), a history's `/commits/`. The tip is named by the
+branch, a version by its commit; the parent is read from the local clone. Both apps call it.
+
 The desktop draws the same pages: an `Issue` location is built by `DesktopRequests.document` from
 `ItemDocs.markdown`, and the lists and a pull request's files are in the sidebar (Chromium is a
 native window, so nothing can open over the viewer). A changed file opens as a `Diff` location from

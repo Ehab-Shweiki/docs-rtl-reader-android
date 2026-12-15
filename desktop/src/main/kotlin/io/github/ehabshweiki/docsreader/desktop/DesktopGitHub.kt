@@ -374,6 +374,26 @@ class DesktopGitHub(private val model: DesktopModel) {
 
     fun repoUrl(entry: RepoEntry): String? = entry.remote?.let { GitHubLinks.repo(model.endpoints.loginBase, it) }
 
+    /**
+     * صفحة GitHub للموضع [loc] من المستودع [entry]: المجلد أو الملف أو المقارنة أو السجلّ (P4.28)، بالدالة
+     * نفسها التي في أندرويد. null لمستودع ليس على GitHub.
+     */
+    fun pageAt(entry: RepoEntry, loc: Location): String? =
+        if (!onGitHub(entry)) null
+        else GitHubLinks.at(model.endpoints.loginBase, entry, loc) { rev -> runCatching { model.repoForId(entry.id)?.parentOf(rev) }.getOrNull() }
+
+    /** ما هو معروض: الملف أو المقارنة أو الصفحة في التبويب، وإلا المجلد المفتوح في الشريط الجانبي. */
+    fun pageHere(): String? {
+        val loc = model.location
+        val entry = loc?.repoId?.let { model.state.repo(it) }
+        if (loc != null && entry != null) return pageAt(entry, loc)
+        val selected = model.selected ?: return null
+        return pageAt(selected, Location.Dir(selected.id, model.dir))
+    }
+
+    /** للمعروض صفحة على GitHub (يُعرض زرّها دون قراءة git في كل رسم). */
+    fun hasPageHere(): Boolean = (model.location?.repoId?.let { model.state.repo(it) } ?: model.selected)?.let(::onGitHub) == true
+
     companion object {
         private val ARABIC = Locale.forLanguageTag("ar")
         private val TIME = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(ARABIC)

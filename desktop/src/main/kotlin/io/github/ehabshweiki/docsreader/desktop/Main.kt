@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -379,6 +380,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             Shortcut.COMMENT -> if (model.notable) toggleComment() else return false
             Shortcut.NOTE -> if (model.notable && viewer.ui.noteSelection != null && model.noteDraft == null) startNote() else return false
             Shortcut.EXPORT -> if (model.canExport) exportOpen = true else return false
+            Shortcut.GITHUB -> model.github.pageHere()?.let(model::browse) ?: return false
             Shortcut.SETTINGS -> settingsOpen = true
             Shortcut.ZOOM_IN -> model.updateSettings { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(Shortcuts.FONT_MAX)) }
             Shortcut.ZOOM_OUT -> model.updateSettings { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(Shortcuts.FONT_MIN)) }
@@ -785,6 +787,10 @@ private fun ViewerBar(
             NotesMenu(model, onAllNotes)
         }
         IconButton(onClick = onExport, enabled = model.canExport) { Icon(Icons.Filled.SaveAlt, "تصدير صفحة HTML… (Ctrl+S)") }
+        // الملف بنسخته وسطوره، أو المقارنة على ملفها، على GitHub (P4.28)
+        if (model.github.hasPageHere()) {
+            IconButton(onClick = { model.github.pageHere()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "فتح على GitHub (Ctrl+Shift+G)") }
+        }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= VIEWER_BAR_ONE_ROW) {
@@ -861,6 +867,11 @@ private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
                         add(ContextMenuItem("عرض هذه النسخة") { model.historyVersion(fc) })
                         if (i > 0) add(ContextMenuItem("مقارنة مع الحالية") { model.historyWithCurrent(fc) })
                         add(ContextMenuItem("نسخ معرّف الـ commit") { copy(fc.commit.id) })
+                        model.selected?.let { entry ->
+                            model.github.pageAt(entry, Location.Changes(entry.id, null, fc.commit.id))?.let { url ->
+                                add(ContextMenuItem("فتح على GitHub") { model.browse(url) })
+                            }
+                        }
                     }
                 }) {
                 Column(Modifier.fillMaxWidth().clickable { model.historyChanges(fc) }.padding(horizontal = 16.dp, vertical = 6.dp)) {

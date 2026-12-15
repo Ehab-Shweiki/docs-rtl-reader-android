@@ -520,6 +520,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** أساس صفحات GitHub في المتصفح. */
     val gitHubWeb: String get() = endpoints.loginBase
 
+    /**
+     * صفحة GitHub لما هو مفتوح ([loc]): المجلد أو الملف أو المقارنة أو السجلّ، لا المستودع وحده (P4.28).
+     * أصل الـ commit يُقرأ من النسخة على الجهاز، لتُفتح صفحة الـ commit حين تكون المقارنة معه.
+     */
+    fun gitHubAt(entry: RepoEntry, loc: Location): String? =
+        GitHubLinks.at(gitHubWeb, entry, loc) { rev -> runCatching { repos.get(entry.id)?.parentOf(rev) }.getOrNull() }
+
+    fun openOnGitHub(entry: RepoEntry, loc: Location) {
+        gitHubAt(entry, loc)?.let(::openUrl)
+    }
+
     /** يطلب من GitHub بحساب المستخدم إن دخل، وإلا بلا رمز (المستودعات العامة، بحدّ أدنى من الطلبات). */
     private fun <T> withGitHubOrPublic(block: (GitHubApi) -> T): Result<T> =
         withGitHub(block) ?: runCatching { block(GitHubApi("", endpoints)) }

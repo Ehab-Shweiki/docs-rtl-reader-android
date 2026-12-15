@@ -25,6 +25,7 @@ enum class Shortcut(val label: String) {
     COMMENT("وضع التعليق"),
     NOTE("ملاحظة على العبارة المحدَّدة"),
     EXPORT("تصدير صفحة HTML"),
+    GITHUB("المعروض على GitHub: الملف أو المجلد أو المقارنة"),
     SETTINGS("الإعدادات"),
     ZOOM_IN("تكبير الخط"),
     ZOOM_OUT("تصغير الخط"),
@@ -79,6 +80,7 @@ object Shortcuts {
         Binding(ctrl(KeyEvent.VK_M, shift = true), Shortcut.COMMENT),
         Binding(ctrl(KeyEvent.VK_N, shift = true), Shortcut.NOTE),
         Binding(ctrl(KeyEvent.VK_S), Shortcut.EXPORT),
+        Binding(ctrl(KeyEvent.VK_G, shift = true), Shortcut.GITHUB),
         Binding(ctrl(KeyEvent.VK_COMMA), Shortcut.SETTINGS),
         Binding(ctrl(KeyEvent.VK_EQUALS), Shortcut.ZOOM_IN),
         // Ctrl و«+» في لوحة إنجليزية: Shift مع مفتاح «=»

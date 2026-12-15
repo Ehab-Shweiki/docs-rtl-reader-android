@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.28 Open on GitHub where the user is
+
+- **Open on GitHub opens what is open**: the folder, the file at its version and lines, a commit's
+  page at the compared file, GitHub's comparison of two versions, a history's commits; not only the
+  repository's page.
+- On Android in the ⋮ of a folder, a file, a comparison and a history, a commit's long press and the
+  changes' bar; on the desktop a button in the viewer's bar, **Ctrl+Shift+G**, and the right-click
+  menus of files, folders and commits.
+
 ### P4.27 Back returns to where the page and the list were
 
 - **Back finds a list where it was**: a folder, its search results, a file's history, a commit's

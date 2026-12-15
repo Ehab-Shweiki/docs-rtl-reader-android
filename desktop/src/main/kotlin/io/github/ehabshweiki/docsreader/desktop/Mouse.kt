@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import java.awt.Cursor
 import kotlin.math.roundToInt
@@ -124,6 +125,11 @@ fun fileMenu(model: DesktopModel, path: String, isDir: Boolean, local: Boolean =
         }
     }
     add(ContextMenuItem("نسخ المسار") { copy(path) })
+    // الملف أو المجلد في الفرع على GitHub (P4.28)؛ الملف المحلي ليس هناك
+    if (!local) model.selected?.let { entry ->
+        val loc = if (isDir) Location.Dir(entry.id, path) else Location.File(entry.id, path)
+        model.github.pageAt(entry, loc)?.let { url -> add(ContextMenuItem("فتح على GitHub") { model.browse(url) }) }
+    }
 }
 
 /** قائمة النقر الأيمن على مستودع في الشريط الجانبي. */

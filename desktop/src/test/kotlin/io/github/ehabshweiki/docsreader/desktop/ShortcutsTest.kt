@@ -24,6 +24,8 @@ class ShortcutsTest {
         assertEquals(Shortcut.SEARCH_TEXT, Shortcuts.of(KeyEvent.VK_F, ctrl = true, shift = true, alt = false))
         assertEquals(Shortcut.PREV_CHANGE, Shortcuts.of(KeyEvent.VK_F7, ctrl = false, shift = true, alt = false))
         assertEquals(Shortcut.PREV_TAB, Shortcuts.of(KeyEvent.VK_TAB, ctrl = true, shift = true, alt = false))
+        // المعروض على GitHub (P4.28)
+        assertEquals(Shortcut.GITHUB, Shortcuts.of(KeyEvent.VK_G, ctrl = true, shift = true, alt = false))
         // حرف بلا Ctrl يُكتب ولا يُعترض
         assertNull(Shortcuts.of(KeyEvent.VK_L, ctrl = false, shift = false, alt = false))
     }

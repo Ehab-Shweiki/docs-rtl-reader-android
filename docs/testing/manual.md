@@ -981,3 +981,17 @@ On a phone, and the last case on the desktop ([report](reports/2026-12-15-p4.27.
 | MT-494 | After Back, Forward; then another tab and back to this one | The file at its place after Forward; each tab's list and page where they were | not run |
 | MT-495 | Scroll a folder's list, open a file, close the app from the recent apps, open it, Back | The folder's list where it was before the app was closed | not run |
 | MT-496 | Desktop: scroll the sidebar's files in a long folder, open a sub-folder, go up; open a file with diagrams, scroll, follow a link, Alt+← | The folder's files where they were; the file at its place once its diagrams are drawn | not run |
+
+## Open on GitHub where the user is (P4.28)
+
+A repository on GitHub, on a phone, and the last two cases on the desktop ([report](reports/2026-12-15-p4.28.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-497 | Open a folder two levels down, ⋮ → *Open on GitHub* | The browser shows that folder on GitHub, on the branch, not the repository's front page | not run |
+| MT-498 | Open a Markdown file, ⋮ → *Open on GitHub*; then a code file opened at a line from the search in files | The Markdown file drawn by GitHub; the code file with its line marked | not run |
+| MT-499 | From a file's history, compare a version with the one before it, ⋮ → *Open on GitHub* | The commit's page on GitHub, scrolled to that file | not run |
+| MT-500 | Compare two versions far apart (or a version with the tip), ⋮ → *Open on GitHub* | GitHub's comparison of the two, scrolled to the file | not run |
+| MT-501 | The history's ⋮ → *Open on GitHub*; a commit's long press → *Open on GitHub*; a commit's changes → the ↗ button | The file's history on GitHub; the commit's page, twice | not run |
+| MT-502 | Desktop: a file open, Ctrl+Shift+G; then the ↗ button in the viewer's bar; F1 | The file on GitHub, twice; F1 lists Ctrl+Shift+G | not run |
+| MT-503 | Desktop: right click a folder and a file in the sidebar, and a commit in the history | *فتح على GitHub* in each; each opens its page | not run |
