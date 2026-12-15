@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.LocalFiles
+import io.github.ehabshweiki.docsreader.core.PageChunks
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,7 +41,13 @@ import java.awt.Component
 import java.io.File
 import java.net.URI
 import java.net.URLDecoder
+import java.util.Timer
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.SwingUtilities
+import kotlin.concurrent.schedule
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** Chromium واحد للتطبيق كله (JCEF): يُجهَّز مرة، وتُفكّ ملفاته من البناء عند أول تشغيل. */
 object Chromium {
@@ -133,6 +142,9 @@ class ViewerUi {
     var error by mutableStateOf<String?>(null)
     var stats by mutableStateOf<DiffStats?>(null)
     var dir by mutableStateOf<String?>(null)
+
+    /** شكل المقارنة كما رُسمت («inline» أو «split»)، وnull لغير المقارنة: يبدأ به خيار التصدير. */
+    var layout by mutableStateOf<String?>(null)
     var renderCount by mutableIntStateOf(0)
     /** شريط البحث داخل الملف: يفتحه Ctrl+F في التطبيق أو في العارض، ويغلقه Escape في العارض. */
     var findOpen by mutableStateOf(false)
@@ -158,6 +170,9 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
 
         /** كل رسالة من العارض، بعد أن يعالجها هذا الصنف (للفحص الآلي). */
         fun onMessage(message: JsonObject) = Unit
+
+        /** ملف بمرجع [LocalFiles.REV]: الملف المحلي، وإلا ملف git على رأس الفرع (صورة يذكرها ملف محلي). */
+        fun readLocal(repoId: String, path: String): ByteArray? = null
     }
 
     companion object {
@@ -166,7 +181,30 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         fun rawBase(repoId: String) = "$ORIGIN/repo/$repoId"
         private val SHA = Regex("^[0-9a-f]{40}$")
         private val json = Json { ignoreUnknownKeys = true }
+
+        /**
+         * النص إلى الصفحة يعبر JNI بترميز UTF-8 المعدَّل، فيفسد فيه ما خارج المستوى الأساسي (رمز تعبيري في
+         * عنوان أو بحث). ما نرسله JSON داخل JavaScript، والمحرف لا يكون إلا داخل نص، فكل نصف من زوجه يُكتب
+         * \uXXXX كما في bridge.js للاتجاه الآخر.
+         */
+        fun bmpOnly(js: String): String {
+            if (js.none { it.isSurrogate() }) return js
+            val out = StringBuilder(js.length + 16)
+            for (c in js) if (c.isSurrogate()) out.append("\\u").append(c.code.toString(16)) else out.append(c)
+            return out.toString()
+        }
+
+        /** مهلة صفحة التصدير: صورٌ كثيرة تُضمَّن فيها، فلا تُقطع قبل ذلك. */
+        const val EXPORT_TIMEOUT_MS = 60_000L
+        private val timer by lazy { Timer("viewer-export", true) }
     }
+
+    /** تصدير جارٍ: أجزاء الصفحة كما تصل، وما يُستدعى بها أو بسبب فشلها. */
+    private class Export(val done: (html: String?, error: String?) -> Unit) {
+        var chunks: PageChunks? = null
+    }
+    private val exports = ConcurrentHashMap<Int, Export>()
+    private val exportIds = AtomicInteger()
 
     val ui = ViewerUi()
     private val client: CefClient = cef.createClient()
@@ -252,7 +290,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         val rev = segments[1]
         val path = segments.drop(2).joinToString("/")
         val bytes = try {
-            host.repoForId(segments[0])?.readFile(rev, path)
+            if (rev == LocalFiles.REV) host.readLocal(segments[0], path) else host.repoForId(segments[0])?.readFile(rev, path)
         } catch (_: Exception) {
             null
         } ?: return notFound()
@@ -312,6 +350,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                     fun n(k: String) = s[k]?.jsonPrimitive?.intOrNull ?: 0
                     DiffStats(n("added"), n("removed"), n("modified"))
                 }
+                ui.layout = msg["layout"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }
                 ui.renderCount++
             }
             "error" -> if (sameToken) {
@@ -325,6 +364,19 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 ui.found = msg["count"]?.jsonPrimitive?.intOrNull ?: 0
                 ui.foundIndex = msg["index"]?.jsonPrimitive?.intOrNull ?: -1
                 ui.findError = msg["error"]?.jsonPrimitive?.contentOrNull
+            }
+            "export" -> {
+                val id = msg["id"]?.jsonPrimitive?.intOrNull ?: return
+                val e = exports[id] ?: return
+                val count = msg["count"]?.jsonPrimitive?.intOrNull ?: return
+                if (count <= 0) return
+                val chunks = e.chunks ?: PageChunks(count).also { e.chunks = it }
+                val index = msg["index"]?.jsonPrimitive?.intOrNull ?: return
+                val html = chunks.add(index, count, msg["data"]?.jsonPrimitive?.contentOrNull.orEmpty()) ?: return
+                exports.remove(id)?.done?.invoke(html, null)
+            }
+            "exportError" -> msg["id"]?.jsonPrimitive?.intOrNull?.let { id ->
+                exports.remove(id)?.done?.invoke(null, msg["message"]?.jsonPrimitive?.contentOrNull)
             }
         }
         host.onMessage(msg)
@@ -341,6 +393,26 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         ui.stats = null
         val js = "window.viewer && window.viewer.open($req)"
         if (ready) run(js) else pending = js
+    }
+
+    /**
+     * يصدّر المعروض صفحةً واحدة (HTML تُفتح في أي متصفح) بالطلب [request] (`PageExport.request`). [done]
+     * يُستدعى مرة: بالصفحة، أو null وسبب الفشل (ومنه أن الصفحة لم تجب في [EXPORT_TIMEOUT_MS]).
+     */
+    fun exportPage(request: JsonObject, done: (html: String?, error: String?) -> Unit) {
+        if (!ready) return done(null, "viewer not ready")
+        val id = exportIds.incrementAndGet()
+        exports[id] = Export(done)
+        run("window.viewer && window.viewer.exportPage($id, $request)")
+        timer.schedule(EXPORT_TIMEOUT_MS) { exports.remove(id)?.done?.invoke(null, "timeout") }
+    }
+
+    /** [exportPage] لمن ينتظر: الصفحة، أو استثناء بسبب الفشل. */
+    suspend fun export(request: JsonObject): String = suspendCancellableCoroutine { c ->
+        exportPage(request) { html, error ->
+            if (!c.isActive) return@exportPage
+            if (html != null) c.resume(html) else c.resumeWithException(IllegalStateException(error ?: "export failed"))
+        }
     }
 
     /** يبحث داخل المستند المعروض ويعلّم التطابقات ([query] من `ViewerRequests.findJson`)؛ [scroll]: إلى الحالي منها. */
@@ -361,7 +433,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
     }
 
     /** ينفّذ نصاً في الصفحة (للفحص الآلي أيضاً). */
-    fun run(js: String) = browser.executeJavaScript(js, "$ORIGIN/app", 0)
+    fun run(js: String) = browser.executeJavaScript(bmpOnly(js), "$ORIGIN/app", 0)
 
     fun close() {
         browser.close(true)

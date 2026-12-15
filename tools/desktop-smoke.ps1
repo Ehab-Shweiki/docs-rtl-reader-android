@@ -1,6 +1,7 @@
 # فحص تطبيق سطح المكتب الآلي في ويندوز (CI): يفتح README هذا المستودع في العارض، ويفشل إن لم يُرسم
 # من اليمين إلى اليسار بعرض حقيقي، ثم يعرض من سجلّه ما غيّره آخر commit، ويفشل إن لم تظهر تغييرات،
-# ثم يبحث في النص عن كلمة منه ويفتح سطرها، ويفشل إن لم يجد البحث داخل الملف تطابقاً.
+# ثم يبحث في النص عن كلمة منه ويفتح سطرها، ويفشل إن لم يجد البحث داخل الملف تطابقاً،
+# ثم يصدّره صفحة HTML وينسخه ملفاً محلياً يعرضه في الشجرة، ويفشل إن لم تكتمل الصفحة أو لم يُرسم الملف المحلي.
 # الطريقة في desktop/src/main/kotlin/.../Smoke.kt
 param(
     [string]$Path = "README.md",
@@ -36,4 +37,14 @@ if ($search) {
     if (-not $find) { Write-Host "::error::the search hit was not opened: $search"; exit 1 }
     if ($find -notmatch '"found":[1-9]') { Write-Host "::error::the find bar found nothing: $find"; exit 1 }
     Write-Host "ok: $search; $find"
+}
+# التصدير صفحةً كاملة، ثم الملف المحلي مرسوماً من اليمين وظاهراً في الشجرة بشارته
+if ($find) {
+    $export = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE export \{' } | Select-Object -Last 1
+    $local = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE local \{' } | Select-Object -Last 1
+    $tree = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE tree \{' } | Select-Object -Last 1
+    if (-not $export -or $export -notmatch '"bytes":[1-9]' -or $export -notmatch '"html":true' -or $export -notmatch '"title":true') { Write-Host "::error::the page was not exported: $export"; exit 1 }
+    if (-not $local -or $local -notmatch '"direction":"rtl"' -or $local -notmatch '"width":[1-9]') { Write-Host "::error::the local file was not drawn: $local"; exit 1 }
+    if (-not $tree -or $tree -notmatch '"local":true' -or $tree -notmatch '"shownLocal":true') { Write-Host "::error::the tree does not show the local file: $tree"; exit 1 }
+    Write-Host "ok: $export; $tree"
 }

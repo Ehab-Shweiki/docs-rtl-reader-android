@@ -18,6 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -135,13 +139,14 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     val dark = darkFor(model.state.settings.theme)
     // الموضع المعروض (ملف أو مقارنة) يُبنى طلبه خارج خيط الواجهة (قراءة من git) ثم يُعرض
     var settingsOpen by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
     LaunchedEffect(model.location, model.revision, model.state.settings, dark) {
         val loc = model.location ?: return@LaunchedEffect
         // المستودع مستودع الموضع المعروض: قد يكون تبويباً لمستودع غير المختار في القائمة
         val entry = model.state.repo(loc.repoId) ?: return@LaunchedEffect
         val repo = model.repoForId(entry.id) ?: return@LaunchedEffect
         val scrollY = model.tab?.current?.scrollY ?: 0
-        val spec = withContext(Dispatchers.IO) { DesktopRequests.build(model.state, entry, repo, loc, scrollY, dark) }
+        val spec = withContext(Dispatchers.IO) { DesktopRequests.build(model.state, entry, repo, loc, scrollY, dark, model.localFiles(entry.id)) }
         if (spec == null) {
             viewer.ui.error = "الملف غير موجود في هذه النسخة."
             return@LaunchedEffect
@@ -185,6 +190,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         }) {
             TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null, onSettings = { settingsOpen = true })
             if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings) { settingsOpen = false }
+            if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
             model.progress?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
@@ -204,7 +210,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 VerticalDivider()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     TabStrip(model)
-                    ViewerBar(model, viewer.ui.stats)
+                    ViewerBar(model, viewer.ui.stats, onExport = { exportOpen = true })
                     Banners(model)
                     if (viewer.ui.findOpen && model.location != null) {
                         FindBar(viewer, model.state.settings.searchOptions) { o -> model.updateSettings { it.copy(searchOptions = o) } }
@@ -318,24 +324,36 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
         val entry = model.selected
         if (entry != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = model::up, enabled = model.dir.isNotEmpty()) { Icon(Icons.Filled.ArrowUpward, "المجلد الأعلى (Alt+↑)") }
+                IconButton(onClick = model::up, enabled = model.dir.isNotEmpty() && !model.treeMode) { Icon(Icons.Filled.ArrowUpward, "المجلد الأعلى (Alt+↑)") }
                 val crumbs = listOf(entry.name).plus(model.dir.split('/').filter { it.isNotEmpty() }).joinToString(" / ")
                 Text(
                     crumbs,
+                    Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelLarge.copy(textDirection = directionOf(crumbs)),
                 )
+                IconButton(onClick = { model.setTreeMode(!model.treeMode) }) {
+                    Icon(if (model.treeMode) Icons.AutoMirrored.Filled.List else Icons.Filled.AccountTree, if (model.treeMode) "قائمة المجلد" else "شجرة الملفات")
+                }
+                IconButton(onClick = { chooseLocalFiles().takeIf { it.isNotEmpty() }?.let { scope.launch { model.addLocal(it) } } }) {
+                    Icon(Icons.AutoMirrored.Filled.NoteAdd, "إضافة ملفات محلية… (خارج git، إلى المجلد المفتوح)")
+                }
             }
             SearchBox(model)
             if (model.query.isNotBlank()) {
                 SearchResults(model, Modifier.fillMaxWidth().weight(0.65f))
                 return@Column
             }
+            if (model.treeMode) {
+                FileTreePane(model, Modifier.fillMaxWidth().weight(0.65f))
+                return@Column
+            }
             val ctrl = ctrlPressed()
             LazyColumn(Modifier.fillMaxWidth().weight(0.65f)) {
+                items(model.localEntries.filter { it.isDir }, key = { "ld:" + it.path }) { e -> LocalEntryRow(model, e) }
                 items(model.entries, key = { it.path }) { e ->
-                    val shown = model.shownPath == e.path
+                    val shown = model.shownPath == e.path && (model.location as? Location.File)?.local != true
                     Row(
                         Modifier.fillMaxWidth()
                             .background(if (shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
@@ -353,6 +371,7 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
                         )
                     }
                 }
+                items(model.localEntries.filter { !it.isDir }, key = { "lf:" + it.path }) { e -> LocalEntryRow(model, e) }
             }
         }
     }
@@ -365,7 +384,7 @@ fun formatTime(seconds: Long): String = DATE.format(Instant.ofEpochSecond(second
 
 /** ما فوق العارض: الرجوع والتقدّم، وما يُعرض، وأعداد التغييرات، ثم أفعال الملف أو المقارنة. */
 @Composable
-private fun ViewerBar(model: DesktopModel, stats: DiffStats?) {
+private fun ViewerBar(model: DesktopModel, stats: DiffStats?, onExport: () -> Unit) {
     val loc = model.location ?: return
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = model::back, enabled = model.tab?.canGoBack == true) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع (Alt+←)") }
@@ -378,7 +397,7 @@ private fun ViewerBar(model: DesktopModel, stats: DiffStats?) {
             }
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(textDirection = directionOf(title)))
             val sub = when (loc) {
-                is Location.File -> loc.rev?.let { "نسخة ${it.take(7)}" }
+                is Location.File -> if (loc.local) DesktopModel.LOCAL_BADGE else loc.rev?.let { "نسخة ${it.take(7)}" }
                 is Location.Diff -> "مقارنة مع: " + (loc.baseLabel ?: loc.baseRev?.take(7) ?: "لا أصل (ملف جديد)")
                 else -> null
             }
@@ -390,7 +409,9 @@ private fun ViewerBar(model: DesktopModel, stats: DiffStats?) {
             TextButton(onClick = { model.navigate(Location.File(loc.repoId, loc.path, loc.rev)) }) { Text("عرض الملف") }
         }
         if (loc is Location.File) TextButton(onClick = model::startCompare) { Text("مقارنة مع ملف آخر…") }
-        TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) "إخفاء السجلّ" else "السجلّ") }
+        // الملف المحلي خارج git: لا سجلّ له
+        if (!(loc is Location.File && loc.local)) TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) "إخفاء السجلّ" else "السجلّ") }
+        IconButton(onClick = onExport, enabled = model.canExport) { Icon(Icons.Filled.SaveAlt, "تصدير صفحة HTML…") }
     }
     HorizontalDivider()
 }

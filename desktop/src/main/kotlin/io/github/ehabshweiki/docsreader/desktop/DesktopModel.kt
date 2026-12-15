@@ -6,12 +6,18 @@ import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.CompareSide
 import io.github.ehabshweiki.docsreader.core.EntryKind
+import io.github.ehabshweiki.docsreader.core.ExportLabels
 import io.github.ehabshweiki.docsreader.core.FileCommit
 import io.github.ehabshweiki.docsreader.core.FileCompare
 import io.github.ehabshweiki.docsreader.core.FileHistory
 import io.github.ehabshweiki.docsreader.core.FileKind
+import io.github.ehabshweiki.docsreader.core.FileTree
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.LocalEntry
+import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.PageExport
+import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.RemoteIdentity
 import io.github.ehabshweiki.docsreader.core.RepoEntry
@@ -19,6 +25,7 @@ import io.github.ehabshweiki.docsreader.core.RepoStorage
 import io.github.ehabshweiki.docsreader.core.StateStore
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TreeEntry
+import io.github.ehabshweiki.docsreader.core.TreeFile
 import io.github.ehabshweiki.docsreader.core.ViewerSpec
 import io.github.ehabshweiki.docsreader.core.PathFound
 import io.github.ehabshweiki.docsreader.core.PathHit
@@ -41,6 +48,12 @@ import org.eclipse.jgit.lib.ProgressMonitor
 import java.awt.Desktop
 import java.io.File
 import java.net.URI
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.SwingUtilities
@@ -66,6 +79,21 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         private set
     var entries by mutableStateOf<List<TreeEntry>>(emptyList())
         private set
+    /** الملفات والمجلدات المحلية في المجلد المفتوح، مما ليس في git باسمه ([LocalFiles]). */
+    var localEntries by mutableStateOf<List<LocalEntry>>(emptyList())
+        private set
+    /** شجرة كل ملفات الفرع ومعها المحلية، حين تُعرض الشجرة بدل قائمة المجلد ([ViewSettings.treePanel]). */
+    var tree by mutableStateOf<FileTree?>(null)
+        private set
+    /** مجلدات الشجرة المفتوحة. */
+    var treeOpen by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** مفتاح الشجرة المبنية: المستودع والـ commit وعدد تغييرات الملفات المحلية. */
+    private var treeKey: String? = null
+    private var localVersion = 0
+    /** نوع المعروض كما بناه طلب العارض: التصدير لنصّ منسّق أو شيفرة، لا لصورة أو ملف ثنائي. */
+    var shownKind by mutableStateOf<FileKind?>(null)
+        private set
     /** التبويب المعروض؛ null قبل فتح أي ملف. */
     val tab: Tab? get() = workspace.activeTab
     /** سجلّ الملف المعروض، الأحدث أولاً، حين تكون لوحة السجلّ مفتوحة. */
@@ -90,6 +118,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         private set
 
     val selected: RepoEntry? get() = state.repo(selectedId)
+    /** تُعرض شجرة الفرع كله بدل قائمة المجلد، كلوحة الشجرة في أندرويد، وتبقى بعد إعادة الفتح. */
+    val treeMode: Boolean get() = state.settings.treePanel
     val location: Location? get() = tab?.location
 
     /** مسار الملف المعروض، ملفاً كان أو مقارنة. */
@@ -212,9 +242,13 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         workspace = workspace.tabs.filter { t -> t.entries.any { it.location.repoId == id } }.fold(workspace) { w, t -> w.close(t.id) }
         update { it.copy(repos = it.repos.filterNot { r -> r.id == id }, workspace = workspace) }
         RepoStorage.gitDir(base, entry).deleteRecursively()
+        RepoStorage.localDir(base, entry).deleteRecursively()
         if (selectedId == id) {
             selectedId = null
             entries = emptyList()
+            localEntries = emptyList()
+            tree = null
+            treeKey = null
             clearView()
             if (tab != null) followTab() else state.repos.firstOrNull()?.let { select(it.id) }
         }
@@ -222,6 +256,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     private fun clearView() {
         history = emptyList()
+        treeOpen = emptySet()
         sinceRead = null
         comparing = null
         readChecked = null
@@ -242,7 +277,174 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val repo = repoForId(entry.id)
         entries = repo?.listDir(entry.branch, dir).orEmpty()
             .sortedWith(compareBy<TreeEntry> { it.kind != EntryKind.DIR }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        val inGit = entries.mapTo(HashSet()) { it.path }
+        localEntries = localFiles(entry.id)?.list(dir).orEmpty().filter { it.path !in inGit }
+            .sortedWith(compareBy<LocalEntry> { !it.isDir }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
         if (repo == null) message = "نسخة المستودع غير موجودة على هذا الجهاز."
+        if (treeMode) loadTree()
+    }
+
+    // ───── الشجرة بجانب الملف ─────
+
+    fun setTreeMode(on: Boolean) {
+        updateSettings { it.copy(treePanel = on) }
+        if (on) loadTree()
+    }
+
+    /** يبني شجرة الفرع (مرة لكل commit وتغيير في الملفات المحلية) ويفتح مجلدات الملف المعروض. */
+    private fun loadTree() {
+        val entry = selected ?: return
+        val repo = repoForId(entry.id) ?: return
+        val commit = runCatching { repo.repository.resolve(entry.branch)?.name }.getOrNull() ?: entry.branch
+        val key = "${entry.id}@$commit#$localVersion"
+        if (key != treeKey) {
+            tree = FileTree(runCatching { filesOf(entry, repo) }.getOrDefault(emptyList()), localFiles(entry.id)?.all().orEmpty())
+            treeKey = key
+        }
+        revealShown()
+    }
+
+    /** المجلدات فوق الملف المعروض تُفتح ليظهر فيها. */
+    private fun revealShown() {
+        if (!treeMode) return
+        val path = shownPath ?: return
+        if (location?.repoId != selectedId) return
+        val up = FileTree.ancestors(path)
+        if (!treeOpen.containsAll(up)) treeOpen = treeOpen + up
+    }
+
+    fun toggleFolder(path: String) {
+        treeOpen = if (path in treeOpen) treeOpen - path else treeOpen + path
+    }
+
+    fun expandAll() {
+        tree?.let { treeOpen = it.folders }
+    }
+
+    fun collapseAll() {
+        treeOpen = emptySet()
+    }
+
+    /** ملف من الشجرة: يُفتح، أو يُكمل مقارنة ملفين تنتظره، أو يُفتح في تبويب جديد ([newTab]). */
+    fun openTreeFile(f: TreeFile, newTab: Boolean = false) {
+        val entry = selected ?: return
+        when {
+            comparing != null -> finishCompare(f.path, local = f.local)
+            newTab -> openInNewTab(Location.File(entry.id, f.path, local = f.local))
+            else -> navigate(Location.File(entry.id, f.path, local = f.local))
+        }
+    }
+
+    // ───── الملفات المحلية ─────
+
+    /** ملفات المستودع المحلية: تحت `local/` في مجلد البيانات، كما في أندرويد ([RepoStorage.localDir]). */
+    fun localFiles(id: String): LocalFiles? = state.repo(id)?.let { LocalFiles(RepoStorage.localDir(base, it)) }
+
+    /** الملف المحلي، وإلا ملف git على رأس الفرع: صورة يذكرها ملف محلي قد تكون في المستودع. */
+    override fun readLocal(repoId: String, path: String): ByteArray? {
+        localFiles(repoId)?.read(path)?.let { return it }
+        val entry = state.repo(repoId) ?: return null
+        return runCatching { repoForId(repoId)?.readFile(entry.branch, path) }.getOrNull()
+    }
+
+    /**
+     * ينسخ ملفات من الجهاز إلى المجلد المفتوح في المستودع، خارج git، كما في أندرويد: اسم يأخذه ملف محلي
+     * أو مجلد أو ملف في git يُعطى رقماً، فلا يُكتب فوق شيء ولا يُخفى ملف من git. ملف واحد يُفتح بعد نسخه.
+     */
+    suspend fun addLocal(sources: List<File>) {
+        if (sources.isEmpty()) return
+        val entry = selected ?: return
+        val files = localFiles(entry.id) ?: return
+        val at = dir
+        val (added, failed) = withContext(Dispatchers.IO) {
+            val git = repoForId(entry.id)
+            val taken = { p: String ->
+                files.isFile(p) || files.isDir(p) ||
+                    (git != null && runCatching { git.pathType(entry.branch, p) != PathType.NONE }.getOrDefault(false))
+            }
+            val added = ArrayList<String>()
+            val failed = ArrayList<String>()
+            for (src in sources) {
+                val name = LocalFiles.cleanName(src.name)
+                if (name == null || !src.isFile) {
+                    failed += src.name
+                    continue
+                }
+                val path = LocalFiles.freePath(at, name, taken)
+                if (runCatching { src.inputStream().use { files.add(path, it) } }.isSuccess) added += path else failed += name
+            }
+            added to failed
+        }
+        if (added.isNotEmpty()) localVersion++
+        if (selectedId == entry.id) load()
+        when {
+            failed.isNotEmpty() -> message = "تعذّرت إضافة: ${failed.joinToString("، ")}"
+            added.size == 1 -> navigate(Location.File(entry.id, added.single(), local = true))
+            added.isNotEmpty() -> message = "أُضيفت ملفات محلية: ${added.size}"
+        }
+    }
+
+    fun openLocal(e: LocalEntry, newTab: Boolean = false) {
+        val entry = selected ?: return
+        when {
+            e.isDir -> goTo(e.path)
+            comparing != null -> finishCompare(e.path, local = true)
+            newTab -> openInNewTab(Location.File(entry.id, e.path, local = true))
+            else -> navigate(Location.File(entry.id, e.path, local = true))
+        }
+    }
+
+    /** يحذف ملفاً محلياً من الجهاز؛ والتبويب المعروض عليه يرجع خطوة، أو يُغلق إن لم يكن قبله شيء. */
+    fun deleteLocal(path: String) {
+        val entry = selected ?: return
+        if (localFiles(entry.id)?.delete(path) != true) {
+            message = "تعذّر حذف الملف المحلي."
+            return
+        }
+        localVersion++
+        val shown = location as? Location.File
+        val t = tab
+        if (t != null && shown != null && shown.local && shown.repoId == entry.id && shown.path == path) {
+            if (t.canGoBack) back() else closeTab(t.id)
+        }
+        load()
+        message = "حُذف الملف المحلي ${path.substringAfterLast('/')}."
+    }
+
+    // ───── التصدير ─────
+
+    /** المعروض يُصدَّر إن كان نصاً منسّقاً أو شيفرة، ملفاً أو مقارنة ([PageExport.exportable]). */
+    val canExport: Boolean get() = location != null && PageExport.exportable(shownKind)
+
+    /** اسم الملف المقترح للصفحة المصدَّرة ([PageExport.fileName])؛ بلا تفاصيل المستودع لا فرع فيه ولا commit. */
+    fun exportName(details: Boolean): String? {
+        val loc = location ?: return null
+        val entry = state.repo(loc.repoId) ?: return null
+        return PageExport.fileName(loc, entry.branch, details)
+    }
+
+    /**
+     * طلب التصدير للعارض ([PageExport.request]) بنصوص سطح المكتب: تفاصيل المستودع لا تُضمَّن إلا بإذن
+     * ([details])، وشكل المقارنة [layout] («inline» أو «split»). يقرأ git، فيُستدعى خارج خيط الواجهة.
+     */
+    fun exportRequest(details: Boolean, layout: String?): JsonObject? {
+        val loc = location ?: return null
+        val entry = state.repo(loc.repoId) ?: return null
+        return PageExport.request(repoForId(entry.id), entry, loc, PageExport.title(loc), rtl = true, details, layout, "ar", exportLabels())
+    }
+
+    /**
+     * يصدّر المعروض صفحةً إلى [file]: يبني الطلب، ويأخذ الصفحة من [page] (العارض: `ChromiumViewer.export`)
+     * ويكتبها. يعيد true إن كُتبت.
+     */
+    suspend fun export(details: Boolean, layout: String?, file: File, page: suspend (JsonObject) -> String): Boolean {
+        val ok = runCatching {
+            val request = withContext(Dispatchers.IO) { exportRequest(details, layout) } ?: error("nothing shown")
+            val html = page(request)
+            withContext(Dispatchers.IO) { file.writeText(html, Charsets.UTF_8) }
+        }.isSuccess
+        message = if (ok) "حُفظت الصفحة في ${file.path}" else "تعذّر تصدير الصفحة. حاول مرة أخرى."
+        return ok
     }
 
     fun enter(e: TreeEntry) {
@@ -335,6 +537,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     private fun moved() {
         sinceRead = null
+        revealShown()
         if (showHistory) loadHistory()
         // التبويبات تُحفظ عند كل انتقال؛ موضع التمرير يُحفظ معها في الانتقال التالي
         update { it.copy(workspace = workspace) }
@@ -452,6 +655,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * اختلف عمّا قُرئ آخر مرة. مرة واحدة لكل فتح، فإعادة الرسم (تغيير السمة مثلاً) لا تخفي الشريط.
      */
     fun shown(spec: ViewerSpec) {
+        shownKind = spec.kind
         val loc = location as? Location.File ?: return
         if (loc == readChecked) return
         readChecked = loc
@@ -485,12 +689,12 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         comparing = null
     }
 
-    /** المعروض (الجهة الجديدة) مقارنةً بـ [path] من رأس الفرع (الأصل)، كما في أندرويد. */
-    fun finishCompare(path: String) {
+    /** المعروض (الجهة الجديدة) مقارنةً بـ [path] من رأس الفرع أو من الملفات المحلية ([local]) (الأصل)، كما في أندرويد. */
+    fun finishCompare(path: String, local: Boolean = false) {
         val main = comparing ?: return
         val entry = selected ?: return
         comparing = null
-        val diff = FileCompare.diff(main, CompareSide(entry.id, path), entry.branch)
+        val diff = FileCompare.diff(main, CompareSide(entry.id, path, local = local), entry.branch)
         if (diff == null) message = "هذا هو الملف نفسه: اختر ملفاً آخر." else navigate(diff)
     }
 
@@ -539,6 +743,28 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     companion object {
         /** اسم جهة الأصل في «ما تغيّر منذ آخر قراءة»، كما في أندرويد. */
         const val LAST_READ = "آخر قراءة"
+
+        /** شارة الملف المحلي، كما في أندرويد. */
+        const val LOCAL_BADGE = "محلي · بلا تاريخ"
+
+        private val ARABIC = Locale.forLanguageTag("ar")
+
+        /** نصوص الصفحة المصدَّرة بالعربية، كما في أندرويد (values-ar)، ووقت التصدير الآن. */
+        fun exportLabels(now: LocalDateTime = LocalDateTime.now()): ExportLabels {
+            val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(ARABIC)
+            val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(ARABIC)
+            return ExportLabels(
+                local = LOCAL_BADGE,
+                newSide = { "الجديد: $it" },
+                baseSide = { "الأصل: $it" },
+                noBase = "لا شيء (الملف مضاف)",
+                footer = "صُدّرت من $APP_TITLE في ${time.format(now)}",
+                added = "مضاف",
+                removed = "محذوف",
+                modified = "معدَّل",
+                commitDate = { s -> date.format(Instant.ofEpochSecond(s).atZone(ZoneId.systemDefault())) },
+            )
+        }
 
         private fun newTabId() = UUID.randomUUID().toString().take(8)
 

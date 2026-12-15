@@ -428,7 +428,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     val scope = rememberCoroutineScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val exportName = PageExport.fileName(loc, repo.branch, exportDetails)
-    val exportTitle = if (filesDiff != null) "${baseName(path)} ⇄ ${baseName(filesDiff.basePath ?: path)}" else baseName(path)
+    val exportTitle = PageExport.title(loc)
     fun runExport(write: suspend (String) -> Unit) {
         if (exporting) return
         exporting = true

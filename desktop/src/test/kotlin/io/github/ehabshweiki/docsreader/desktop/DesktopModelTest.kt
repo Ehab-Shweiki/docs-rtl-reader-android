@@ -1,5 +1,12 @@
 package io.github.ehabshweiki.docsreader.desktop
 
+import org.junit.Assert.assertFalse
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import io.github.ehabshweiki.docsreader.core.RepoStorage
+import io.github.ehabshweiki.docsreader.core.LocalFiles
+import io.github.ehabshweiki.docsreader.core.TreeFile
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.GitRepo
@@ -245,5 +252,89 @@ class DesktopModelTest {
         val diff = m.location as Location.Diff
         assertEquals(commits[0], diff.baseRev)
         assertEquals(DesktopModel.LAST_READ, diff.baseLabel)
+    }
+
+    @Test
+    fun theTreeShowsTheWholeBranchWithTheShownFilesFoldersOpenAndIsKept() {
+        val m = added()
+        m.setTreeMode(true)
+        m.open("docs/guide.md")
+        // مجلد الملف المعروض مفتوح، وما سواه مطويّ
+        assertEquals(setOf("docs"), m.treeOpen)
+        assertEquals(listOf("docs", "docs/guide.md", "README.md"), m.tree!!.rows(m.treeOpen).map { it.path })
+        m.collapseAll()
+        assertEquals(listOf("docs", "README.md"), m.tree!!.rows(m.treeOpen).map { it.path })
+        m.expandAll()
+        assertEquals(setOf("docs"), m.treeOpen)
+        // ملف من الشجرة يُفتح، والخيار يبقى بعد إعادة التشغيل
+        m.openTreeFile(m.tree!!.rows(m.treeOpen).filterIsInstance<TreeFile>().first { it.path == "README.md" })
+        assertEquals("README.md", m.shownPath)
+        assertTrue(DesktopModel(base).treeMode)
+    }
+
+    @Test
+    fun aLocalFileIsAddedBesideGitShownAndDeleted() {
+        val m = added()
+        m.goTo("docs")
+        val outside = File(tmp, "out").apply { mkdirs() }
+        val note = File(outside, "guide.md").apply { writeText("# ملاحظاتي\n") }
+        // اسم لاتيني: في لينكس بلا لغة (POSIX) يكتب JVM الاسم العربي على القرص «????»
+        val img = File(outside, "pic.png").apply { writeBytes(byteArrayOf(0, 1, 2)) }
+        // ملف باسم ملف في git يُعطى رقماً، فلا يخفيه
+        runBlocking { m.addLocal(listOf(note)) }
+        val loc = m.location as Location.File
+        assertEquals("docs/guide (2).md", loc.path)
+        assertTrue(loc.local)
+        assertEquals(listOf("guide (2).md"), m.localEntries.map { it.name })
+        // طلب العارض يقرأه من الملفات المحلية، والعارض يقرأ منها صوره، وإلا من git
+        val entry = m.selected!!
+        val spec = DesktopRequests.build(m.state, entry, m.repoForId(entry.id)!!, loc, local = m.localFiles(entry.id))!!
+        assertEquals(LocalFiles.REV, spec.commit)
+        assertEquals("# ملاحظاتي\n", String(m.readLocal(entry.id, "docs/guide (2).md")!!))
+        assertEquals("# دليل\n\nفقرة.\n", String(m.readLocal(entry.id, "docs/guide.md")!!))
+
+        runBlocking { m.addLocal(listOf(img, File(outside, "missing.md"))) }
+        assertEquals("تعذّرت إضافة: missing.md", m.message)
+        m.setTreeMode(true)
+        assertTrue(m.tree!!.rows(m.treeOpen).any { it.path == "docs/pic.png" && it.local })
+
+        // حذف الملف المعروض يرجع بالتبويب خطوة، والشجرة تُبنى من جديد
+        m.deleteLocal("docs/guide (2).md")
+        assertEquals("README.md", m.shownPath)
+        assertNull(m.readLocal(entry.id, "docs/guide (2).md"))
+        assertFalse(m.tree!!.rows(m.tree!!.folders).any { it.path == "docs/guide (2).md" })
+        // حذف المستودع يحذف ملفاته المحلية
+        val dir = RepoStorage.localDir(base, entry)
+        assertTrue(dir.isDirectory)
+        m.remove(entry.id)
+        assertFalse(dir.exists())
+    }
+
+    @Test
+    fun anExportIsAskedWithoutTheRepositorysDetailsUnlessChosenAndWritten() {
+        val m = added()
+        m.historyChanges(run { m.toggleHistory(); m.history.first() })
+        val diff = m.location as Location.Diff
+        assertEquals("README.md (changes).html", m.exportName(details = false))
+        // نسختان بعينهما من السجلّ: كلٌّ بمعرّفه
+        assertEquals("README.md (${diff.baseRev!!.take(7)}..${diff.rev!!.take(7)}).html", m.exportName(details = true))
+
+        val bare = m.exportRequest(details = false, layout = "split")!!
+        assertEquals(0, bare["head"]!!.jsonObject["lines"]!!.jsonArray.size)
+        assertEquals("split", bare["layout"]!!.jsonPrimitive.content)
+        assertEquals("rtl", bare["head"]!!.jsonObject["dir"]!!.jsonPrimitive.content)
+        val full = m.exportRequest(details = true, layout = null)!!
+        val lines = full["head"]!!.jsonObject["lines"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(3, lines.size)
+        assertTrue(lines[1], lines[1].startsWith("الجديد: README.md · "))
+        assertTrue(lines[2], lines[2].startsWith("الأصل: README.md · ${diff.baseRev!!.take(7)} · one · "))
+
+        // الصفحة من العارض تُكتب في الملف المختار
+        val out = File(tmp, "page.html")
+        assertTrue(runBlocking { m.export(false, null, out) { req -> "<html>${req["head"]!!.jsonObject["title"]!!.jsonPrimitive.content}</html>" } })
+        assertEquals("<html>README.md</html>", out.readText())
+        assertTrue(m.message!!.startsWith("حُفظت الصفحة"))
+        assertFalse(runBlocking { m.export(false, null, File(tmp, "x.html")) { error("timeout") } })
+        assertEquals("تعذّر تصدير الصفحة. حاول مرة أخرى.", m.message)
     }
 }

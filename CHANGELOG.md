@@ -6,6 +6,20 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.2 (third part) The desktop app: the files tree, local files, export
+
+- **The files tree**: a switch beside the folder's name shows every file of the branch instead of the
+  folder's list, with the shown file's folders open, *Expand all* and *Collapse all*. It is kept
+  after a restart.
+- **Local files**: *Add local files…* copies files into the open folder, outside git, with the badge
+  «محلي»; a name already taken gets a number. They are shown (with the repository's images),
+  compared, and deleted after a question; they go with the repository.
+- **Export a page** (⤓): the file or comparison shown is saved as one HTML page through the system's
+  save dialog, inline or side by side, with the repository's details only when ticked.
+- The export's request is built in `core` (`PageExport.request`) for both apps.
+- Fix: a message between the page and the desktop app was cut at its first emoji, so a page with one
+  could not be exported.
+
 ### P5.2 (second part) The desktop app: tabs, search, find in the file, settings
 
 - **Tabs** in a strip over the viewer, each with its own back and forward: + or Ctrl+T opens the

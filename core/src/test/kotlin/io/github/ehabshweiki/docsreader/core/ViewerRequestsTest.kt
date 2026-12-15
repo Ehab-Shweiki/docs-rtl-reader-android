@@ -159,4 +159,59 @@ class ViewerRequestsTest {
         assertTrue(k.contains(c2))
         assertNotNull(ViewerRequests.LABEL_KEYS.firstOrNull { it == "missing" })
     }
+
+    private val exportLabels = ExportLabels(
+        local = "محلي",
+        newSide = { "الجديد: $it" },
+        baseSide = { "الأصل: $it" },
+        noBase = "لا شيء",
+        footer = "صُدّرت من التطبيق",
+        added = "مضاف",
+        removed = "محذوف",
+        modified = "معدَّل",
+        commitDate = { "يوم $it" },
+    )
+
+    private fun JsonObject.lines() = this["head"]!!.jsonObject["lines"]!!.jsonArray.map { it.jsonPrimitive.content }
+
+    @Test
+    fun anExportWithTheDetailsNamesTheRepositoryAndEachSideOfAComparison() {
+        val loc = Location.Diff("r1", "README.md", null, baseRev = c1)
+        val req = PageExport.request(repo, entry, loc, PageExport.title(loc), rtl = true, details = true, layout = "split", lang = "ar", labels = exportLabels)
+        // رأس الفرع باسمه ثم commit رأسه؛ والأصل commit بعينه فلا اسم فرع له
+        assertEquals(
+            listOf(
+                "github.com/o/docs",
+                "الجديد: README.md · main · ${c2.take(7)} · two · يوم 1700000001",
+                "الأصل: README.md · ${c1.take(7)} · one · يوم 1700000000",
+            ),
+            req.lines(),
+        )
+        val head = req["head"]!!.jsonObject
+        assertEquals("README.md", head.str("title"))
+        assertEquals("rtl", head.str("dir"))
+        assertEquals("ar", head.str("lang"))
+        assertEquals("صُدّرت من التطبيق", head.str("footer"))
+        assertEquals("معدَّل", req["statLabels"]!!.jsonObject.str("modified"))
+        assertEquals("split", req.str("layout"))
+        assertTrue(req["details"]!!.jsonPrimitive.boolean)
+
+        // ملف مضاف: لا أصل له؛ وملف محلي بشارته بلا commit
+        val added = PageExport.request(repo, entry, Location.Diff("r1", "README.md", null, baseRev = null), "x", true, true, null, "ar", exportLabels)
+        assertEquals("الأصل: لا شيء", added.lines().last())
+        val local = PageExport.request(repo, entry, Location.File("r1", "n.md", local = true), "n.md", true, true, null, "ar", exportLabels)
+        assertEquals(listOf("github.com/o/docs", "n.md · محلي"), local.lines())
+    }
+
+    @Test
+    fun anExportWithoutTheDetailsNamesNoRepositoryBranchOrCommit() {
+        val loc = Location.Diff("r1", "docs/a.md", c2, baseRev = "main", basePath = "b.md", files = true)
+        val req = PageExport.request(repo, entry, loc, PageExport.title(loc), rtl = false, details = false, layout = null, lang = "en", labels = exportLabels)
+        assertEquals(emptyList<String>(), req.lines())
+        assertEquals("a.md ⇄ b.md", req["head"]!!.jsonObject.str("title"))
+        assertEquals("ltr", req["head"]!!.jsonObject.str("dir"))
+        assertNull(req["layout"])
+        assertFalse(req.toString().contains("docs") && req.toString().contains("github.com"))
+        assertEquals("README.md", PageExport.title(Location.File("r1", "x/README.md")))
+    }
 }

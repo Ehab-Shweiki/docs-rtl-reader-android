@@ -2,6 +2,7 @@ package io.github.ehabshweiki.docsreader.desktop
 
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.ViewerRequests
@@ -33,6 +34,6 @@ object DesktopRequests {
     }
 
     /** يُستدعى خارج خيط الواجهة: يقرأ من git. */
-    fun build(state: AppState, entry: RepoEntry, repo: GitRepo, location: Location, scrollY: Int = 0, dark: Boolean = false): ViewerSpec? =
-        ViewerRequests.build(state, repo, entry, location, scrollY, labels, ChromiumViewer.rawBase(entry.id), dark)
+    fun build(state: AppState, entry: RepoEntry, repo: GitRepo, location: Location, scrollY: Int = 0, dark: Boolean = false, local: LocalFiles? = null): ViewerSpec? =
+        ViewerRequests.build(state, repo, entry, location, scrollY, labels, ChromiumViewer.rawBase(entry.id), dark, local)
 }

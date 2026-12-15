@@ -7,7 +7,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -25,7 +27,9 @@ import kotlin.system.exitProcess
  * فحص آلي للتطبيق كما هو: يستنسخ مستودعاً (رابطاً أو مجلداً محلياً) في مجلد مؤقت بالنافذة نفسها، ويفتح
  * ملفاً فيه، وينتظر أن يرسمه العارض، ثم يطبع سطراً `SMOKE {...}` بما في الصفحة (وصورة النافذة إن طُلبت).
  * ثم يفتح سجلّ الملف ويعرض ما غيّره آخر commit له أب، كما يفعل المستخدم من لوحة السجلّ، ويطبع سطراً
- * `SMOKE diff {...}` (وصورة ثانية باسم ‎-diff). يخرج: 0 إن رُسم الاثنان، و1 إن فشل أو تأخّر.
+ * `SMOKE diff {...}` (وصورة ثانية باسم ‎-diff). ثم يبحث في النص عن كلمة من الملف ويفتح سطرها (`SMOKE find`)،
+ * ويصدّر المعروض صفحةً (`SMOKE export`)، وينسخ الملف ملفاً محلياً بجانبه ويعرضه ويُظهر الشجرة (`SMOKE local`
+ * و`SMOKE tree`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
  * لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
  */
 object Smoke {
@@ -68,7 +72,8 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
         val cef = Chromium.init(userBase) { state, percent -> println("Chromium: $state ${if (percent >= 0) "${percent.toInt()}%" else ""}") }
         println("SMOKE chromium ready in ${System.currentTimeMillis() - started} ms")
         var code = 1
-        // 0: الملف، 1: مقارنته بما قبل آخر commit غيّره، 2: كلمة منه بحثاً في النص، ثم سطرها مفتوحاً والبحث فيه جارٍ
+        // 0: الملف، 1: مقارنته بما قبل آخر commit غيّره، 2: كلمة منه بحثاً في النص، ثم سطرها مفتوحاً والبحث فيه جارٍ،
+        // 4: تصديره ونسخه ملفاً محلياً، 5: الملف المحلي مرسوماً
         var phase = 0
         var word: String? = null
         application(exitProcessOnExit = false) {
@@ -82,7 +87,7 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
                         if (type != "scroll") println("SMOKE message $type")
                         when (type) {
                             // الملف المطلوب وحده: README يُفتح أولاً حين يُختار المستودع
-                            "rendered" -> if (model.shownPath == path && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
+                            "rendered" -> if ((model.shownPath == path || phase == 5) && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
                             "error" -> {
                                 println("SMOKE error $message")
                                 exitApplication()
@@ -155,6 +160,38 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
                                     Thread.sleep(600)
                                     println("SMOKE find {\"found\":${v.ui.found},\"index\":${v.ui.foundIndex},\"bar\":${v.ui.findOpen},\"line\":${(model.location as? io.github.ehabshweiki.docsreader.core.Location.File)?.line}}")
                                     shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-find." + out.extension)) } }
+                                    // التصدير: الصفحة كاملة من العارض، بطلب سطح المكتب بلا تفاصيل المستودع
+                                    val html = runCatching { runBlocking { v.export(model.exportRequest(details = false, layout = null)!!) } }
+                                        .onFailure { println("SMOKE export failed: $it") }.getOrNull().orEmpty()
+                                    val name = path.substringAfterLast('/')
+                                    println("SMOKE export {\"bytes\":${html.toByteArray().size},\"html\":${html.trimStart().startsWith("<!DOCTYPE html", ignoreCase = true)},\"title\":${html.contains("<title>$name")}}")
+                                    // ملف محلي بجانبه بنصه نفسه: يُضاف إلى المجلد المفتوح ويُفتح من الملفات المحلية
+                                    val text = runCatching { model.readLocal(model.selectedId!!, path) }.getOrNull()
+                                    if (text == null) {
+                                        println("SMOKE local: cannot read $path")
+                                        code = 1
+                                        SwingUtilities.invokeLater { exitApplication() }
+                                        return@thread
+                                    }
+                                    val copy = File(temp, "outside/smoke-local." + name.substringAfterLast('.', "md")).apply { parentFile.mkdirs(); writeBytes(text) }
+                                    runBlocking(Dispatchers.Main) {
+                                        phase = 5
+                                        model.goTo(path.substringBeforeLast('/', ""))
+                                        model.addLocal(listOf(copy))
+                                    }
+                                }
+                            } else if (phase == 5) {
+                                phase = 6
+                                println("SMOKE local $message")
+                                val loc = model.location as? io.github.ehabshweiki.docsreader.core.Location.File
+                                thread {
+                                    Thread.sleep(300)
+                                    runBlocking(Dispatchers.Main) { model.setTreeMode(true) }
+                                    val rows = model.tree?.rows(model.treeOpen).orEmpty()
+                                    println("SMOKE tree {\"files\":${model.tree?.size ?: 0},\"rows\":${rows.size},\"local\":${rows.any { it.local && it.path == loc?.path }},\"shownLocal\":${loc?.local == true}}")
+                                    Thread.sleep(400)
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-local." + out.extension)) } }
+                                    runBlocking(Dispatchers.Main) { model.setTreeMode(false) }
                                     SwingUtilities.invokeLater { exitApplication() }
                                 }
                             }

@@ -763,3 +763,23 @@ running ([report](reports/2026-12-15-p5.2.md)); on Windows it is **not run** by 
 | MT-378 | Click a line in the results of *النص* | Its file opens at that line, with the find bar under the viewer: the same word, «1 من n», and the match marked | not run |
 | MT-379 | Ctrl+F in the app, then in the viewer; Enter, Shift+Enter, the arrows; Escape | The find bar opens with its field ready; Enter and the down arrow go to the next match, Shift+Enter and the up arrow to the previous; a word not in the file says «لا تطابق»; Escape or × closes it and the marks go | not run |
 | MT-380 | ⚙, then change the theme, the direction, the font size, the wrapping of code, the tables, the layout and the detail of a comparison; close and open the app | The file or comparison shown is drawn again with each change at once; after the restart the choices are kept | not run |
+
+## The desktop app: the files tree, local files, export (P5.2)
+
+On Windows, from the MSI of the `desktop` job, and a public repository with folders and a Markdown
+file with an emoji. The app was run under Xvfb by its smoke mode, which exported a page and opened a
+local copy of the file in the tree ([report](reports/2026-12-15-p5.2-files.md)); on Windows it is **not run** by
+hand.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-381 | Open a file in a folder, then *شجرة الملفات* beside the folder's name | The sidebar shows every file of the branch: folders first with their number of files, the shown file's folders open and its name in bold; a click on a folder opens or folds it, «›» and «‹» point the right way; *فتح الكل* and *طيّ الكل*; *قائمة المجلد* goes back to the list | not run |
+| MT-382 | In the tree: a click on a file, a click with Ctrl, and *مقارنة مع ملف آخر…* then a file | The file opens; with Ctrl in a new tab; while comparing, the file finishes the comparison | not run |
+| MT-383 | Close and open the app with the tree shown | The tree is shown again, with the shown file's folders open | not run |
+| MT-384 | *إضافة ملفات محلية…*, then choose two files, one named like a file of the folder in git | Both are listed under the folder's files with the badge «محلي»; the one with the taken name gets «(2)»; one file alone opens at once | not run |
+| MT-385 | Open a local Markdown file that shows an image of the repository by its relative path | It is drawn right to left with the image; the bar says «محلي · بلا تاريخ» and has no *السجلّ*; *مقارنة مع ملف آخر…* compares it with a file of git | not run |
+| MT-386 | The bin on a local file, then *حذف* | It asks first; the file goes from the list and the tree, and a tab showing it goes back a step | not run |
+| MT-387 | Open a file, ⤓ (*تصدير صفحة HTML…*), *حفظ…* | The system's save dialog proposes `<name>.html`; the saved page opens in a browser with the same look, right to left, with no repository name; the bar says where it was saved | not run |
+| MT-388 | Open a comparison side by side, ⤓, choose *موحّد* and tick the repository's details | The name has both versions (`a1b2c3d..e4f5a6b`); the page is inline, and its head names the repository, *الجديد:* and *الأصل:* with each commit's id, title and date | not run |
+| MT-389 | Export this repository's `README.md`, which has emoji (📝 🔄) | The page is saved whole, emoji included | not run |
+| MT-390 | Remove a repository that has local files | Its local files are deleted with it | not run |

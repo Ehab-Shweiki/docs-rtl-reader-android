@@ -1,5 +1,8 @@
 package io.github.ehabshweiki.docsreader.desktop
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,5 +40,19 @@ class ChromiumTest {
         }
         // خيار واحد لكل اسم: Chromium يأخذ آخر قيمة لـ --disable-features فقط
         assertEquals(1, Chromium.SWITCHES.count { it.startsWith("--disable-features=") })
+    }
+
+    @Test
+    fun textOutsideTheBasicPlaneCrossesToThePageAsEscapesWithTheSameMeaning() {
+        // رمز تعبيري في JSON داخل JavaScript: نصفا زوجه \uXXXX، فلا يفسده JNI، ويقرؤه JSON كما هو
+        val js = "window.viewer.find({\"q\":\"تحديث 🔄 الآن\"})"
+        val safe = ChromiumViewer.bmpOnly(js)
+        assertTrue(safe.none { it.isSurrogate() })
+        assertEquals("window.viewer.find({\"q\":\"تحديث \\ud83d\\udd04 الآن\"})", safe)
+        val json = safe.substringAfter("find(").removeSuffix(")")
+        assertEquals("تحديث 🔄 الآن", Json.parseToJsonElement(json).jsonObject["q"]!!.jsonPrimitive.content)
+        // بلا محرف خارجه: النص نفسه
+        val plain = "open({\"a\":\"عربي\"})"
+        assertTrue(ChromiumViewer.bmpOnly(plain) === plain)
     }
 }
