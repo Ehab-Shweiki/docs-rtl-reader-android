@@ -110,7 +110,10 @@ compose.desktop {
                 dirChooser = true
                 // البرنامج في %LOCALAPPDATA%\Programs\DocsRtlReader كبقية البرامج المثبَّتة للمستخدم وحده، لا في
                 // %LOCALAPPDATA%\DocsRtlReader حيث بياناته (DesktopDirs): فلا تختلط ملفاته بالمستودعات
-                installationPath = "Programs\\DocsRtlReader"
+                // تمرّر Compose المعاملات إلى jpackage في ملف (@args)، وفيه الشرطة العكسية داخل علامتي الاقتباس حرف
+                // هروب: فـ "Programs\DocsRtlReader" يصل "ProgramsDocsRtlReader" (هكذا ثُبِّت في فحص 0e03b0e).
+                // لذا تُضاعَف هنا كما تفعل Compose نفسها بمسارات ويندوز، فتصل شرطة واحدة
+                installationPath = "Programs\\\\DocsRtlReader"
                 menuGroup = "Docs RTL Reader"
                 // ثابت لكل الإصدارات: به يعرف مثبّت ويندوز أن الإصدار الجديد تحديث للقديم
                 upgradeUuid = "6f3f0b0e-4e7a-4d61-9a0f-6c7f3c1d2a51"
