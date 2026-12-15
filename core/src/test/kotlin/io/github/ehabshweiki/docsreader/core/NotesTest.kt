@@ -1,7 +1,15 @@
 package io.github.ehabshweiki.docsreader.core
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -137,6 +145,62 @@ class NotesTest {
         assertEquals("سطر جديد", rest.phrase)
         assertEquals(emptyList<NotePart>(), rest.more)
         assertEquals(n.createdAt, rest.createdAt)
+    }
+
+    @Test
+    fun aNewNoteTakesItsPhrasesInOrderUnderOneDate() {
+        val first = NoteSelection(3, 3, "كلمة مهمة", 1, old.lines()[2]).toPart(oldCommit)
+        val second = NoteSelection(9, 9, "فقرة أخيرة", 0, "فقرة أخيرة.").toPart(newCommit)
+        val n = Note.create("n9", "r1", "docs/notes.md", listOf(first, second), "  نصها  ", 42L)
+        assertEquals(oldCommit, n.commit)
+        assertEquals("نصها", n.body)
+        assertEquals(42L, n.createdAt)
+        assertEquals(42L, n.updatedAt)
+        assertEquals(listOf(first, second), n.parts)
+        // الثانية من نسخة أخرى: تبقى نسختها معها
+        assertEquals(newCommit, n.more.single().commit)
+    }
+
+    @Test
+    fun aSelectionIsReadFromTheViewersMessageOrIsNothing() {
+        val msg = buildJsonObject {
+            put("type", "noteSelect"); put("line", 5); put("lineEnd", 6); put("phrase", "العبارة الباقية")
+            put("occurrence", 2); put("context", "فقرة")
+        }
+        val sel = NoteSelection.of(msg)!!
+        assertEquals(NoteSelection(5, 6, "العبارة الباقية", 2, "فقرة"), sel)
+        assertTrue(sel.sameAs(sel.toPart(oldCommit)))
+        assertFalse(sel.sameAs(sel.toPart(oldCommit).copy(occurrence = 0)))
+        // زال التحديد: الرسالة بلا عبارة
+        assertNull(NoteSelection.of(buildJsonObject { put("type", "noteSelect") }))
+        assertNull(NoteSelection.of(buildJsonObject { put("line", 3); put("lineEnd", 2); put("phrase", "س") }))
+        assertNull(NoteSelection.of(buildJsonObject { put("line", 3); put("lineEnd", 3); put("phrase", "  ") }))
+    }
+
+    @Test
+    fun theViewerGetsEachPhraseWithItsPlaceOrWhatReplacedIt() {
+        val two = note("n2", 3, "كلمة مهمة").let { it.withParts(it.parts + NotePart(5, 5, "النص القديم هنا", context = old.lines()[4])) }
+        val placed = NotePlacement.place(listOf(two, note("n3", 7, "عبارتها الخاصة", commit = "c".repeat(40))), newCommit) { c ->
+            when (c) {
+                oldCommit -> old
+                newCommit -> new
+                else -> null
+            }
+        }
+        val list = NotePlacement.viewerList(placed).map { it.jsonObject }
+        assertEquals(3, list.size)
+        fun int(o: JsonObject, k: String) = o[k]?.jsonPrimitive?.intOrNull
+        // الأولى بقيت كما هي وتحرّكت سطرين
+        assertEquals("n2", list[0]["id"]?.jsonPrimitive?.content)
+        assertEquals(listOf(0, 2, 5, 5), listOf(int(list[0], "part"), int(list[0], "parts"), int(list[0], "line"), int(list[0], "lineEnd")))
+        // الثانية تغيّر عنصرها: يبحث العارض فيما حلّ محله
+        assertEquals(listOf(1, 2), listOf(int(list[1], "part"), int(list[1], "parts")))
+        assertEquals(listOf(6, 7), listOf(int(list[1], "from"), int(list[1], "to")))
+        assertNull(list[1]["line"])
+        // نسختها غير موجودة: لا سطور ولا مدى
+        assertEquals("عبارتها الخاصة", list[2]["phrase"]?.jsonPrimitive?.content)
+        assertNull(list[2]["line"])
+        assertNull(list[2]["from"])
     }
 
     @Test

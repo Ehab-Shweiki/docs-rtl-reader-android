@@ -5,7 +5,7 @@ package io.github.ehabshweiki.docsreader.ui
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import io.github.ehabshweiki.docsreader.core.Note
-import io.github.ehabshweiki.docsreader.core.NoteFollow
+import io.github.ehabshweiki.docsreader.core.NotePlacement
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -302,22 +302,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         val spec = shown ?: return@LaunchedEffect
         if (ui.loading || !commentable) return@LaunchedEffect
         val placed = vm.placeNotes(repo.id, path, spec.commit, fileNotes)
-        val list = JSONArray()
-        // كل عبارة وحدها، بترتيبها في ملاحظتها وعدد عباراتها
-        for (p in placed) {
-            val parts = p.note.parts
-            parts.forEachIndexed { i, part ->
-                val o = JSONObject().put("id", p.note.id).put("part", i).put("parts", parts.size)
-                    .put("phrase", part.phrase).put("occurrence", part.occurrence).put("context", part.context)
-                when (val f = p.follows.getOrNull(i)) {
-                    is NoteFollow.Same -> o.put("line", f.range.line).put("lineEnd", f.range.lineEnd)
-                    is NoteFollow.Changed -> o.put("from", f.from).put("to", f.to)
-                    null -> Unit
-                }
-                list.put(o)
-            }
-        }
-        webView.setNotes(list, noteFilter.name.lowercase())
+        // كل عبارة وحدها، بترتيبها في ملاحظتها وعدد عباراتها (كما في سطح المكتب)
+        webView.setNotes(JSONArray(NotePlacement.viewerList(placed).toString()), noteFilter.name.lowercase())
     }
 
     // نص السطور المختارة كما سيُحفظ (بلا أسطر فارغة في الطرفين)
@@ -720,14 +706,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             if (e != null) {
                                 vm.saveNote(e.copy(body = d.body.trim(), updatedAt = now).withParts(parts))
                             } else if (parts.isNotEmpty()) {
-                                val first = parts[0]
-                                vm.saveNote(
-                                    Note(
-                                        id = vm.newCommentId(), repoId = repo.id, path = path, commit = first.commit!!,
-                                        line = first.line, lineEnd = first.lineEnd, phrase = first.phrase, occurrence = first.occurrence,
-                                        context = first.context, body = d.body.trim(), createdAt = now,
-                                    ).withParts(parts),
-                                )
+                                vm.saveNote(Note.create(vm.newCommentId(), repo.id, path, parts, d.body, now))
                             }
                             webView.releaseNoteSelection()
                             webView.focusNotes(emptyList())

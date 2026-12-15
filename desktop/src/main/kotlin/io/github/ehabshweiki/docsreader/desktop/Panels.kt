@@ -123,9 +123,10 @@ fun TabStrip(model: DesktopModel) {
 @Composable
 fun SearchOptionChips(options: SearchOptions, onChange: (SearchOptions) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        FilterChip(options.regex, { onChange(options.copy(regex = !options.regex)) }, label = { Text(".*") })
-        FilterChip(options.wholeWord, { onChange(options.copy(wholeWord = !options.wholeWord)) }, label = { Text("كلمة كاملة") })
-        FilterChip(options.matchCase, { onChange(options.copy(matchCase = !options.matchCase)) }, label = { Text("Aa") })
+        // سطر واحد لكل رقيقة: لا تنكسر حروفها عمودياً حين يضيق الشريط
+        FilterChip(options.regex, { onChange(options.copy(regex = !options.regex)) }, label = { Text(".*", maxLines = 1, softWrap = false) })
+        FilterChip(options.wholeWord, { onChange(options.copy(wholeWord = !options.wholeWord)) }, label = { Text("كلمة كاملة", maxLines = 1, softWrap = false) })
+        FilterChip(options.matchCase, { onChange(options.copy(matchCase = !options.matchCase)) }, label = { Text("Aa", maxLines = 1, softWrap = false) })
     }
 }
 
@@ -256,7 +257,8 @@ fun FindBar(viewer: ChromiumViewer, options: SearchOptions, onOptions: (SearchOp
             onValueChange = { ui.findQuery = it },
             singleLine = true,
             placeholder = { Text("ابحث في هذا الملف") },
-            modifier = Modifier.width(320.dp).focusRequester(focus).onPreviewKeyEvent { e ->
+            // يضيق مع العارض (لوحة بجانبه) حتى 320dp على الأكثر
+            modifier = Modifier.weight(2f, fill = false).widthIn(min = 120.dp, max = 320.dp).focusRequester(focus).onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.Enter, Key.NumPadEnter -> { viewer.findStep(if (e.isShiftPressed) -1 else 1); true }
@@ -271,7 +273,7 @@ fun FindBar(viewer: ChromiumViewer, options: SearchOptions, onOptions: (SearchOp
             ui.found == 0 -> "لا تطابق"
             else -> "${ui.foundIndex + 1} من ${ui.found}"
         }
-        Text(count, style = MaterialTheme.typography.labelLarge)
+        Text(count, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         IconButton(onClick = { viewer.findStep(-1) }, enabled = ui.found > 0) { Icon(Icons.Filled.KeyboardArrowUp, "السابق (Shift+Enter)") }
         IconButton(onClick = { viewer.findStep(1) }, enabled = ui.found > 0) { Icon(Icons.Filled.KeyboardArrowDown, "التالي (Enter)") }
         SearchOptionChips(options, onOptions)

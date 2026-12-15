@@ -43,7 +43,7 @@ import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.core.Note
 import io.github.ehabshweiki.docsreader.core.NoteFilter
 import io.github.ehabshweiki.docsreader.core.NotePart
-import io.github.ehabshweiki.docsreader.web.NoteSelection
+import io.github.ehabshweiki.docsreader.core.NoteSelection
 
 /*
  * لوحات الملاحظات السريعة تحت العارض، كلوحات التعليق: العبارة تبقى ظاهرة فوقها.
@@ -59,8 +59,6 @@ internal val NOTE_FILTERS = listOf(
     NoteFilter.PREVIOUS to R.string.notes_previous,
     NoteFilter.BOTH to R.string.notes_both,
 )
-
-fun NoteSelection.toPart(commit: String) = NotePart(line, lineEnd, phrase, occurrence, context, commit)
 
 /** عبارة في ملاحظة تُكتب. [key] لعبارة جديدة تبقى مظلَّلة في العارض حتى الحفظ، وnull لعبارة محفوظة. */
 class DraftPart(val part: NotePart, val key: String?)
@@ -78,7 +76,7 @@ class NoteDraft(selection: NoteSelection?, val editing: Note?, commit: String?) 
     private var next = 1
 
     /** العبارة المحدَّدة في العارض هي إحدى عبارات الملاحظة. */
-    fun has(sel: NoteSelection) = parts.any { it.part.line == sel.line && it.part.phrase == sel.phrase && it.part.occurrence == sel.occurrence }
+    fun has(sel: NoteSelection) = parts.any { sel.sameAs(it.part) }
 
     /** تُضاف عبارة؛ يعود باسمها لتبقى مظلَّلة في العارض. */
     fun add(sel: NoteSelection, commit: String): String {

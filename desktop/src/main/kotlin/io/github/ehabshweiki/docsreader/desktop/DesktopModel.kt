@@ -15,7 +15,12 @@ import io.github.ehabshweiki.docsreader.core.FileTree
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.LocalEntry
 import io.github.ehabshweiki.docsreader.core.LocalFiles
+import io.github.ehabshweiki.docsreader.core.NoteFilter
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.Note
+import io.github.ehabshweiki.docsreader.core.NotePlacement
+import io.github.ehabshweiki.docsreader.core.NoteSelection
+import io.github.ehabshweiki.docsreader.core.NoteStore
 import io.github.ehabshweiki.docsreader.core.PageExport
 import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
@@ -40,6 +45,7 @@ import io.github.ehabshweiki.docsreader.core.normalizeRepoUrl
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -93,6 +99,16 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     private var localVersion = 0
     /** نوع المعروض كما بناه طلب العارض: التصدير لنصّ منسّق أو شيفرة، لا لصورة أو ملف ثنائي. */
     var shownKind by mutableStateOf<FileKind?>(null)
+        private set
+    /** نسخة المعروض (الجهة الجديدة في المقارنة): عليها تُكتب الملاحظات، وفيها تُرسم. */
+    var shownCommit by mutableStateOf<String?>(null)
+        private set
+    private val noteStore = NoteStore(File(base, "notes.json"))
+    /** الملاحظات السريعة كلها، في notes.json كما في أندرويد: على الجهاز وحده، لا تُرسَل. */
+    var notes by mutableStateOf(noteStore.load())
+        private set
+    /** الملاحظة التي تُكتب الآن، جديدة أو معدَّلة؛ null إن لم تُكتب ملاحظة. */
+    var noteDraft by mutableStateOf<NoteDraft?>(null)
         private set
     /** التبويب المعروض؛ null قبل فتح أي ملف. */
     val tab: Tab? get() = workspace.activeTab
@@ -243,6 +259,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         update { it.copy(repos = it.repos.filterNot { r -> r.id == id }, workspace = workspace) }
         RepoStorage.gitDir(base, entry).deleteRecursively()
         RepoStorage.localDir(base, entry).deleteRecursively()
+        // ملاحظاته تُحذف معه، كما في أندرويد
+        if (notes.any { it.repoId == id }) saveNotes(notes.filterNot { it.repoId == id })
         if (selectedId == id) {
             selectedId = null
             entries = emptyList()
@@ -411,6 +429,108 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         message = "حُذف الملف المحلي ${path.substringAfterLast('/')}."
     }
 
+    // ───── الملاحظات السريعة ─────
+
+    /**
+     * تُكتب ملاحظات على المعروض: نص منسّق أو شيفرة من git، ملفاً أو الجهة الجديدة من مقارنة لم يُحذف
+     * ملفها. الملف المحلي لا نسخة له تُتبَّع فيها، كما في أندرويد.
+     */
+    val notable: Boolean
+        get() {
+            val kind = shownKind ?: return false
+            if (kind == FileKind.IMAGE || kind == FileKind.BINARY) return false
+            return when (val l = location) {
+                is Location.File -> !l.local
+                is Location.Diff -> !l.deleted && !l.localNew
+                else -> false
+            }
+        }
+
+    /** ملاحظات الملف المعروض (مساره في المقارنة مسار جهتها الجديدة)، الأقدم أولاً. */
+    val fileNotes: List<Note>
+        get() {
+            val l = location ?: return emptyList()
+            val path = shownPath ?: return emptyList()
+            return notes.filter { it.repoId == l.repoId && it.path == path }
+        }
+
+    private fun saveNotes(list: List<Note>) {
+        notes = list
+        noteStore.save(list)
+    }
+
+    /** ملاحظة جديدة على العبارة [sel] من النسخة المعروضة. يعيد اسم العبارة لتبقى مظلَّلة في العارض. */
+    fun startNote(sel: NoteSelection): String? {
+        val c = shownCommit ?: return null
+        if (!notable) return null
+        noteDraft = NoteDraft(sel, null, c)
+        return NoteDraft.FIRST
+    }
+
+    /** تعديل ملاحظة محفوظة: نصها، وعباراتها تُزال أو تُضاف إليها. */
+    fun editNote(n: Note) {
+        noteDraft = NoteDraft(null, n, shownCommit)
+    }
+
+    /** عبارة أخرى محدَّدة في المعروض تُضاف إلى الملاحظة التي تُكتب؛ يعود باسمها، أو null إن كانت فيها. */
+    fun addNotePhrase(sel: NoteSelection): String? {
+        val d = noteDraft ?: return null
+        val c = shownCommit ?: return null
+        if (d.has(sel)) return null
+        return d.add(sel, c)
+    }
+
+    /** تُزال عبارة من الملاحظة التي تُكتب؛ يعود باسمها في العارض إن كانت مظلَّلة لم تُحفظ. */
+    fun removeNotePhrase(index: Int): String? {
+        val d = noteDraft ?: return null
+        val p = d.parts.getOrNull(index) ?: return null
+        d.parts.removeAt(index)
+        return p.key
+    }
+
+    fun cancelNote() {
+        noteDraft = null
+    }
+
+    /** يحفظ الملاحظة التي تُكتب: جديدة بعباراتها وتاريخ واحد، أو المعدَّلة بتاريخ تعديلها. */
+    fun saveNote(now: Long = System.currentTimeMillis()): Note? {
+        val d = noteDraft ?: return null
+        val body = d.body.trim()
+        val parts = d.parts.map { it.part }
+        if (body.isEmpty() || parts.isEmpty()) return null
+        val repoId = location?.repoId ?: return null
+        val path = shownPath ?: return null
+        val e = d.editing
+        val note = if (e != null) e.copy(body = body, updatedAt = now).withParts(parts)
+        else Note.create(UUID.randomUUID().toString().take(12), repoId, path, parts, body, now)
+        saveNotes(if (notes.any { it.id == note.id }) notes.map { if (it.id == note.id) note else it } else notes + note)
+        noteDraft = null
+        message = if (e != null) "عُدّلت الملاحظة." else "حُفظت الملاحظة على هذا الجهاز."
+        return note
+    }
+
+    fun deleteNote(id: String) {
+        if (notes.none { it.id == id }) return
+        saveNotes(notes.filterNot { it.id == id })
+        message = "حُذفت الملاحظة."
+    }
+
+    /** أيّ الملاحظات يُرسم في المقارنة: على نص بقي، أو على نص تغيّر أو حُذف، أو كلاهما. */
+    fun setNoteFilter(f: NoteFilter) = updateSettings { it.copy(noteFilter = f) }
+
+    /**
+     * ما يرسمه العارض من ملاحظات [list] في النسخة المعروضة ([NotePlacement.viewerList]): كل عبارة في
+     * سطورها، أو فيما حلّ محلها إن تغيّرت. يقرأ git، فيُستدعى خارج خيط الواجهة.
+     */
+    fun placeNotes(list: List<Note>): JsonArray? {
+        val repoId = location?.repoId ?: return null
+        val path = shownPath ?: return null
+        val c = shownCommit ?: return null
+        val repo = repoForId(repoId)
+        val placed = NotePlacement.place(list, c) { rev -> repo?.readFile(rev, path)?.toString(Charsets.UTF_8) }
+        return NotePlacement.viewerList(placed)
+    }
+
     // ───── التصدير ─────
 
     /** المعروض يُصدَّر إن كان نصاً منسّقاً أو شيفرة، ملفاً أو مقارنة ([PageExport.exportable]). */
@@ -537,6 +657,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     private fun moved() {
         sinceRead = null
+        // ملاحظة لم تُحفظ تُترك مع الصفحة التي كُتبت عليها
+        noteDraft = null
         revealShown()
         if (showHistory) loadHistory()
         // التبويبات تُحفظ عند كل انتقال؛ موضع التمرير يُحفظ معها في الانتقال التالي
@@ -656,6 +778,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      */
     fun shown(spec: ViewerSpec) {
         shownKind = spec.kind
+        shownCommit = spec.commit
         val loc = location as? Location.File ?: return
         if (loc == readChecked) return
         readChecked = loc

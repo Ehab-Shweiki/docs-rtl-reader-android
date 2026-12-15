@@ -21,6 +21,7 @@ import androidx.webkit.WebViewFeature
 import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.LocalFiles
+import io.github.ehabshweiki.docsreader.core.NoteSelection
 import io.github.ehabshweiki.docsreader.core.LineRange
 import io.github.ehabshweiki.docsreader.core.PageChunks
 import org.json.JSONArray
@@ -30,12 +31,6 @@ import java.io.ByteArrayInputStream
 data class DiffStats(val added: Int, val removed: Int, val modified: Int) {
     val total get() = added + removed + modified
 }
-
-/**
- * عبارة ظلّلها المستخدم في العارض لملاحظة سريعة: سطور عنصرها (من 1، والنهاية داخلة)، والعبارة كما
- * تُقرأ، وأي ظهور لها فيه (من 0)، ونص العنصر كله.
- */
-data class NoteSelection(val line: Int, val lineEnd: Int, val phrase: String, val occurrence: Int, val context: String)
 
 /** ما يعرضه العارض حالياً، تقرؤه واجهة Compose (شريط الأدوات). */
 class ViewerUi {

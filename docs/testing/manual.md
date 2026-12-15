@@ -783,3 +783,22 @@ hand.
 | MT-388 | Open a comparison side by side, ⤓, choose *موحّد* and tick the repository's details | The name has both versions (`a1b2c3d..e4f5a6b`); the page is inline, and its head names the repository, *الجديد:* and *الأصل:* with each commit's id, title and date | not run |
 | MT-389 | Export this repository's `README.md`, which has emoji (📝 🔄) | The page is saved whole, emoji included | not run |
 | MT-390 | Remove a repository that has local files | Its local files are deleted with it | not run |
+
+## The desktop app: quick notes (P5.2)
+
+On Windows, from the MSI of the `desktop` job, and a public repository with a Markdown file that has
+a history. The app was run under Xvfb by its smoke mode, which highlighted a word, wrote a note on it
+and saw it drawn ([report](reports/2026-12-15-p5.2-notes.md)); on Windows it is **not run** by hand.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-391 | Highlight a phrase in a file with the mouse, then *ملاحظة على «…»* in the bar | A pane opens beside the viewer with the phrase, and the phrase stays highlighted in the page; the text field has the focus | not run |
+| MT-392 | Write a text, then Ctrl+Enter (or *حفظ*) | «حُفظت الملاحظة على هذا الجهاز.»; the phrase is marked in green with a badge; the pane closes | not run |
+| MT-393 | Start a note, highlight a second phrase, *+ إضافة العبارة المحدّدة*, then remove the first with × and add it again; save | The pane lists the phrases as 1/2 and 2/2; a removed phrase loses its highlight; after saving each phrase has its badge with its order | not run |
+| MT-394 | Click a noted phrase or its badge | The pane lists its notes: the state, the commit and the date, the phrases in order, the text; *تعديل* changes the text and the phrases and keeps the date of writing; *حذف* asks in the pane, then deletes | not run |
+| MT-395 | Write a note on an older version (from the history), then open the head of the branch where that paragraph changed | The note is drawn on the phrase where it still is, with «تغيّر عنصرها بعدها», *كُتبت على:* and the old text; *فتح نسختها* opens the version at its lines | not run |
+| MT-396 | In a comparison, *الملاحظات* → *الحالية*, *السابقة*, *كلاهما*; then *ملاحظات هذا الملف (n)* | Only the notes of that kind are drawn, and the choice is kept after a restart; the second item lists every note of the file | not run |
+| MT-397 | Start a note, then Escape; start another and open a different file | Escape cancels and the highlight goes; a note not saved is dropped with its page | not run |
+| MT-398 | Open a local file, then an image | No note button and no *الملاحظات* menu | not run |
+| MT-399 | Close and open the app; then remove the repository | The notes are still drawn after the restart; the repository's notes go with it | not run |
+| MT-400 | With the MSI as installed (Chromium in a native window): open ⚙, ⤓ and *الملاحظات* | The settings dialog, the export dialog and the menu show above the page, not under it | not run |

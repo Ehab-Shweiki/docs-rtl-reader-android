@@ -1,7 +1,8 @@
 # فحص تطبيق سطح المكتب الآلي في ويندوز (CI): يفتح README هذا المستودع في العارض، ويفشل إن لم يُرسم
 # من اليمين إلى اليسار بعرض حقيقي، ثم يعرض من سجلّه ما غيّره آخر commit، ويفشل إن لم تظهر تغييرات،
 # ثم يبحث في النص عن كلمة منه ويفتح سطرها، ويفشل إن لم يجد البحث داخل الملف تطابقاً،
-# ثم يصدّره صفحة HTML وينسخه ملفاً محلياً يعرضه في الشجرة، ويفشل إن لم تكتمل الصفحة أو لم يُرسم الملف المحلي.
+# ثم يصدّره صفحة HTML وينسخه ملفاً محلياً يعرضه في الشجرة، ويفشل إن لم تكتمل الصفحة أو لم يُرسم الملف المحلي،
+# ثم يعود إلى الملف ويكتب ملاحظة سريعة على كلمة يظلّلها، ويفشل إن لم تُحفظ أو لم تُرسم على عبارتها.
 # الطريقة في desktop/src/main/kotlin/.../Smoke.kt
 param(
     [string]$Path = "README.md",
@@ -47,4 +48,10 @@ if ($find) {
     if (-not $local -or $local -notmatch '"direction":"rtl"' -or $local -notmatch '"width":[1-9]') { Write-Host "::error::the local file was not drawn: $local"; exit 1 }
     if (-not $tree -or $tree -notmatch '"local":true' -or $tree -notmatch '"shownLocal":true') { Write-Host "::error::the tree does not show the local file: $tree"; exit 1 }
     Write-Host "ok: $export; $tree"
+    # ملاحظة سريعة على كلمة مظلَّلة: محفوظة في notes.json، ومرسومة على عبارتها بحالها
+    $notes = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE notes \{' } | Select-Object -Last 1
+    if (-not $notes -or $notes -notmatch '"stored":1' -or $notes -notmatch '"state":"same"' -or $notes -notmatch '"marks":[1-9]' -or $notes -notmatch '"badges":[1-9]') {
+        Write-Host "::error::the quick note was not saved or drawn: $notes"; exit 1
+    }
+    Write-Host "ok: $notes"
 }

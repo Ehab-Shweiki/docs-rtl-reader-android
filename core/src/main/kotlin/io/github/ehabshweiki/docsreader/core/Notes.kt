@@ -3,6 +3,14 @@ package io.github.ehabshweiki.docsreader.core
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 import org.eclipse.jgit.diff.Edit
 import org.eclipse.jgit.diff.HistogramDiff
 import org.eclipse.jgit.diff.RawText
@@ -43,6 +51,19 @@ data class Note(
     val parts: List<NotePart>
         get() = listOf(NotePart(line, lineEnd, phrase, occurrence, context, commit)) + more.map { it.copy(commit = it.commit ?: commit) }
 
+    companion object {
+        /** ملاحظة جديدة على عبارات [parts] بترتيبها (نسختها نسخة الأولى)، بنص [body] وتاريخ واحد [now]. */
+        fun create(id: String, repoId: String, path: String, parts: List<NotePart>, body: String, now: Long): Note {
+            require(parts.isNotEmpty()) { "a note has a phrase" }
+            val first = parts[0]
+            val c = requireNotNull(first.commit) { "the first phrase names its commit" }
+            return Note(
+                id = id, repoId = repoId, path = path, commit = c, line = first.line, lineEnd = first.lineEnd,
+                phrase = first.phrase, occurrence = first.occurrence, context = first.context, body = body.trim(), createdAt = now,
+            ).withParts(parts)
+        }
+    }
+
     /** الملاحظة نفسها بعبارات [parts] (لكلٍّ نسختها، أو نسخة الملاحظة): الأولى في حقولها والباقي في [more]. */
     fun withParts(parts: List<NotePart>): Note {
         require(parts.isNotEmpty()) { "a note has a phrase" }
@@ -70,6 +91,31 @@ data class NotePart(
     val commit: String? = null,
 ) {
     val range: LineRange get() = LineRange(line, lineEnd)
+}
+
+/**
+ * عبارة حدّدها المستخدم في العارض (رسالة `noteSelect`): سطور عنصرها (من 1، والنهاية داخلة)، والعبارة كما
+ * تُقرأ، وأي ظهور لها في نص العنصر، ونص العنصر كله. عليها تُكتب ملاحظة، أو تُضاف إلى ملاحظة تُكتب.
+ */
+data class NoteSelection(val line: Int, val lineEnd: Int, val phrase: String, val occurrence: Int, val context: String) {
+    /** عبارة من ملاحظة على نسخة [commit]. */
+    fun toPart(commit: String) = NotePart(line, lineEnd, phrase, occurrence, context, commit)
+
+    /** هي عبارة [p] نفسها: سطرها، ونصها، وترتيب ظهورها. */
+    fun sameAs(p: NotePart) = p.line == line && p.phrase == phrase && p.occurrence == occurrence
+
+    companion object {
+        /** من رسالة `noteSelect`؛ null إن لم تحمل عبارة (زال التحديد، أو ليس في عنصر). */
+        fun of(msg: JsonObject): NoteSelection? {
+            fun str(k: String) = (msg[k] as? JsonPrimitive)?.contentOrNull
+            fun int(k: String) = (msg[k] as? JsonPrimitive)?.intOrNull
+            val line = int("line") ?: return null
+            val lineEnd = int("lineEnd") ?: return null
+            val phrase = str("phrase").orEmpty()
+            if (line < 1 || lineEnd < line || phrase.isBlank()) return null
+            return NoteSelection(line, lineEnd, phrase, int("occurrence") ?: 0, str("context").orEmpty())
+        }
+    }
 }
 
 /** حفظ الملاحظات في ملف JSON مستقل (notes.json)، بكتابة ذرّية. */
@@ -169,6 +215,40 @@ object NotePlacement {
         return notes.map { n ->
             val follows = n.parts.map(::follow)
             NotePlace(n, follows[0], follows.drop(1))
+        }
+    }
+
+    /**
+     * ما يرسمه العارض (`setNotes`): كل عبارة وحدها، بمعرّف ملاحظتها وترتيبها فيها وعدد عباراتها، ونصها
+     * وظهورها ونص عنصرها، ثم سطورها إن بقيت (line وlineEnd) أو ما حلّ محلها (from وto) ليبحث فيه.
+     * عبارة لا يُعرف موضعها تُرسل بلا سطور: يبلّغ العارض أنها لم تُرسم.
+     */
+    fun viewerList(placed: List<NotePlace>): JsonArray = buildJsonArray {
+        for (p in placed) {
+            val parts = p.note.parts
+            parts.forEachIndexed { i, part ->
+                add(
+                    buildJsonObject {
+                        put("id", p.note.id)
+                        put("part", i)
+                        put("parts", parts.size)
+                        put("phrase", part.phrase)
+                        put("occurrence", part.occurrence)
+                        put("context", part.context)
+                        when (val f = p.follows.getOrNull(i)) {
+                            is NoteFollow.Same -> {
+                                put("line", f.range.line)
+                                put("lineEnd", f.range.lineEnd)
+                            }
+                            is NoteFollow.Changed -> {
+                                put("from", f.from)
+                                put("to", f.to)
+                            }
+                            null -> Unit
+                        }
+                    },
+                )
+            }
         }
     }
 }

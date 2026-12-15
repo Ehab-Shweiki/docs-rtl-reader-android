@@ -11,6 +11,7 @@ import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.NoteSelection
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.SearchOptions
 import io.github.ehabshweiki.docsreader.core.StateStore
@@ -336,5 +337,88 @@ class DesktopModelTest {
         assertTrue(m.message!!.startsWith("حُفظت الصفحة"))
         assertFalse(runBlocking { m.export(false, null, File(tmp, "x.html")) { error("timeout") } })
         assertEquals("تعذّر تصدير الصفحة. حاول مرة أخرى.", m.message)
+    }
+
+    @Test
+    fun aQuickNoteIsWrittenOnSeveralPhrasesFollowedToANewerVersionEditedAndDeleted() {
+        val m = added()
+        val id = m.selectedId!!
+        fun shown() = m.shown(DesktopRequests.build(m.state, m.selected!!, m.repoForId(id)!!, m.location!!)!!)
+        // README كما كان في one: «سطر أول.» قبل أن يُعدَّل في two
+        m.navigate(Location.File(id, "README.md", commits[0]))
+        shown()
+        assertTrue(m.notable)
+        val title = NoteSelection(1, 1, "أهلاً", 0, "أهلاً")
+        val line = NoteSelection(3, 3, "سطر أول", 0, "سطر أول.")
+        assertEquals(NoteDraft.FIRST, m.startNote(title))
+        assertEquals("k1", m.addNotePhrase(line))
+        // العبارة نفسها لا تُضاف مرتين، والمزالة قبل الحفظ يزول تظليلها باسمها
+        assertNull(m.addNotePhrase(line))
+        assertEquals("k1", m.removeNotePhrase(1))
+        assertEquals("k2", m.addNotePhrase(line))
+        // بلا نص لا تُحفظ
+        assertNull(m.saveNote(now = 5))
+        m.noteDraft!!.body = "  نصها  "
+        val note = m.saveNote(now = 5)!!
+        assertNull(m.noteDraft)
+        assertEquals("حُفظت الملاحظة على هذا الجهاز.", m.message)
+        assertEquals(listOf("أهلاً", "سطر أول"), note.parts.map { it.phrase })
+        assertEquals(commits[0], note.commit)
+        assertEquals("نصها", note.body)
+        assertEquals(5L, note.createdAt)
+        // في notes.json كما في أندرويد: يقرؤها التطبيق حين يُفتح ثانيةً
+        assertEquals(listOf(note), DesktopModel(base).notes)
+        assertEquals(listOf(note), m.fileNotes)
+
+        // في رأس الفرع: العنوان في سطره، والسطر الذي تغيّر يُبحث عن عبارته فيما حلّ محله
+        m.open("README.md")
+        shown()
+        val list = m.placeNotes(m.fileNotes)!!.map { it.jsonObject }
+        assertEquals(listOf("أهلاً", "سطر أول"), list.map { it["phrase"]!!.jsonPrimitive.content })
+        assertEquals("1", list[0]["line"]!!.jsonPrimitive.content)
+        assertNull(list[1]["line"])
+        assertEquals(listOf("2", "3"), listOf(list[1]["from"]!!.jsonPrimitive.content, list[1]["to"]!!.jsonPrimitive.content))
+
+        // تعديلها: عبارة محفوظة تُزال بلا اسم في العارض، ويبقى تاريخ كتابتها
+        m.editNote(note)
+        assertNull(m.removeNotePhrase(0))
+        m.noteDraft!!.body = "نص آخر"
+        val edited = m.saveNote(now = 9)!!
+        assertEquals(note.id, edited.id)
+        assertEquals(listOf("سطر أول"), edited.parts.map { it.phrase })
+        assertEquals(5L, edited.createdAt)
+        assertEquals(9L, edited.updatedAt)
+        assertEquals("عُدّلت الملاحظة.", m.message)
+        assertEquals(listOf(edited), m.notes)
+
+        // ملاحظة لم تُحفظ تُترك مع صفحتها
+        m.startNote(title)
+        m.open("docs/guide.md")
+        assertNull(m.noteDraft)
+
+        m.deleteNote(note.id)
+        assertEquals(emptyList<Any>(), m.notes)
+        assertEquals(emptyList<Any>(), DesktopModel(base).notes)
+    }
+
+    @Test
+    fun notesAreNotWrittenOnALocalFileAndGoWithTheirRepository() {
+        val m = added()
+        val id = m.selectedId!!
+        val entry = m.selected!!
+        fun shown() = m.shown(DesktopRequests.build(m.state, m.selected!!, m.repoForId(id)!!, m.location!!, local = m.localFiles(id))!!)
+        shown()
+        m.startNote(NoteSelection(1, 1, "أهلاً", 0, "أهلاً"))
+        m.noteDraft!!.body = "على README"
+        assertNotNull(m.saveNote())
+        // ملف محلي بلا نسخة تُتبَّع فيها
+        File(RepoStorage.localDir(base, entry), "local.md").apply { parentFile.mkdirs() }.writeText("# محلي\n")
+        m.navigate(Location.File(id, "local.md", local = true))
+        shown()
+        assertFalse(m.notable)
+        assertNull(m.startNote(NoteSelection(1, 1, "محلي", 0, "محلي")))
+        m.remove(id)
+        assertEquals(emptyList<Any>(), m.notes)
+        assertEquals(emptyList<Any>(), DesktopModel(base).notes)
     }
 }

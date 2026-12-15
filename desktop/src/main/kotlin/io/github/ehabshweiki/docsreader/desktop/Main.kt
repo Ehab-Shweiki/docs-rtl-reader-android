@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +80,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.NoteSelection
 import io.github.ehabshweiki.docsreader.core.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,7 +92,19 @@ import kotlin.system.exitProcess
 
 const val APP_TITLE = "قارئ التوثيق RTL"
 
+/** خاصية Compose التي تختار أين تُرسم القوائم والنوافذ المنبثقة. */
+const val LAYERS_PROPERTY = "compose.layers.type"
+
+/**
+ * القوائم والنوافذ المنبثقة (الإعدادات، والتصدير، وقائمة الملاحظات) نوافذ مستقلة فوق العارض: في ويندوز
+ * يُرسم Chromium في نافذة أصلية تغطي ما يُرسم على لوحة Compose نفسها. قيمة مَن يشغّل التطبيق (-D) تبقى.
+ */
+fun popupsAboveTheBrowser() {
+    if (System.getProperty(LAYERS_PROPERTY).isNullOrBlank()) System.setProperty(LAYERS_PROPERTY, "WINDOW")
+}
+
 fun main(args: Array<String>) {
+    popupsAboveTheBrowser()
     val base = DesktopDirs.current()
     if (args.firstOrNull() == "--smoke") {
         exitProcess(Smoke.run(args.drop(1), base))
@@ -162,6 +179,29 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         }
     }
     LaunchedEffect(viewer.ui.findOpen) { if (!viewer.ui.findOpen) viewer.findClear() }
+    // ───── الملاحظات السريعة: تُرسم على عباراتها بعد كل رسم، وكلما تغيّرت أو تغيّر ما يُرسم منها ─────
+    val fileNotes = model.fileNotes
+    val noteFilter = model.state.settings.noteFilter
+    // «ملاحظات هذا الملف»: كلها في اللوحة، لا ملاحظات ما نُقر فقط
+    var allNotesOpen by remember(model.location) { mutableStateOf(false) }
+    LaunchedEffect(viewer.ui.renderCount, fileNotes, noteFilter, model.notable) {
+        if (viewer.ui.loading || !model.notable) return@LaunchedEffect
+        val list = withContext(Dispatchers.IO) { model.placeNotes(fileNotes) } ?: return@LaunchedEffect
+        viewer.setNotes(list, noteFilter.name.lowercase())
+    }
+    fun closeNotes() {
+        viewer.ui.tappedNotes = emptyList()
+        allNotesOpen = false
+        viewer.focusNotes(emptyList())
+    }
+    // ملاحظة جديدة على العبارة المحدَّدة: تبقى مظلَّلة في العارض حتى تُحفظ أو تُلغى
+    fun startNote() {
+        val sel = viewer.ui.noteSelection ?: return
+        val key = model.startNote(sel) ?: return
+        viewer.ui.tappedNotes = emptyList()
+        allNotesOpen = false
+        viewer.holdNoteSelection(key)
+    }
     DesktopTheme(dark) {
         Column(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -210,7 +250,17 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 VerticalDivider()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     TabStrip(model)
-                    ViewerBar(model, viewer.ui.stats, onExport = { exportOpen = true })
+                    ViewerBar(
+                        model,
+                        viewer.ui.stats,
+                        onExport = { exportOpen = true },
+                        selection = viewer.ui.noteSelection,
+                        onNote = ::startNote,
+                        onAllNotes = {
+                            viewer.ui.tappedNotes = emptyList()
+                            allNotesOpen = true
+                        },
+                    )
                     Banners(model)
                     if (viewer.ui.findOpen && model.location != null) {
                         FindBar(viewer, model.state.settings.searchOptions) { o -> model.updateSettings { it.copy(searchOptions = o) } }
@@ -231,6 +281,11 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 if (model.showHistory && model.location != null) {
                     VerticalDivider()
                     HistoryPane(model, Modifier.width(340.dp).fillMaxHeight())
+                }
+                // لوحة الملاحظات: تُكتب فيها ملاحظة، أو تُعرض ملاحظات ما نُقر في العارض أو الملف كله
+                if (model.location != null && (model.noteDraft != null || allNotesOpen || viewer.ui.tappedNotes.isNotEmpty())) {
+                    VerticalDivider()
+                    NotesPane(model, viewer, allNotesOpen, onClose = ::closeNotes, Modifier.width(360.dp).fillMaxHeight())
                 }
             }
         }
@@ -377,44 +432,93 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
     }
 }
 
-private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+internal val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
 
 /** تاريخ بثوانٍ منذ 1970 ([seconds]) أو بأجزاء الألف منها. */
 fun formatTime(seconds: Long): String = DATE.format(Instant.ofEpochSecond(seconds))
 
-/** ما فوق العارض: الرجوع والتقدّم، وما يُعرض، وأعداد التغييرات، ثم أفعال الملف أو المقارنة. */
+/**
+ * ما فوق العارض: الرجوع والتقدّم، وما يُعرض، وأعداد التغييرات، ثم أفعال الملف أو المقارنة. حين يضيق
+ * العارض (لوحة السجلّ أو الملاحظات بجانبه، أو نافذة صغيرة) تنزل الأفعال إلى صف ثانٍ، فيبقى اسم الملف ظاهراً.
+ */
 @Composable
-private fun ViewerBar(model: DesktopModel, stats: DiffStats?, onExport: () -> Unit) {
+private fun ViewerBar(
+    model: DesktopModel,
+    stats: DiffStats?,
+    onExport: () -> Unit,
+    selection: NoteSelection?,
+    onNote: () -> Unit,
+    onAllNotes: () -> Unit,
+) {
     val loc = model.location ?: return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    val title = when (loc) {
+        is Location.File -> loc.path
+        is Location.Diff -> loc.path
+        else -> ""
+    }
+    val sub = when (loc) {
+        is Location.File -> if (loc.local) DesktopModel.LOCAL_BADGE else loc.rev?.let { "نسخة ${it.take(7)}" }
+        is Location.Diff -> "مقارنة مع: " + (loc.baseLabel ?: loc.baseRev?.take(7) ?: "لا أصل (ملف جديد)")
+        else -> null
+    }
+    val nav: @Composable () -> Unit = {
         IconButton(onClick = model::back, enabled = model.tab?.canGoBack == true) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع (Alt+←)") }
         IconButton(onClick = model::forward, enabled = model.tab?.canGoForward == true) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "تقدّم (Alt+→)") }
-        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            val title = when (loc) {
-                is Location.File -> loc.path
-                is Location.Diff -> loc.path
-                else -> ""
-            }
+    }
+    val heading: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier.padding(horizontal = 4.dp)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(textDirection = directionOf(title)))
-            val sub = when (loc) {
-                is Location.File -> if (loc.local) DesktopModel.LOCAL_BADGE else loc.rev?.let { "نسخة ${it.take(7)}" }
-                is Location.Diff -> "مقارنة مع: " + (loc.baseLabel ?: loc.baseRev?.take(7) ?: "لا أصل (ملف جديد)")
-                else -> null
-            }
             sub?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+    }
+    val actions: @Composable () -> Unit = {
         if (loc is Location.Diff) {
-            stats?.let { Text("+${it.added}  ~${it.modified}  −${it.removed}", style = MaterialTheme.typography.labelLarge) }
-            if (loc.files) TextButton(onClick = model::swap) { Text("تبديل الجهتين") }
-            TextButton(onClick = { model.navigate(Location.File(loc.repoId, loc.path, loc.rev)) }) { Text("عرض الملف") }
+            stats?.let { Text("+${it.added}  ~${it.modified}  −${it.removed}", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
+            if (loc.files) TextButton(onClick = model::swap) { Text("تبديل الجهتين", maxLines = 1, softWrap = false) }
+            TextButton(onClick = { model.navigate(Location.File(loc.repoId, loc.path, loc.rev)) }) { Text("عرض الملف", maxLines = 1, softWrap = false) }
         }
-        if (loc is Location.File) TextButton(onClick = model::startCompare) { Text("مقارنة مع ملف آخر…") }
+        if (loc is Location.File) TextButton(onClick = model::startCompare) { Text("مقارنة مع ملف آخر…", maxLines = 1, softWrap = false) }
         // الملف المحلي خارج git: لا سجلّ له
-        if (!(loc is Location.File && loc.local)) TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) "إخفاء السجلّ" else "السجلّ") }
+        if (!(loc is Location.File && loc.local)) {
+            TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) "إخفاء السجلّ" else "السجلّ", maxLines = 1, softWrap = false) }
+        }
+        // ملاحظة سريعة على العبارة المظلَّلة في العارض، وقائمة ما يُرسم من الملاحظات
+        if (model.notable) {
+            TextButton(onClick = onNote, enabled = selection != null && model.noteDraft == null) {
+                Icon(Icons.AutoMirrored.Outlined.StickyNote2, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(noteButtonLabel(selection), maxLines = 1, softWrap = false)
+            }
+            NotesMenu(model, onAllNotes)
+        }
         IconButton(onClick = onExport, enabled = model.canExport) { Icon(Icons.Filled.SaveAlt, "تصدير صفحة HTML…") }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= VIEWER_BAR_ONE_ROW) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                nav()
+                heading(Modifier.weight(1f))
+                actions()
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    nav()
+                    heading(Modifier.weight(1f))
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { actions() }
+            }
+        }
     }
     HorizontalDivider()
 }
+
+/** أقل عرض للعارض تتّسع فيه أفعال شريطه في صف واحد مع اسم الملف. */
+private val VIEWER_BAR_ONE_ROW = 900.dp
 
 /** أشرطة فوق العارض: اختيار الملف الآخر لمقارنة ملفين، و«تغيّر منذ آخر قراءة». */
 @Composable

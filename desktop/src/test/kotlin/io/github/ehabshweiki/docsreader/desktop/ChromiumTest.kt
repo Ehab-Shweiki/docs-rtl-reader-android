@@ -55,4 +55,20 @@ class ChromiumTest {
         val plain = "open({\"a\":\"عربي\"})"
         assertTrue(ChromiumViewer.bmpOnly(plain) === plain)
     }
+
+    @Test
+    fun popupsAreWindowsAboveTheBrowserUnlessChosenOtherwise() {
+        val old = System.getProperty(LAYERS_PROPERTY)
+        try {
+            System.clearProperty(LAYERS_PROPERTY)
+            popupsAboveTheBrowser()
+            assertEquals("WINDOW", System.getProperty(LAYERS_PROPERTY))
+            // من يشغّله بـ -Dcompose.layers.type يبقى خياره
+            System.setProperty(LAYERS_PROPERTY, "COMPONENT")
+            popupsAboveTheBrowser()
+            assertEquals("COMPONENT", System.getProperty(LAYERS_PROPERTY))
+        } finally {
+            if (old == null) System.clearProperty(LAYERS_PROPERTY) else System.setProperty(LAYERS_PROPERTY, old)
+        }
+    }
 }

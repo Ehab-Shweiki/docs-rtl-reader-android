@@ -6,6 +6,20 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.2 (fourth part) The desktop app: quick notes
+
+- **Quick notes**: a phrase highlighted in the viewer gets a note from *ملاحظة على «…»* in the bar.
+  The note is written in a pane beside the viewer, where more phrases can be added to it (they
+  share its text and date), and it is saved with Ctrl+Enter. It stays on the computer, in
+  `notes.json`.
+- A note is drawn on its phrases with its state, and followed to other versions of the file. A
+  click on it lists it with *Edit*, *Delete* and *Open its version*. The *Notes* menu chooses which
+  notes a comparison draws and lists all the notes of the file.
+- The window's menus and dialogs open above the viewer on Windows, where Chromium covered them.
+- The bar over the viewer wraps to two rows when a pane narrows it, so the file's name stays.
+- Reading the selected phrase, making a note and the list the viewer draws are in `core` for both
+  apps.
+
 ### P5.2 (third part) The desktop app: the files tree, local files, export
 
 - **The files tree**: a switch beside the folder's name shows every file of the branch instead of the

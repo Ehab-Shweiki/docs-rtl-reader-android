@@ -29,7 +29,8 @@ import kotlin.system.exitProcess
  * ثم يفتح سجلّ الملف ويعرض ما غيّره آخر commit له أب، كما يفعل المستخدم من لوحة السجلّ، ويطبع سطراً
  * `SMOKE diff {...}` (وصورة ثانية باسم ‎-diff). ثم يبحث في النص عن كلمة من الملف ويفتح سطرها (`SMOKE find`)،
  * ويصدّر المعروض صفحةً (`SMOKE export`)، وينسخ الملف ملفاً محلياً بجانبه ويعرضه ويُظهر الشجرة (`SMOKE local`
- * و`SMOKE tree`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
+ * و`SMOKE tree`)، ثم يعود إلى الملف ويظلّل فيه كلمة ويكتب عليها ملاحظة سريعة ويحفظها، وينتظر أن يرسمها العارض
+ * على عبارتها (`SMOKE notes`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
  * لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
  */
 object Smoke {
@@ -50,7 +51,24 @@ changes:c.querySelectorAll('.diff-block,.sbs-chg').length,
 firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.slice(0,120)}));}
 (function wait(){if(pending()===0||Date.now()-t0>8000)report();else setTimeout(wait,200);})();})()"""
 
+    /**
+     * يظلّل كلمة (أربعة أحرف فأكثر) من أول عنصر نصّي فيه، كما يظلّلها المستخدم بالفأرة، فيبلّغ العارض
+     * العبارة المحدَّدة (noteSelect)، ويردّ بها في رسالة `probe-select`.
+     */
+    private const val SELECT = """(function(){var c=document.getElementById('content');var els=c.querySelectorAll('[data-line]');
+var skip='script,style,svg,a,code,pre,.katex,.mermaid-block,.cm-badge,.nt-badge,del,.diff-removed,.sbs-old,.diff-block';
+for(var i=0;i<els.length;i++){if(els[i].closest(skip))continue;var w=document.createTreeWalker(els[i],NodeFilter.SHOW_TEXT);var n;
+while((n=w.nextNode())){if(n.parentElement.closest(skip))continue;var m=/[\p{L}\p{N}]{4,}/u.exec(n.nodeValue);if(!m)continue;
+var r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);var s=window.getSelection();s.removeAllRanges();s.addRange(r);
+window.Bridge.postMessage(JSON.stringify({type:'probe-select',length:m[0].length}));return;}}
+window.Bridge.postMessage(JSON.stringify({type:'probe-select',length:0}));})()"""
+
+    /** الملاحظات المرسومة في الصفحة: علامات عباراتها وشاراتها. */
+    private const val MARKS = """(function(){var c=document.getElementById('content');window.Bridge.postMessage(JSON.stringify({type:'probe-notes',
+marks:c.querySelectorAll('mark.nt-mark').length,badges:c.querySelectorAll('.nt-badge').length,pending:c.querySelectorAll('mark.nt-pending').length}));})()"""
+
     fun run(args: List<String>, userBase: File): Int {
+        popupsAboveTheBrowser()
         if (args.size < 2) {
             System.err.println("usage: --smoke <git-url-or-dir> <path> [out.png]")
             return 2
@@ -73,8 +91,9 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
         println("SMOKE chromium ready in ${System.currentTimeMillis() - started} ms")
         var code = 1
         // 0: الملف، 1: مقارنته بما قبل آخر commit غيّره، 2: كلمة منه بحثاً في النص، ثم سطرها مفتوحاً والبحث فيه جارٍ،
-        // 4: تصديره ونسخه ملفاً محلياً، 5: الملف المحلي مرسوماً
+        // 4: تصديره ونسخه ملفاً محلياً، 5: الملف المحلي مرسوماً، 7: الملف ثانيةً تُكتب عليه ملاحظة
         var phase = 0
+        var noteId: String? = null
         var word: String? = null
         application(exitProcessOnExit = false) {
             val model = remember { DesktopModel(temp) }
@@ -88,6 +107,17 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
                         when (type) {
                             // الملف المطلوب وحده: README يُفتح أولاً حين يُختار المستودع
                             "rendered" -> if ((model.shownPath == path || phase == 5) && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
+                            "probe-select" -> println("SMOKE select $message")
+                            "probe-notes" -> {
+                                val stored = io.github.ehabshweiki.docsreader.core.NoteStore(File(temp, "notes.json")).load()
+                                val state = noteId?.let { v.ui.noteStates[it] }
+                                println("SMOKE notes {\"saved\":${noteId != null},\"stored\":${stored.size},\"state\":\"${state.orEmpty()}\",\"marks\":${message["marks"]},\"badges\":${message["badges"]},\"pending\":${message["pending"]},\"pane\":${v.ui.tappedNotes.isNotEmpty()}}")
+                                thread {
+                                    Thread.sleep(400)
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-notes." + out.extension)) } }
+                                    SwingUtilities.invokeLater { exitApplication() }
+                                }
+                            }
                             "error" -> {
                                 println("SMOKE error $message")
                                 exitApplication()
@@ -191,8 +221,48 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
                                     println("SMOKE tree {\"files\":${model.tree?.size ?: 0},\"rows\":${rows.size},\"local\":${rows.any { it.local && it.path == loc?.path }},\"shownLocal\":${loc?.local == true}}")
                                     Thread.sleep(400)
                                     shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-local." + out.extension)) } }
-                                    runBlocking(Dispatchers.Main) { model.setTreeMode(false) }
-                                    SwingUtilities.invokeLater { exitApplication() }
+                                    // الملف نفسه ثانيةً: تُكتب عليه ملاحظة
+                                    runBlocking(Dispatchers.Main) {
+                                        model.setTreeMode(false)
+                                        phase = 7
+                                        model.open(path)
+                                    }
+                                }
+                            } else if (phase == 7) {
+                                phase = 8
+                                thread {
+                                    Thread.sleep(300)
+                                    v.run(SELECT)
+                                    // العارض يبلّغ التحديد بعد توقّفه ربع ثانية
+                                    var waited = 0
+                                    while (v.ui.noteSelection == null && waited < 6000) {
+                                        Thread.sleep(100)
+                                        waited += 100
+                                    }
+                                    val sel = v.ui.noteSelection
+                                    if (sel == null) {
+                                        println("SMOKE notes: the viewer reported no selected phrase")
+                                        code = 1
+                                        SwingUtilities.invokeLater { exitApplication() }
+                                        return@thread
+                                    }
+                                    // كما يفعل المستخدم: «ملاحظة»، ثم نصها، ثم «حفظ»
+                                    val note = runBlocking(Dispatchers.Main) {
+                                        model.startNote(sel)?.let(v::holdNoteSelection)
+                                        model.noteDraft?.body = "ملاحظة من الفحص الآلي"
+                                        model.saveNote()?.also { v.releaseNoteSelection() }
+                                    }
+                                    noteId = note?.id
+                                    // تُرسم بعد حفظها (DesktopApp)، ويبلّغ العارض حالها
+                                    waited = 0
+                                    while (note != null && v.ui.noteStates[note.id] == null && waited < 8000) {
+                                        Thread.sleep(100)
+                                        waited += 100
+                                    }
+                                    // لوحتها مفتوحة كما بعد النقر على العبارة، للصورة
+                                    if (note != null) runBlocking(Dispatchers.Main) { v.ui.tappedNotes = listOf(note.id) }
+                                    Thread.sleep(300)
+                                    v.run(MARKS)
                                 }
                             }
                         }

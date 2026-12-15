@@ -7,9 +7,11 @@ import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.LocalFiles
+import io.github.ehabshweiki.docsreader.core.NoteSelection
 import io.github.ehabshweiki.docsreader.core.PageChunks
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -153,6 +155,22 @@ class ViewerUi {
     var found by mutableIntStateOf(0)
     var foundIndex by mutableIntStateOf(-1)
     var findError by mutableStateOf<String?>(null)
+
+    /** العبارة المحدَّدة الآن في المعروض (رسالة noteSelect)؛ عليها تُكتب ملاحظة سريعة. */
+    var noteSelection by mutableStateOf<NoteSelection?>(null)
+    /** ملاحظات العبارة أو الشارة التي نُقرت في العارض: تفتح لوحة الملاحظات بها. */
+    var tappedNotes by mutableStateOf<List<String>>(emptyList())
+    /** حال كل ملاحظة كما وجدها العارض (same وchanged وremoved وgone)، وحال كل عبارة منها بترتيبها. */
+    var noteStates by mutableStateOf<Map<String, String>>(emptyMap())
+    var notePartStates by mutableStateOf<Map<String, List<String>>>(emptyMap())
+
+    /** صفحة جديدة: لا عبارة محدَّدة ولا ملاحظات منقورة ولا حال. */
+    fun resetNotes() {
+        noteSelection = null
+        tappedNotes = emptyList()
+        noteStates = emptyMap()
+        notePartStates = emptyMap()
+    }
 }
 
 /**
@@ -378,6 +396,14 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
             "exportError" -> msg["id"]?.jsonPrimitive?.intOrNull?.let { id ->
                 exports.remove(id)?.done?.invoke(null, msg["message"]?.jsonPrimitive?.contentOrNull)
             }
+            "noteSelect" -> ui.noteSelection = NoteSelection.of(msg)
+            "notes" -> ui.tappedNotes = (msg["ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.ifEmpty { null } }
+            "noteStates" -> (msg["states"] as? JsonObject)?.let { o ->
+                ui.noteStates = o.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull.orEmpty() }
+                ui.notePartStates = (msg["parts"] as? JsonObject).orEmpty().mapValues { (_, v) ->
+                    (v as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() }
+                }
+            }
         }
         host.onMessage(msg)
     }
@@ -391,6 +417,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         ui.loading = true
         ui.error = null
         ui.stats = null
+        ui.resetNotes()
         val js = "window.viewer && window.viewer.open($req)"
         if (ready) run(js) else pending = js
     }
@@ -427,6 +454,25 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         ui.findError = null
         call("findClear()")
     }
+
+    /**
+     * يرسم الملاحظات السريعة على عباراتها ([list] من `NotePlacement.viewerList`)، و[filter] أيها يُرسم:
+     * current أو previous أو both. يبلّغ العارض حال كل ملاحظة وكل عبارة منها (noteStates).
+     */
+    fun setNotes(list: JsonArray, filter: String) = call("setNotes($list, ${JsonPrimitive(filter)})")
+
+    /**
+     * تُكتب ملاحظة على العبارة المحدَّدة: تبقى مظلَّلة حتى [releaseNoteSelection]، ولو انتقل التركيز إلى
+     * لوحة الكتابة. [key] يسمّيها لتُزال وحدها بـ [dropNoteSelection].
+     */
+    fun holdNoteSelection(key: String) = call("holdNoteSelection(${JsonPrimitive(key)})")
+
+    fun dropNoteSelection(key: String) = call("dropNoteSelection(${JsonPrimitive(key)})")
+
+    fun releaseNoteSelection() = call("releaseNoteSelection()")
+
+    /** تُبرز عبارات الملاحظات [ids] كلها في المعروض (لا شيء: يُطفأ الإبراز). */
+    fun focusNotes(ids: List<String>) = call("focusNotes(${JsonArray(ids.map(::JsonPrimitive))})")
 
     private fun call(js: String) {
         if (ready) run("window.viewer && window.viewer.$js")
