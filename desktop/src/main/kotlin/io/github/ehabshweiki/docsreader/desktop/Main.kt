@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,6 +58,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -131,9 +134,11 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     val scope = rememberCoroutineScope()
     val dark = darkFor(model.state.settings.theme)
     // الموضع المعروض (ملف أو مقارنة) يُبنى طلبه خارج خيط الواجهة (قراءة من git) ثم يُعرض
-    LaunchedEffect(model.selectedId, model.location, model.revision, model.state.settings, dark) {
-        val entry = model.selected ?: return@LaunchedEffect
+    var settingsOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(model.location, model.revision, model.state.settings, dark) {
         val loc = model.location ?: return@LaunchedEffect
+        // المستودع مستودع الموضع المعروض: قد يكون تبويباً لمستودع غير المختار في القائمة
+        val entry = model.state.repo(loc.repoId) ?: return@LaunchedEffect
         val repo = model.repoForId(entry.id) ?: return@LaunchedEffect
         val scrollY = model.tab?.current?.scrollY ?: 0
         val spec = withContext(Dispatchers.IO) { DesktopRequests.build(model.state, entry, repo, loc, scrollY, dark) }
@@ -144,6 +149,14 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         viewer.show(spec.key, spec.json)
         model.shown(spec)
     }
+    // سطر من البحث في النص يُفتح والبحث فيه جارٍ: شريط البحث يظهر بالاستعلام نفسه
+    LaunchedEffect(model.location) {
+        (model.location as? Location.File)?.find?.takeIf { it.isNotBlank() }?.let {
+            viewer.ui.findQuery = it
+            viewer.ui.findOpen = true
+        }
+    }
+    LaunchedEffect(viewer.ui.findOpen) { if (!viewer.ui.findOpen) viewer.findClear() }
     DesktopTheme(dark) {
         Column(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -151,6 +164,16 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             if (e.key == Key.F5) {
                 scope.launch { model.update() }
                 return@onPreviewKeyEvent true
+            }
+            // Ctrl+F: البحث في الملف؛ Ctrl+T وCtrl+W: تبويب جديد وإغلاقه؛ Ctrl+Tab: التبويب التالي
+            if (e.isCtrlPressed) {
+                when (e.key) {
+                    Key.F -> { if (model.location != null) viewer.ui.findOpen = true; return@onPreviewKeyEvent true }
+                    Key.T -> { model.location?.let(model::openInNewTab); return@onPreviewKeyEvent true }
+                    Key.W -> { model.tab?.let { model.closeTab(it.id) }; return@onPreviewKeyEvent true }
+                    Key.Tab -> { model.stepTab(if (e.isShiftPressed) -1 else 1); return@onPreviewKeyEvent true }
+                    else -> {}
+                }
             }
             // Alt+← وAlt+→: الرجوع والتقدّم، كالمتصفح (حين لا يكون التركيز في العارض)
             if (!e.isAltPressed) return@onPreviewKeyEvent false
@@ -160,7 +183,8 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 else -> false
             }
         }) {
-            TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null)
+            TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null, onSettings = { settingsOpen = true })
+            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings) { settingsOpen = false }
             model.progress?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
@@ -179,8 +203,12 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 Sidebar(model, Modifier.width(320.dp).fillMaxHeight())
                 VerticalDivider()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
+                    TabStrip(model)
                     ViewerBar(model, viewer.ui.stats)
                     Banners(model)
+                    if (viewer.ui.findOpen && model.location != null) {
+                        FindBar(viewer, model.state.settings.searchOptions) { o -> model.updateSettings { it.copy(searchOptions = o) } }
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         // العارض مكوّن AWT من Chromium، يُضمَّن كما هو
                         SwingPanel(factory = { viewer.component }, modifier = Modifier.fillMaxSize())
@@ -204,7 +232,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
 }
 
 @Composable
-private fun TopBar(onAdd: (String) -> Unit, busy: Boolean) {
+private fun TopBar(onAdd: (String) -> Unit, busy: Boolean, onSettings: () -> Unit) {
     var url by remember { mutableStateOf("") }
     val submit = {
         if (url.isNotBlank() && !busy) {
@@ -234,6 +262,7 @@ private fun TopBar(onAdd: (String) -> Unit, busy: Boolean) {
             },
         )
         Button(onClick = submit, enabled = !busy && url.isNotBlank()) { Text("استنساخ") }
+        IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "الإعدادات") }
     }
 }
 
@@ -298,13 +327,19 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
                     style = MaterialTheme.typography.labelLarge.copy(textDirection = directionOf(crumbs)),
                 )
             }
+            SearchBox(model)
+            if (model.query.isNotBlank()) {
+                SearchResults(model, Modifier.fillMaxWidth().weight(0.65f))
+                return@Column
+            }
+            val ctrl = ctrlPressed()
             LazyColumn(Modifier.fillMaxWidth().weight(0.65f)) {
                 items(model.entries, key = { it.path }) { e ->
                     val shown = model.shownPath == e.path
                     Row(
                         Modifier.fillMaxWidth()
                             .background(if (shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
-                            .clickable { model.enter(e) }
+                            .clickable { if (e.kind == EntryKind.FILE && ctrl() && model.comparing == null) model.openFileInNewTab(e.path) else model.enter(e) }
                             .padding(horizontal = 16.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

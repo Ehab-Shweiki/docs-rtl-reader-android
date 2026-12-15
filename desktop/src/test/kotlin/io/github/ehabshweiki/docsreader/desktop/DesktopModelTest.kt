@@ -5,6 +5,7 @@ import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.ReadMark
+import io.github.ehabshweiki.docsreader.core.SearchOptions
 import io.github.ehabshweiki.docsreader.core.StateStore
 import io.github.ehabshweiki.docsreader.core.TreeEntry
 import kotlinx.coroutines.runBlocking
@@ -169,6 +170,57 @@ class DesktopModelTest {
         assertEquals(commits[3], after.commit)
         m.shown(after)
         assertEquals(commits[2], m.sinceRead!!.commit)
+    }
+
+    @Test
+    fun tabsOpenCloseAndComeBackAfterARestart() {
+        val m = added()
+        m.openFileInNewTab("docs/guide.md")
+        assertEquals(2, m.workspace.tabs.size)
+        assertEquals("docs/guide.md", m.shownPath)
+        m.stepTab(1)
+        assertEquals("README.md", m.shownPath)
+        m.stepTab(-1)
+        assertEquals("docs/guide.md", m.shownPath)
+
+        // بعد إعادة التشغيل: التبويبات كما كانت، والمعروض آخر تبويب عُرض، والقائمة على مجلده
+        val again = DesktopModel(base)
+        assertEquals(listOf("README.md", "docs/guide.md"), again.workspace.tabs.map { (it.location as Location.File).path })
+        assertEquals("docs/guide.md", again.shownPath)
+        assertEquals("docs", again.dir)
+        again.closeTab(again.tab!!.id)
+        assertEquals("README.md", again.shownPath)
+
+        // حذف المستودع يغلق تبويباته
+        again.remove(again.selectedId!!)
+        assertTrue(again.workspace.tabs.isEmpty())
+        assertNull(again.location)
+    }
+
+    @Test
+    fun searchFindsNamesAndTextAndATextHitOpensWithTheSearchRunning() {
+        val m = added()
+        m.query = "guide"
+        runBlocking { m.search() }
+        assertEquals(listOf("docs/guide.md"), m.pathFound!!.hits.map { it.path })
+
+        m.searchMode = DesktopModel.SearchMode.TEXT
+        m.query = "فقرة"
+        runBlocking { m.search() }
+        val hit = m.textFound!!.hits.single()
+        assertEquals("docs/guide.md", hit.path)
+        m.openTextHit(hit)
+        val loc = m.location as Location.File
+        assertEquals("docs/guide.md", loc.path)
+        assertEquals(hit.line, loc.line)
+        assertEquals("فقرة", loc.find)
+
+        // تعبير نمطي غير صالح: سببه بدل النتائج
+        m.updateSettings { it.copy(searchOptions = SearchOptions(regex = true)) }
+        m.query = "("
+        runBlocking { m.search() }
+        assertNotNull(m.searchError)
+        assertNull(m.textFound)
     }
 
     @Test

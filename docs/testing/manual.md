@@ -745,3 +745,21 @@ was run under Xvfb by its smoke mode, which opened a file's history and a compar
 | MT-369 | Choose a repository, then ↻ beside it (or F5) | A progress line, then «المستودع محدَّث.» or how many files changed | not run |
 | MT-370 | Open a file; change it in a commit on GitHub; update | The file is drawn again from the new commit with the bar «تغيّر منذ آخر قراءة لك»; *عرض التغييرات* compares with what was read, named «آخر قراءة»; × closes the bar | not run |
 | MT-371 | A file renamed in its history: open its history | The commit that renamed it says «كان اسمه» and the old path; *مقارنة مع السابقة* on it compares with the old path | not run |
+
+## The desktop app: tabs, search, find in the file, settings (P5.2)
+
+On Windows, from the MSI of the `desktop` job, and a public repository with some folders. The app
+was run under Xvfb by its smoke mode, which searched the text and opened a hit with its search
+running ([report](reports/2026-12-15-p5.2.md)); on Windows it is **not run** by hand.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-372 | Open a file, then + in the strip over the viewer (or Ctrl+T), then open another file | Two tabs, each titled by its file; the new one is shown; × on a tab (or Ctrl+W) closes it and the one beside it is shown | not run |
+| MT-373 | With three tabs: Ctrl+Tab, Ctrl+Shift+Tab, and a click on a tab | The next, the previous, and the clicked tab are shown, each where it was scrolled, with its own back and forward; the list follows the folder of the file shown | not run |
+| MT-374 | Hold Ctrl and click a file in the list, and a result of a search | Each opens in a new tab; the tab that was shown keeps its file | not run |
+| MT-375 | Open three tabs, close the app, open it again | The same tabs, and the last one shown is shown again | not run |
+| MT-376 | Write part of a name in *ابحث عن ملف أو مجلد هنا* with *الأسماء* | The files and folders under the open folder whose names match, with their count; a folder opens, a file opens; × clears the search and the list comes back | not run |
+| MT-377 | *النص*, then a word, then each of *تعبير نمطي*, *كلمة كاملة* and *مطابقة حالة الأحرف* | The lines that match, grouped by file, each with its line number and the match marked; the counts follow each option; `(` with *تعبير نمطي* says «تعبير غير صالح» | not run |
+| MT-378 | Click a line in the results of *النص* | Its file opens at that line, with the find bar under the viewer: the same word, «1 من n», and the match marked | not run |
+| MT-379 | Ctrl+F in the app, then in the viewer; Enter, Shift+Enter, the arrows; Escape | The find bar opens with its field ready; Enter and the down arrow go to the next match, Shift+Enter and the up arrow to the previous; a word not in the file says «لا تطابق»; Escape or × closes it and the marks go | not run |
+| MT-380 | ⚙, then change the theme, the direction, the font size, the wrapping of code, the tables, the layout and the detail of a comparison; close and open the app | The file or comparison shown is drawn again with each change at once; after the restart the choices are kept | not run |

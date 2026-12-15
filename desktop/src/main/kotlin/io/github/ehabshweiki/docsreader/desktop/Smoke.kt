@@ -68,8 +68,9 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
         val cef = Chromium.init(userBase) { state, percent -> println("Chromium: $state ${if (percent >= 0) "${percent.toInt()}%" else ""}") }
         println("SMOKE chromium ready in ${System.currentTimeMillis() - started} ms")
         var code = 1
-        // 0: الملف، 1: مقارنته بما قبل آخر commit غيّره
+        // 0: الملف، 1: مقارنته بما قبل آخر commit غيّره، 2: كلمة منه بحثاً في النص، ثم سطرها مفتوحاً والبحث فيه جارٍ
         var phase = 0
+        var word: String? = null
         application(exitProcessOnExit = false) {
             val model = remember { DesktopModel(temp) }
             val window = remember { arrayOfNulls<java.awt.Window>(1) }
@@ -88,6 +89,8 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
                             }
                             "probe" -> if (phase == 0) {
                                 println("SMOKE $message")
+                                // كلمة من أول الملف (أربعة أحرف فأكثر) يُبحث عنها في المرحلة 2
+                                word = message["text"]?.jsonPrimitive?.contentOrNull?.split(Regex("[^\\p{L}\\p{N}]+"))?.firstOrNull { it.length >= 4 }
                                 phase = 1
                                 thread {
                                     Thread.sleep(400)
@@ -105,12 +108,53 @@ firstHeading:(c.querySelector('h1,h2')||{}).textContent||'',text:c.innerText.sli
                                         }
                                     }
                                 }
-                            } else {
+                            } else if (phase == 1) {
                                 println("SMOKE diff $message")
                                 code = 0
+                                phase = 2
                                 thread {
                                     Thread.sleep(400)
                                     shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-diff." + out.extension)) } }
+                                    val q = word
+                                    if (q == null) {
+                                        SwingUtilities.invokeLater { exitApplication() }
+                                        return@thread
+                                    }
+                                    SwingUtilities.invokeLater {
+                                        model.toggleHistory()
+                                        model.searchMode = DesktopModel.SearchMode.TEXT
+                                        model.query = q
+                                    }
+                                    // SearchBox يبحث بعد توقّف قصير عن الكتابة
+                                    var waited = 0
+                                    while ((model.textFound == null || model.searching) && waited < 20_000) {
+                                        Thread.sleep(200)
+                                        waited += 200
+                                    }
+                                    val hits = model.textFound?.hits.orEmpty()
+                                    println("SMOKE search ${hits.size} lines in ${model.textFound?.files ?: 0} files")
+                                    val hit = hits.firstOrNull { it.path == path }
+                                    if (hit == null) {
+                                        println("SMOKE search found nothing in $path")
+                                        code = 1
+                                        SwingUtilities.invokeLater { exitApplication() }
+                                    } else {
+                                        SwingUtilities.invokeLater {
+                                            phase = 3
+                                            model.openTextHit(hit)
+                                        }
+                                    }
+                                }
+                            } else if (phase == 2) {
+                                // المقارنة رُسمت ثانيةً (تغيّر عرضها مع لوحة السجلّ) والبحث جارٍ
+                                println("SMOKE diff $message")
+                            } else if (phase == 3) {
+                                phase = 4
+                                // الملف مفتوح من سطر البحث: العارض بلّغ تطابقاته ('found') قبل رسالة الفحص أو معها
+                                thread {
+                                    Thread.sleep(600)
+                                    println("SMOKE find {\"found\":${v.ui.found},\"index\":${v.ui.foundIndex},\"bar\":${v.ui.findOpen},\"line\":${(model.location as? io.github.ehabshweiki.docsreader.core.Location.File)?.line}}")
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-find." + out.extension)) } }
                                     SwingUtilities.invokeLater { exitApplication() }
                                 }
                             }

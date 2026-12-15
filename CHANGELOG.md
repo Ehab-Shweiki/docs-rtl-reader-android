@@ -6,6 +6,19 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.2 (second part) The desktop app: tabs, search, find in the file, settings
+
+- **Tabs** in a strip over the viewer, each with its own back and forward: + or Ctrl+T opens the
+  place shown in a new tab, × or Ctrl+W closes one, Ctrl+Tab and Ctrl+Shift+Tab step through them,
+  and a click with Ctrl on a file or a result opens it in a new tab. They are kept after a restart.
+- **Search** in the open folder: *Names* for files and folders, *Text* for the lines of the files,
+  grouped by file with the line number and the match marked; with regex, whole word and match case.
+- **Find in the file**: Ctrl+F (in the app or in the viewer) opens a bar with the count, the next
+  and the previous (Enter, Shift+Enter) and the same options; Escape closes it. A hit of the text
+  search opens its file at its line with its search running.
+- **Settings** (⚙): theme, default direction, font size, wrapping of code, wide tables, and the
+  layout and detail of a comparison. What is shown is drawn again at once.
+
 ## [0.3.1] - 2026-12-15
 
 Published by the release workflow when the commit that raised `versionName` reached the

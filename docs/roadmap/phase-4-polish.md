@@ -71,7 +71,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-15 | release | 0.3.1: `versionName` 0.3.1, `versionCode` 5, the notes [0.3.1.md](../releases/0.3.1.md) with P4.18 - P4.23; 0.3.0's notes back to its first publication; the release workflow publishes it from this commit |
+| `671db3f` | 2026-12-15 | release | 0.3.1: `versionName` 0.3.1, `versionCode` 5, the notes [0.3.1.md](../releases/0.3.1.md) with P4.18 - P4.23; 0.3.0's notes back to its first publication; the release workflow publishes it from this commit |
 | `7420eec` | 2026-12-14 | chore | the release workflow's *replace* input and `tools/release-check.sh --replace`: a published version checked, built, then its release and tag deleted and published again; GitHub refused this session the deletion itself |
 | `222bfeb` | 2026-12-14 | release | the records of publishing 0.3.0 again at the owner's request with P4.18 - P4.23, under the same version: the notes [0.3.0.md](../releases/0.3.0.md) with what the republish adds, `CHANGELOG`, the releases page |
 | `1b2e810` | 2026-12-14 | P4.23 | `NotePart` and `Note.more`, `Note.parts`, `Note.withParts`; `NotePlace.more` (a place for each phrase); in the viewer `part` and `parts` on each phrase, the order in its mark, `focus` on a tap, `hold(key)` and `drop(key)` while a note is written, the states of each phrase in `noteStates`; in the app `NoteDraft` with its phrases, *Add the selected phrase*, the phrases in `NoteList`; 2 JVM tests (1 changed), 1 browser check (1 changed) |

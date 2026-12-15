@@ -1,0 +1,320 @@
+package io.github.ehabshweiki.docsreader.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.ehabshweiki.docsreader.core.DiffLayout
+import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.SearchOptions
+import io.github.ehabshweiki.docsreader.core.TableFit
+import io.github.ehabshweiki.docsreader.core.TextDirection
+import io.github.ehabshweiki.docsreader.core.ThemeMode
+import io.github.ehabshweiki.docsreader.core.ViewSettings
+import io.github.ehabshweiki.docsreader.core.ViewerRequests
+import kotlinx.coroutines.delay
+
+/** عنوان التبويب: اسم الملف، و⇄ قبله للمقارنة. */
+fun tabTitle(location: Location): String = when (location) {
+    is Location.File -> location.path.substringAfterLast('/')
+    is Location.Diff -> "⇄ " + location.path.substringAfterLast('/')
+    else -> ""
+}
+
+/** هل Ctrl مضغوط الآن في النافذة: Ctrl+نقرة تفتح في تبويب جديد، كالمتصفح. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun ctrlPressed(): () -> Boolean {
+    val info = LocalWindowInfo.current
+    return { info.keyboardModifiers.isCtrlPressed }
+}
+
+/** شريط التبويبات فوق العارض: نقرة تعرض التبويب، و× تغلقه، و+ تفتح المعروض في تبويب جديد. */
+@Composable
+fun TabStrip(model: DesktopModel) {
+    val ws = model.workspace
+    if (ws.tabs.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ws.tabs.forEachIndexed { i, t ->
+            val active = i == ws.active
+            Row(
+                Modifier
+                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { model.activateTab(t.id) }
+                    .padding(start = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val title = tabTitle(t.location)
+                Text(
+                    title,
+                    Modifier.widthIn(max = 200.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    style = MaterialTheme.typography.labelLarge.copy(textDirection = directionOf(title)),
+                )
+                IconButton(onClick = { model.closeTab(t.id) }, Modifier.size(28.dp)) {
+                    Icon(Icons.Filled.Close, "إغلاق التبويب (Ctrl+W)", Modifier.size(16.dp))
+                }
+            }
+        }
+        model.location?.let { loc ->
+            IconButton(onClick = { model.openInNewTab(loc) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Add, "تبويب جديد (Ctrl+T)") }
+        }
+    }
+    HorizontalDivider()
+}
+
+/** خيارات البحث في النص: تعبير نمطي، وكلمة كاملة، وحالة الأحرف. تُحفظ، ويشترك فيها البحث في الملفات وداخل الملف. */
+@Composable
+fun SearchOptionChips(options: SearchOptions, onChange: (SearchOptions) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilterChip(options.regex, { onChange(options.copy(regex = !options.regex)) }, label = { Text(".*") })
+        FilterChip(options.wholeWord, { onChange(options.copy(wholeWord = !options.wholeWord)) }, label = { Text("كلمة كاملة") })
+        FilterChip(options.matchCase, { onChange(options.copy(matchCase = !options.matchCase)) }, label = { Text("Aa") })
+    }
+}
+
+/** البحث في المجلد المفتوح: بالاسم أو في نص الملفات، بعد توقّف قصير عن الكتابة. */
+@Composable
+fun SearchBox(model: DesktopModel) {
+    val options = model.state.settings.searchOptions
+    LaunchedEffect(model.query, model.searchMode, options, model.dir, model.selectedId, model.revision) {
+        delay(250)
+        model.search()
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        OutlinedTextField(
+            value = model.query,
+            onValueChange = { model.query = it },
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = {
+                if (model.query.isNotEmpty()) IconButton(onClick = { model.query = "" }) { Icon(Icons.Filled.Close, "مسح البحث") }
+            },
+            placeholder = { Text(if (model.searchMode == DesktopModel.SearchMode.NAMES) "ابحث عن ملف أو مجلد هنا" else "ابحث في نص الملفات هنا") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(model.searchMode == DesktopModel.SearchMode.NAMES, { model.searchMode = DesktopModel.SearchMode.NAMES }, label = { Text("الأسماء") })
+            FilterChip(model.searchMode == DesktopModel.SearchMode.TEXT, { model.searchMode = DesktopModel.SearchMode.TEXT }, label = { Text("النص") })
+            if (model.searchMode == DesktopModel.SearchMode.TEXT) {
+                Spacer(Modifier.width(8.dp))
+                SearchOptionChips(options) { o -> model.updateSettings { it.copy(searchOptions = o) } }
+            }
+        }
+    }
+}
+
+/** نتائج البحث مكان قائمة المجلد: نقرة تفتح، وCtrl+نقرة تفتح الملف في تبويب جديد. */
+@Composable
+fun SearchResults(model: DesktopModel, modifier: Modifier) {
+    val ctrl = ctrlPressed()
+    val small = MaterialTheme.typography.bodySmall
+    Column(modifier) {
+        val status = when {
+            model.searchError != null -> "تعبير غير صالح: ${model.searchError}"
+            model.searching -> "يُبحث…"
+            model.searchMode == DesktopModel.SearchMode.NAMES -> model.pathFound?.let { if (it.total == 0) "لا نتائج." else "${it.total} نتيجة" }
+            else -> model.textFound?.let { f ->
+                when {
+                    f.hits.isEmpty() -> "لا نتائج."
+                    f.truncated -> "${f.hits.size} سطراً في ${f.files} ملفاً، والنتائج مقطوعة: ضيّق البحث"
+                    else -> "${f.hits.size} سطراً في ${f.files} ملفاً"
+                }
+            }
+        }
+        status?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = small, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        LazyColumn(Modifier.fillMaxWidth()) {
+            if (model.searchMode == DesktopModel.SearchMode.NAMES) {
+                items(model.pathFound?.hits.orEmpty(), key = { "p:" + it.path }) { hit ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { if (!hit.isDir && ctrl()) model.openFileInNewTab(hit.path) else model.openHit(hit) }
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(if (hit.isDir) Icons.Filled.Folder else Icons.AutoMirrored.Filled.InsertDriveFile, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(hit.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(textDirection = directionOf(hit.name)))
+                            val parent = hit.path.substringBeforeLast('/', "")
+                            if (parent.isNotEmpty()) Text(parent, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small.copy(textDirection = directionOf(parent)), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            } else {
+                val hits = model.textFound?.hits.orEmpty()
+                items(hits.size, key = { i -> "t:${hits[i].path}:${hits[i].line}:$i" }) { i ->
+                    val hit = hits[i]
+                    if (i == 0 || hits[i - 1].path != hit.path) {
+                        Text(
+                            hit.path,
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge.copy(textDirection = directionOf(hit.path)),
+                        )
+                    }
+                    val mark = MaterialTheme.colorScheme.tertiaryContainer
+                    val line = buildAnnotatedString {
+                        append(hit.text)
+                        val start = hit.start.coerceIn(0, hit.text.length)
+                        val end = hit.end.coerceIn(start, hit.text.length)
+                        if (end > start) addStyle(SpanStyle(background = mark, fontWeight = FontWeight.Bold), start, end)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { if (ctrl()) model.openInNewTab(Location.File(model.selectedId ?: return@clickable, hit.path, line = hit.line, find = model.query.trim())) else model.openTextHit(hit) }
+                            .padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+                    ) {
+                        Text("${hit.line}", Modifier.width(40.dp), style = small, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(line, maxLines = 2, overflow = TextOverflow.Ellipsis, style = small.copy(textDirection = directionOf(hit.text)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * البحث داخل الملف المعروض (Ctrl+F): يعلّم العارض كل التطابقات، وEnter وShift+Enter (أو F3 في العارض)
+ * تنتقل بينها. خياراته هي خيارات البحث في الملفات نفسها.
+ */
+@Composable
+fun FindBar(viewer: ChromiumViewer, options: SearchOptions, onOptions: (SearchOptions) -> Unit) {
+    val ui = viewer.ui
+    val focus = androidx.compose.runtime.remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(ui.findQuery, options, ui.renderCount) {
+        delay(150)
+        val q = ui.findQuery.trim()
+        if (q.isEmpty()) viewer.findClear() else viewer.find(ViewerRequests.findJson(q, options))
+    }
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        OutlinedTextField(
+            value = ui.findQuery,
+            onValueChange = { ui.findQuery = it },
+            singleLine = true,
+            placeholder = { Text("ابحث في هذا الملف") },
+            modifier = Modifier.width(320.dp).focusRequester(focus).onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.Enter, Key.NumPadEnter -> { viewer.findStep(if (e.isShiftPressed) -1 else 1); true }
+                    Key.Escape -> { ui.findOpen = false; true }
+                    else -> false
+                }
+            },
+        )
+        val count = when {
+            ui.findError != null -> "تعبير غير صالح"
+            ui.findQuery.isBlank() -> ""
+            ui.found == 0 -> "لا تطابق"
+            else -> "${ui.foundIndex + 1} من ${ui.found}"
+        }
+        Text(count, style = MaterialTheme.typography.labelLarge)
+        IconButton(onClick = { viewer.findStep(-1) }, enabled = ui.found > 0) { Icon(Icons.Filled.KeyboardArrowUp, "السابق (Shift+Enter)") }
+        IconButton(onClick = { viewer.findStep(1) }, enabled = ui.found > 0) { Icon(Icons.Filled.KeyboardArrowDown, "التالي (Enter)") }
+        SearchOptionChips(options, onOptions)
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = { ui.findOpen = false }) { Icon(Icons.Filled.Close, "إغلاق البحث (Escape)") }
+    }
+}
+
+/** خيار من عدة في صف من الرقائق. */
+@Composable
+private fun <T> Choice(label: String, value: T, choices: List<Pair<T, String>>, onPick: (T) -> Unit) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            choices.forEach { (v, name) -> FilterChip(v == value, { onPick(v) }, label = { Text(name) }) }
+        }
+    }
+}
+
+/** إعدادات العرض نفسها التي في أندرويد ([ViewSettings])، ويُعاد رسم المعروض بها فوراً. */
+@Composable
+fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("تم") } },
+        title = { Text("الإعدادات") },
+        text = {
+            Column {
+                Choice("السمة", settings.theme, listOf(ThemeMode.SYSTEM to "النظام", ThemeMode.LIGHT to "فاتحة", ThemeMode.DARK to "داكنة")) { v -> onChange { it.copy(theme = v) } }
+                Choice("اتجاه النص الافتراضي", settings.defaultDirection, listOf(TextDirection.AUTO to "تلقائي", TextDirection.RTL to "من اليمين", TextDirection.LTR to "من اليسار")) { v -> onChange { it.copy(defaultDirection = v) } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("حجم الخط: ${settings.fontSize}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(12)) } }) { Text("−") }
+                    TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(28)) } }) { Text("+") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("التفاف أسطر الشيفرة", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Switch(settings.wrapCode, { c -> onChange { it.copy(wrapCode = c) } })
+                }
+                Choice("الجداول العريضة", settings.tableFit, listOf(TableFit.SCREEN to "بعرض الصفحة", TableFit.FACTOR to "×${settings.tableFactor}", TableFit.OFF to "تمرير أفقي")) { v -> onChange { it.copy(tableFit = v) } }
+                Choice("شكل المقارنة", settings.diffLayout, listOf(DiffLayout.AUTO to "تلقائي", DiffLayout.INLINE to "موحّد", DiffLayout.SIDE_BY_SIDE to "جنباً إلى جنب")) { v -> onChange { it.copy(diffLayout = v) } }
+                Choice("تفصيل المقارنة", settings.granularity, listOf("word" to "إبراز الكلمات", "block" to "أشرطة الهامش فقط")) { v -> onChange { it.copy(granularity = v) } }
+            }
+        },
+    )
+}

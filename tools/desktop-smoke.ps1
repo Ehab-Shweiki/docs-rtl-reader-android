@@ -1,5 +1,6 @@
 # فحص تطبيق سطح المكتب الآلي في ويندوز (CI): يفتح README هذا المستودع في العارض، ويفشل إن لم يُرسم
-# من اليمين إلى اليسار بعرض حقيقي، ثم يعرض من سجلّه ما غيّره آخر commit، ويفشل إن لم تظهر تغييرات.
+# من اليمين إلى اليسار بعرض حقيقي، ثم يعرض من سجلّه ما غيّره آخر commit، ويفشل إن لم تظهر تغييرات،
+# ثم يبحث في النص عن كلمة منه ويفتح سطرها، ويفشل إن لم يجد البحث داخل الملف تطابقاً.
 # الطريقة في desktop/src/main/kotlin/.../Smoke.kt
 param(
     [string]$Path = "README.md",
@@ -27,4 +28,12 @@ if ($diff) {
     Write-Host "ok: $diff"
 } else {
     Write-Host "no comparison: $history"
+}
+# البحث في النص عن كلمة من الملف، ثم سطرها مفتوحاً والبحث داخله جارٍ
+$search = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE search ' } | Select-Object -Last 1
+$find = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE find \{' } | Select-Object -Last 1
+if ($search) {
+    if (-not $find) { Write-Host "::error::the search hit was not opened: $search"; exit 1 }
+    if ($find -notmatch '"found":[1-9]') { Write-Host "::error::the find bar found nothing: $find"; exit 1 }
+    Write-Host "ok: $search; $find"
 }

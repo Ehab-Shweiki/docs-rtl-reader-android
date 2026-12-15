@@ -134,6 +134,13 @@ class ViewerUi {
     var stats by mutableStateOf<DiffStats?>(null)
     var dir by mutableStateOf<String?>(null)
     var renderCount by mutableIntStateOf(0)
+    /** شريط البحث داخل الملف: يفتحه Ctrl+F في التطبيق أو في العارض، ويغلقه Escape في العارض. */
+    var findOpen by mutableStateOf(false)
+    var findQuery by mutableStateOf("")
+    /** نتيجة آخر بحث داخل الملف كما يبلّغها العارض: عدد التطابقات وترتيب الحالي منها، أو خطأ التعبير. */
+    var found by mutableIntStateOf(0)
+    var foundIndex by mutableIntStateOf(-1)
+    var findError by mutableStateOf<String?>(null)
 }
 
 /**
@@ -312,6 +319,13 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 ui.error = msg["message"]?.jsonPrimitive?.contentOrNull
             }
             "link" -> (msg["target"] as? JsonObject)?.let(host::onLink)
+            "findOpen" -> ui.findOpen = true
+            "findClose" -> ui.findOpen = false
+            "found" -> {
+                ui.found = msg["count"]?.jsonPrimitive?.intOrNull ?: 0
+                ui.foundIndex = msg["index"]?.jsonPrimitive?.intOrNull ?: -1
+                ui.findError = msg["error"]?.jsonPrimitive?.contentOrNull
+            }
         }
         host.onMessage(msg)
     }
@@ -327,6 +341,23 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         ui.stats = null
         val js = "window.viewer && window.viewer.open($req)"
         if (ready) run(js) else pending = js
+    }
+
+    /** يبحث داخل المستند المعروض ويعلّم التطابقات ([query] من `ViewerRequests.findJson`)؛ [scroll]: إلى الحالي منها. */
+    fun find(query: JsonObject, scroll: Boolean = true) = call("find($query, undefined, $scroll)")
+
+    /** التطابق التالي (1) أو السابق (-1). */
+    fun findStep(delta: Int) = call("findStep($delta)")
+
+    fun findClear() {
+        ui.found = 0
+        ui.foundIndex = -1
+        ui.findError = null
+        call("findClear()")
+    }
+
+    private fun call(js: String) {
+        if (ready) run("window.viewer && window.viewer.$js")
     }
 
     /** ينفّذ نصاً في الصفحة (للفحص الآلي أيضاً). */

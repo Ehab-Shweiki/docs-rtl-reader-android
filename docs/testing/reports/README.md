@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-15 | release 0.3.1 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.1 --skip-tag` passes; Windows CI on `8f97932`: the comparison from the history drawn with 3 changes in both drawing modes | - |
+| this commit | 2026-12-15 | P5.2 (second part) | not changed | not changed; desktop 22 pass (2 new); the desktop app run under Xvfb: a text search and its hit opened with the find bar on the word | not run (the emulator was not used; the app did not change) | MT-372 - MT-380 **not run**: the app was not run on Windows by hand | [P5.2 second part](2026-12-15-p5.2.md) |
+| `671db3f` | 2026-12-15 | release 0.3.1 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.1 --skip-tag` passes; Windows CI on `8f97932`: the comparison from the history drawn with 3 changes in both drawing modes | - |
 | `8f97932` | 2026-12-14 | P5.2 (first part) | not changed | 187 pass (13 new); desktop 20 pass (7 new); the desktop app run under Xvfb on `README.md`, its history and a comparison from it | not run (the emulator was not used) | MT-364 - MT-371 **not run**: nobody has used the app on Windows yet | [P5.2](2026-12-14-p5.2.md) |
 | `7420eec` | 2026-12-14 | chore | not changed | not changed | - | `tools/release-check.sh --replace` on 5 cases (2 pass, 3 refused); the workflow parsed as YAML; the workflow with *replace* has **not run** | - |
 | `222bfeb` | 2026-12-14 | release 0.3.0 again | not changed | not changed | - | records only; `tools/release-check.sh 0.3.0 --skip-tag` passes | - |

@@ -19,7 +19,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | **2** | Compare: file history, rendered diff with any commit, "since last read", code view and code diff | ✅ | 0.1.0 | same |
 | **3** | Review: GitHub account, private repositories, comments sent to GitHub, existing comments, offline queue | 🔄 | 0.2.0 | [phase-3-review](phase-3-review.md) |
 | **4** | Polish: sorting, search, copying a path, background updates with notifications, KaTeX and Mermaid, side-by-side diff on tablets; comparing two files (P4.18); forward, the files tree beside a file, a page exported (P4.19); the tree in every folder, the export's layout and the repository's details (P4.20); quick notes on highlighted phrases, followed across versions (P4.21); a changed table row shown old then new (P4.22); one quick note on several phrases (P4.23) | ✅ | 0.3.0; P4.18 - P4.23 in 0.3.1 | [phase-4-polish](phase-4-polish.md) |
-| **5** | Windows desktop: the app on a desktop, over the same `core` and viewer ([ADR-0007](../adr/0007-windows-desktop-is-a-target.md), [ADR-0009](../adr/0009-desktop-compose-and-jcef.md)); the walking skeleton (P5.1); history, comparisons, *since last read* and an update on the desktop (P5.2, first part) | 🔄 | | [phase-5-desktop](phase-5-desktop.md) |
+| **5** | Windows desktop: the app on a desktop, over the same `core` and viewer ([ADR-0007](../adr/0007-windows-desktop-is-a-target.md), [ADR-0009](../adr/0009-desktop-compose-and-jcef.md)); the walking skeleton (P5.1); history, comparisons, *since last read* and an update on the desktop (P5.2, first part); tabs, a search of names and text, find in the file and settings on the desktop (P5.2, second part) | 🔄 | | [phase-5-desktop](phase-5-desktop.md) |
 
 ```mermaid
 flowchart LR

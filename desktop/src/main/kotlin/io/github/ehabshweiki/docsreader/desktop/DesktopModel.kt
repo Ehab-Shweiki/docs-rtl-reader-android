@@ -20,7 +20,17 @@ import io.github.ehabshweiki.docsreader.core.StateStore
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TreeEntry
 import io.github.ehabshweiki.docsreader.core.ViewerSpec
+import io.github.ehabshweiki.docsreader.core.PathFound
+import io.github.ehabshweiki.docsreader.core.PathHit
+import io.github.ehabshweiki.docsreader.core.PathSearch
+import io.github.ehabshweiki.docsreader.core.SearchCancelled
+import io.github.ehabshweiki.docsreader.core.TextFound
+import io.github.ehabshweiki.docsreader.core.TextHit
+import io.github.ehabshweiki.docsreader.core.TextMatcher
+import io.github.ehabshweiki.docsreader.core.ViewSettings
+import io.github.ehabshweiki.docsreader.core.Workspace
 import io.github.ehabshweiki.docsreader.core.normalizeRepoUrl
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -46,15 +56,18 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         private set
     private val opened = ConcurrentHashMap<String, GitRepo>()
 
-    var selectedId by mutableStateOf(state.repos.firstOrNull()?.id)
+    /** التبويبات المفتوحة، لكلٍّ رجوعه وتقدّمه. تُحفظ مع الحالة، فتعود كما كانت عند فتح التطبيق. */
+    var workspace by mutableStateOf(restore(state))
+        private set
+
+    var selectedId by mutableStateOf(workspace.activeTab?.location?.repoId ?: state.repos.firstOrNull()?.id)
         private set
     var dir by mutableStateOf("")
         private set
     var entries by mutableStateOf<List<TreeEntry>>(emptyList())
         private set
-    /** ما يُعرض ورجوعه وتقدّمه؛ null قبل فتح أي ملف. */
-    var tab by mutableStateOf<Tab?>(null)
-        private set
+    /** التبويب المعروض؛ null قبل فتح أي ملف. */
+    val tab: Tab? get() = workspace.activeTab
     /** سجلّ الملف المعروض، الأحدث أولاً، حين تكون لوحة السجلّ مفتوحة. */
     var history by mutableStateOf<List<FileCommit>>(emptyList())
         private set
@@ -87,8 +100,28 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             else -> null
         }
 
+    // ───── البحث في المجلد المفتوح ─────
+
+    enum class SearchMode { NAMES, TEXT }
+
+    /** ما يُبحث عنه في المجلد المفتوح؛ فارغ: تُعرض القائمة لا النتائج. */
+    var query by mutableStateOf("")
+    var searchMode by mutableStateOf(SearchMode.NAMES)
+    var pathFound by mutableStateOf<PathFound?>(null)
+        private set
+    var textFound by mutableStateOf<TextFound?>(null)
+        private set
+    /** تعبير نمطي غير صالح، أو ما منع البحث. */
+    var searchError by mutableStateOf<String?>(null)
+        private set
+    var searching by mutableStateOf(false)
+        private set
+    /** أسماء ملفات النسخة التي بُحث فيها آخر مرة، بمفتاح المستودع والـ commit. */
+    private var files: Pair<String, List<String>>? = null
+
     init {
-        selectedId?.let { select(it) }
+        val restored = tab?.location
+        if (restored != null) followTab() else selectedId?.let { select(it) }
     }
 
     private fun update(f: (AppState) -> AppState) {
@@ -175,18 +208,19 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun remove(id: String) {
         val entry = state.repo(id) ?: return
         opened.remove(id)?.close()
-        update { it.copy(repos = it.repos.filterNot { r -> r.id == id }) }
+        // تبويباته تُغلق معه
+        workspace = workspace.tabs.filter { t -> t.entries.any { it.location.repoId == id } }.fold(workspace) { w, t -> w.close(t.id) }
+        update { it.copy(repos = it.repos.filterNot { r -> r.id == id }, workspace = workspace) }
         RepoStorage.gitDir(base, entry).deleteRecursively()
         if (selectedId == id) {
             selectedId = null
             entries = emptyList()
             clearView()
-            state.repos.firstOrNull()?.let { select(it.id) }
+            if (tab != null) followTab() else state.repos.firstOrNull()?.let { select(it.id) }
         }
     }
 
     private fun clearView() {
-        tab = null
         history = emptyList()
         sinceRead = null
         comparing = null
@@ -196,6 +230,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun select(id: String) {
         selectedId = id
         dir = ""
+        query = ""
         clearView()
         load()
         // كما في أندرويد: صفحة المستودع الأولى ملف README إن وُجد
@@ -221,6 +256,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     fun goTo(path: String) {
         dir = path
+        query = ""
         load()
     }
 
@@ -229,28 +265,141 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         goTo(dir.substringBeforeLast('/', ""))
     }
 
-    fun open(path: String, anchor: String? = null, line: Int? = null) {
+    fun open(path: String, anchor: String? = null, line: Int? = null, find: String? = null) {
         val entry = selected ?: return
-        navigate(Location.File(entry.id, path, anchor = anchor, line = line))
+        navigate(Location.File(entry.id, path, anchor = anchor, line = line, find = find))
     }
 
-    /** يفتح موضعاً بعد المعروض، ويُحذف ما كان بعده في التقدّم (كالمتصفح). */
+    /** يفتح موضعاً بعد المعروض في تبويبه، ويُحذف ما كان بعده في التقدّم (كالمتصفح). */
     fun navigate(location: Location) {
-        tab = tab?.push(location) ?: Tab.new("main", location)
+        val t = tab
+        workspace = if (t == null) workspace.open(Tab.new(newTabId(), location)) else workspace.update(t.id) { it.push(location) }
         moved()
     }
 
+    /** يفتح موضعاً في تبويب جديد بعد المعروض (Ctrl+نقرة، أو + في شريط التبويبات). */
+    fun openInNewTab(location: Location) {
+        workspace = workspace.open(Tab.new(newTabId(), location))
+        followTab()
+        moved()
+    }
+
+    fun openFileInNewTab(path: String) {
+        val entry = selected ?: return
+        openInNewTab(Location.File(entry.id, path))
+    }
+
     fun back() {
-        tab?.back()?.let { tab = it; moved() }
+        val t = tab?.takeIf { it.canGoBack } ?: return
+        workspace = workspace.update(t.id) { it.back() }
+        moved()
     }
 
     fun forward() {
-        tab?.forward()?.let { tab = it; moved() }
+        val t = tab?.takeIf { it.canGoForward } ?: return
+        workspace = workspace.update(t.id) { it.forward() }
+        moved()
+    }
+
+    fun activateTab(id: String) {
+        if (tab?.id == id) return
+        workspace = workspace.select(id)
+        followTab()
+        moved()
+    }
+
+    fun closeTab(id: String) {
+        workspace = workspace.close(id)
+        followTab()
+        moved()
+    }
+
+    /** التبويب التالي (1) أو السابق (-1)، دائرياً. */
+    fun stepTab(delta: Int) {
+        val n = workspace.tabs.size
+        if (n < 2) return
+        activateTab(workspace.tabs[(workspace.active + delta).mod(n)].id)
+    }
+
+    /** المستودع المختار والمجلد المعروض يتبعان التبويب المعروض إن كان لمستودع آخر. */
+    private fun followTab() {
+        val loc = location ?: return
+        val id = loc.repoId ?: return
+        if (id == selectedId && entries.isNotEmpty()) return
+        selectedId = id
+        dir = shownPath?.substringBeforeLast('/', "").orEmpty()
+        query = ""
+        clearView()
+        load()
     }
 
     private fun moved() {
         sinceRead = null
         if (showHistory) loadHistory()
+        // التبويبات تُحفظ عند كل انتقال؛ موضع التمرير يُحفظ معها في الانتقال التالي
+        update { it.copy(workspace = workspace) }
+    }
+
+    // ───── البحث ─────
+
+    /**
+     * يبحث في المجلد المفتوح من رأس الفرع: بالاسم ([PathSearch]) أو في نص الملفات ([GitRepo.searchText])، بخيارات
+     * البحث المحفوظة. إلغاء من استدعاه (كتابة حرف آخر) يوقف البحث في النص بين الملفات.
+     */
+    suspend fun search() {
+        val entry = selected ?: return
+        val q = query.trim()
+        if (q.isEmpty()) {
+            pathFound = null
+            textFound = null
+            searchError = null
+            return
+        }
+        val repo = repoForId(entry.id) ?: return
+        val mode = searchMode
+        val at = dir
+        val options = state.settings.searchOptions
+        searching = true
+        try {
+            val result: Any = withContext(Dispatchers.IO) {
+                val scope = this
+                if (mode == SearchMode.NAMES) {
+                    PathSearch.find(filesOf(entry, repo), dir = at, query = q)
+                } else {
+                    val matcher = TextMatcher(q, options)
+                    matcher.error ?: repo.searchText(entry.branch, at, matcher, cancelled = { !scope.isActive })
+                }
+            }
+            when (result) {
+                is PathFound -> { pathFound = result; textFound = null; searchError = null }
+                is TextFound -> { textFound = result; pathFound = null; searchError = null }
+                else -> { searchError = result.toString(); textFound = null; pathFound = null }
+            }
+        } catch (_: SearchCancelled) {
+            // استعلام أحدث حلّ محله
+        } finally {
+            searching = false
+        }
+    }
+
+    private fun filesOf(entry: RepoEntry, repo: GitRepo): List<String> {
+        val key = entry.id + "@" + (runCatching { repo.repository.resolve(entry.branch)?.name }.getOrNull() ?: entry.branch)
+        files?.takeIf { it.first == key }?.let { return it.second }
+        return repo.allFiles(entry.branch).also { files = key to it }
+    }
+
+    /** نتيجة بحث بالاسم: المجلد يُفتح في القائمة، والملف في العارض. */
+    fun openHit(hit: PathHit) {
+        if (hit.isDir) goTo(hit.path) else open(hit.path)
+    }
+
+    /** سطر من البحث في النص: يُفتح ملفه عند السطر، والبحث فيه جارٍ بالاستعلام نفسه. */
+    fun openTextHit(hit: TextHit) {
+        open(hit.path, line = hit.line, find = query.trim().ifEmpty { null })
+    }
+
+    fun updateSettings(f: (ViewSettings) -> ViewSettings) {
+        update { it.copy(settings = f(it.settings)) }
     }
 
     // ───── السجلّ ─────
@@ -355,7 +504,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     override fun onMessage(message: JsonObject) {
         if (message["type"]?.jsonPrimitive?.contentOrNull == "scroll") {
             val y = message["y"]?.jsonPrimitive?.intOrNull ?: return
-            tab = tab?.withScroll(y)
+            val t = tab ?: return
+            workspace = workspace.update(t.id) { it.withScroll(y) }
         }
     }
 
@@ -389,6 +539,19 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     companion object {
         /** اسم جهة الأصل في «ما تغيّر منذ آخر قراءة»، كما في أندرويد. */
         const val LAST_READ = "آخر قراءة"
+
+        private fun newTabId() = UUID.randomUUID().toString().take(8)
+
+        /** التبويبات المحفوظة التي يستطيع سطح المكتب عرضها: ملفات ومقارنات لمستودعات ما زالت في القائمة. */
+        fun restore(s: AppState): Workspace {
+            val tabs = s.workspace.tabs.filter { t ->
+                t.entries.isNotEmpty() && t.entries.all { e ->
+                    val l = e.location
+                    (l is Location.File || l is Location.Diff) && s.repo(l.repoId) != null
+                }
+            }
+            return if (tabs.isEmpty()) Workspace() else Workspace(tabs, s.workspace.active.coerceIn(0, tabs.lastIndex))
+        }
     }
 
     /** تقدّم JGit نصاً قصيراً: المرحلة ونسبتها. */
