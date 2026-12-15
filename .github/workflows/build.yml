@@ -115,8 +115,20 @@ jobs:
           DOCS_READER_OFFSCREEN: "true"
         run: ./tools/desktop-smoke.ps1 -Out out/desktop-readme-offscreen.png
 
+      # jpackage يكتب ما قاله WiX في ملفات تحت build/compose/logs لا في سجلّ الخطوة: تُطبع إن فشل البناء،
+      # وتُحفظ مع ما يُرفع، والوضع المفصَّل (compose.desktop.verbose) يجعل خطأ WiX فيها
       - name: Installer
-        run: ./gradlew --no-daemon -PskipWeb :desktop:packageMsi
+        run: |
+          ./gradlew --no-daemon -PskipWeb "-Pcompose.desktop.verbose=true" :desktop:packageMsi
+          $code = $LASTEXITCODE
+          $logs = Get-ChildItem desktop/build/compose/logs/packageMsi -Filter *.txt -ErrorAction SilentlyContinue
+          if ($code -ne 0) {
+            foreach ($f in $logs) { Write-Host "== $($f.Name)"; Get-Content $f.FullName -Tail 120 }
+            New-Item -ItemType Directory -Force out/packageMsi | Out-Null
+            $logs | Copy-Item -Destination out/packageMsi
+            Copy-Item desktop/build/compose/tmp/packageMsi.args.txt out/packageMsi -ErrorAction SilentlyContinue
+            exit 1
+          }
 
       # شهادة توقيع الشيفرة اختيارية، كمفتاح Google Play في البناء أعلاه: إن وُجدت الأسرار يُوقَّع المثبّت بها
       # (docs/releases/README.md)، وإلا يبقى بلا توقيع فيحذّر منه SmartScreen عند أول تشغيل
