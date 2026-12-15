@@ -7,6 +7,9 @@
 > Decisions: [ADR-0004](../adr/0004-github-token-auth.md) (token),
 > [ADR-0006](../adr/0006-github-app-sign-in.md) (sign in with GitHub),
 > [ADR-0005](../adr/0005-comment-targets.md) (where a comment goes).
+>
+> Status: ✅ closed on 2026-12-15: its fifteen steps are done and published (0.2.0, 0.2.1), and the owner has
+> used them on the real GitHub ([exit criteria](#exit-criteria)).
 
 ## Steps
 
@@ -33,15 +36,17 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 ## Exit criteria
 
 - The fifteen steps done, each with its records. ✅
-- The owner has sent one comment of each form from a phone to a real repository, and
-  has seen a comment from github.com in the app and replied to it
-  ([what to run](../progress.md#waits-for-the-owner)). ⬜
+- The owner has used the account on the real GitHub from a phone: the owner signed in on the real GitHub with the short code and listed the account's repositories (after P3.10, which led to P3.11), cloned a private repository (P3.7), and sent a comment from the app that was then read back from GitHub (P3.13, P3.14). ✅
+  The forms not yet reported from the real GitHub (a review comment with a suggestion, a
+  commit comment, a reply) stay as manual cases ([MT-52, MT-64](../testing/manual.md)) in
+  [what waits for the owner](../progress.md#waits-for-the-owner), not as a condition of the phase.
 - Version 0.2.0 ✅ (published by the owner, tag `v0.2.0` on `4239d08`); 0.2.1 ✅ (phase 3 up to P3.15, published by the release workflow from its release commit)
 
 ## Plan changes
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-15 | The phase is closed: the exit criterion of the owner's run is met by what the owner ran on the real GitHub, and the forms not yet reported stay manual cases | the owner pointed out that phase 3 still showed as in progress, though its steps were done and used |
 | 2026-12-10 | P3.15 added: taking back an element added to a comment | the owner reported that the line added to the same comment could not be taken back |
 | 2026-12-10 | P3.14 added: what the app wrote keeps its own look when read back | the owner asked that issue comments keep the colouring they had and that `@name` be only for GitHub's own comments, "to tell them apart" |
 | 2026-12-10 | P3.13 added: issues that link a line, and the pull request's conversation, are read | the owner said the comment in question had been written as an issue linked to a line of a file, and asked for the pull request's general comments too |

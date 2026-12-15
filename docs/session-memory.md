@@ -26,6 +26,14 @@
 - Honest reports: what was not tested is said plainly.
 - The owner reports in a few words ("it works excellently", "steps 2-5 not done"): record
   exactly that, and do not read more into it.
+- **The Arabic text addresses the owner without gender**: no masculine or feminine
+  forms of the verb or pronoun for the reader (write «طُلب» or «كان الطلب», not «طلبتَ»).
+- **The emulator is not used** (owner, 2026-12-14: it takes time and fails at times): the
+  device cases are written and marked *not run*, and the viewer is checked in a browser.
+- **Viewer and app polish asked during phase 5** is a P4.x step, recorded in
+  [phase 4](roadmap/phase-4-polish.md), and built before the next phase-5 step.
+- **The Windows app is tried once** (owner, 2026-12-15): P5.3 - P5.6 are built and checked
+  in CI before the owner runs it, the sign-in to GitHub included.
 
 ## Lessons about this environment
 
@@ -109,9 +117,9 @@
   answer for a GitHub App, the git user name for such a token, whether the
   registration form demands a callback URL. The REST pages in that repository are
   stubs (the endpoint text is generated elsewhere).
-- **The GitHub App is the owner's to register** ([github-app.md](github-app.md)); its
-  client id and slug go into `gradle.properties` (both public). Until then *Sign in
-  with GitHub* runs against the fake only (`--client fake-client`).
+- **The GitHub App is registered** by the owner (2026-12-08, slug `docs-rtl-reader`,
+  [github-app.md](github-app.md)); its client id and slug are in `gradle.properties`
+  (both public). The tests still run the sign-in against the fake (`--client fake-client`).
 - **`adb shell input text` drops characters** of a long string on the slow emulator:
   type a token in parts of about 13 characters and check the count of dots.
 - **`uiautomator dump` fails while a progress spinner turns** ("could not get idle
@@ -125,9 +133,9 @@
 - **A failed task stops a multi-task Gradle run**: `assembleRelease bundleRelease
   lintDebug` listed with `connectedDebugAndroidTest` may never run. Run the device
   tests as a separate command and read each result.
-- Written **from memory**, to be confirmed on the real GitHub (MT-89): the answers of
-  `/user/installations` and `/user/installations/{id}/repositories`, and the page
-  `github.com/apps/<slug>/installations/new`.
+- The answers of `/user/installations` and `/user/installations/{id}/repositories`,
+  written from memory, worked on the real GitHub: the owner listed the account's
+  repositories after a sign-in (2026-12-09).
 - **Releases are the owner's to publish.** This session type cannot create, edit or
   delete a release (GitHub answers 403) and cannot download an Actions artifact (the
   storage host is not reachable). The path is `tools/release-check.sh`, the notes in

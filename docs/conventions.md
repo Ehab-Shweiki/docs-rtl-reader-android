@@ -4,7 +4,7 @@
 
 > The project profile: the values a session needs before it changes anything. The way
 > of working (steps, one commit per step, records in the same commit, one fact in one
-> place) follows the owner's general engineering rules, as used in his
+> place) follows the owner's general engineering rules, as used in the owner's
 > BimPlatformServices project, in proportion to the size of this one.
 
 ## Commands
@@ -20,9 +20,13 @@
 | A release is ready to publish | `tools/release-check.sh <version> --skip-tag` (`--replace` for a version published again) | bash, git |
 | The viewer page in a browser, when it changed | see [testing - viewer check](testing/README.md#viewer-check) | Playwright with Chromium |
 | Tests on a device or emulator | see [testing - on a device](testing/README.md#on-a-device) | a running device |
+| Desktop tests | `./gradlew :desktop:test` | JDK 17+ |
+| The desktop app run on a file, with screenshots (`SMOKE` lines) | `xvfb-run -a ./gradlew :desktop:smoke -Pargs="<repo dir or link> <path> out.png"` on Linux; `tools/desktop-smoke.ps1` on Windows | a display (Xvfb) |
+| The desktop app | `./gradlew :desktop:run` | a display |
+| The Windows installer | `./gradlew :desktop:packageMsi` | Windows, WiX (downloaded by the build) |
 
-**The check** of a step is the first six rows; CI
-([build.yml](../.github/workflows/build.yml)) runs all of them except lint on every push.
+**The check** of a step is the first six rows, and the desktop rows when the desktop changed; CI
+([build.yml](../.github/workflows/build.yml)) runs all of them except lint on every push, the desktop ones on Windows.
 
 ## Steps and commits
 
