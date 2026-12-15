@@ -51,6 +51,7 @@ if ($Installed) {
     $code = $p.ExitCode
     Remove-Item Env:DOCS_READER_SMOKE_LOG
     $lines = if (Test-Path $log) { Get-Content $log -Encoding utf8 } else { @() }
+    Write-Host "installed run: exit $code, $(@($lines).Count) lines in $log"
     $lines | ForEach-Object { Write-Host $_ }
 } else {
     ./gradlew --no-daemon -PskipWeb :desktop:smoke "-Pargs=$repo $Path $shot" 2>&1 | Tee-Object -Variable lines

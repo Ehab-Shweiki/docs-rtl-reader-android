@@ -6,10 +6,15 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+import java.io.PrintStream
 import java.net.URI
 import java.nio.file.Files
 
@@ -91,5 +96,28 @@ class PackagingTest {
         assertTrue(URI(ChromiumViewer.ORIGIN).host.endsWith(".docsreader.invalid"))
         assertTrue(host.endsWith(".docsreader.invalid"))
         assertTrue("--host-resolver-rules=MAP *.docsreader.invalid ~NOTFOUND" in Chromium.SWITCHES)
+    }
+
+    @Test
+    fun theSmokeLinesReachTheirFileWhenTheProgramHasNoConsole() {
+        // البرنامج المثبَّت في ويندوز بلا طرفية: كل كتابة إليها تفشل
+        var tried = 0
+        val noConsole = object : OutputStream() {
+            override fun write(b: Int) { tried++; throw IOException("no console") }
+            override fun write(b: ByteArray, off: Int, len: Int) { tried++; throw IOException("no console") }
+        }
+        val file = ByteArrayOutputStream()
+        val out = PrintStream(Smoke.Tee(noConsole, file), true, Charsets.UTF_8)
+        out.println("SMOKE policies {}")
+        out.println("SMOKE runtime {}")
+        assertEquals("SMOKE policies {}\nSMOKE runtime {}\n", file.toString(Charsets.UTF_8).replace("\r\n", "\n"))
+        assertFalse(out.checkError())
+        assertEquals("the console is not tried again after it failed", 1, tried)
+
+        // والطرفية حين توجد تأخذ ما يأخذه الملف
+        val console = ByteArrayOutputStream()
+        val file2 = ByteArrayOutputStream()
+        PrintStream(Smoke.Tee(console, file2), true, Charsets.UTF_8).println("SMOKE {}")
+        assertEquals(file2.toString(Charsets.UTF_8), console.toString(Charsets.UTF_8))
     }
 }

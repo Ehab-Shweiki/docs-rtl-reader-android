@@ -32,6 +32,7 @@ import java.awt.image.BufferedImage
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.io.PrintStream
 import java.nio.file.Files
@@ -107,11 +108,18 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
     /** ملف تُنسخ إليه أسطر الفحص أيضاً: التطبيق المثبَّت في ويندوز نافذة بلا طرفية (tools/desktop-smoke.ps1). */
     const val LOG = "DOCS_READER_SMOKE_LOG"
 
-    /** يكتب ما يُكتب إلى مجريين معاً. */
-    private class Tee(private val a: OutputStream, private val b: OutputStream) : OutputStream() {
-        override fun write(b0: Int) { a.write(b0); b.write(b0) }
-        override fun write(buf: ByteArray, off: Int, len: Int) { a.write(buf, off, len); b.write(buf, off, len) }
-        override fun flush() { a.flush(); b.flush() }
+    /**
+     * يكتب ما يُكتب إلى الملف ثم إلى الطرفية. البرنامج المثبَّت في ويندوز بلا طرفية، فتفشل الكتابة إليها:
+     * لا يمنع ذلك الملف، ولا تُجرَّب الطرفية بعده (فحص 81fb15d: خرج الفحص ناجحاً وملفه فارغ).
+     */
+    internal class Tee(private val console: OutputStream, private val file: OutputStream) : OutputStream() {
+        private var consoleOk = true
+        override fun write(b0: Int) { file.write(b0); toConsole { console.write(b0) } }
+        override fun write(buf: ByteArray, off: Int, len: Int) { file.write(buf, off, len); toConsole { console.write(buf, off, len) } }
+        override fun flush() { file.flush(); toConsole { console.flush() } }
+        private inline fun toConsole(f: () -> Unit) {
+            if (consoleOk) try { f() } catch (_: IOException) { consoleOk = false }
+        }
     }
 
     fun run(args: List<String>, userBase: File): Int {
