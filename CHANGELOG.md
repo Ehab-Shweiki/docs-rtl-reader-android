@@ -6,6 +6,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.24 No unchanged part shown twice in a comparison
+
+- A changed list is compared **item by item at every depth**. A changed item's sub-items that did
+  not change show once, and an added or removed sub-item is marked in its place. Before, an item
+  with sub-items could make the whole list show twice, old then new.
+- An item whose words went into bold (or out of it) shows its old text struck right above the new
+  one, and its sub-items once.
+- A changed **code block** is compared line by line: unchanged lines once, removed and added lines
+  marked.
+- A change inside a link's address no longer breaks the link in the comparison.
+
 ### P5.2 (fourth part) The desktop app: quick notes
 
 - **Quick notes**: a phrase highlighted in the viewer gets a note from *ملاحظة على «…»* in the bar.

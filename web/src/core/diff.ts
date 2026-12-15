@@ -95,9 +95,20 @@ export function tokenize(s: string): string[] {
   return s.match(WORD_RE) ?? [];
 }
 
+/**
+ * عنوان الرابط أو الصورة بقوسيه (`](...)`)، والعنوان المكتوب مباشرةً (https://...)، كلمة واحدة في نص
+ * Markdown: علامة تقع داخل العنوان تُرمَّز فيه (%EE%84%81) فتكسره وتكسر توازن العلامات حوله.
+ * تغيير في العنوان يستبدله كله.
+ */
+const LINK_RE = /\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)|https?:\/\/[^\s<>()[\]`]+[^\s<>()[\]`.,;:!?'"،؛]/gu;
+const PROSE_RE = new RegExp(`${LINK_RE.source}|${WORD_RE.source}`, 'gu');
+function proseWords(s: string): string[] {
+  return s.match(PROSE_RE) ?? [];
+}
+
 /** أجزاء المقارنة بين نصين كلمةً كلمة، مع دمج المسافة المنفردة بين تغييرين ليظهرا عبارة واحدة. */
 function changeParts(oldSrc: string, newSrc: string): { added?: boolean; removed?: boolean; value: string }[] {
-  const parts = diffArrays(tokenize(oldSrc), tokenize(newSrc));
+  const parts = diffArrays(proseWords(oldSrc), proseWords(newSrc));
   // دمج المسافات المنفردة المتساوية بين تغييرين متتاليين حتى يظهر التغيير كعبارة واحدة
   const merged: { added?: boolean; removed?: boolean; value: string }[] = [];
   for (let i = 0; i < parts.length; i++) {
@@ -471,7 +482,7 @@ function renderTableDiff(
 /** كلمات نص (ما فيه حرف أو رقم، بلا صياغة ولا مسافات) وعدد مرات كل منها. */
 function wordBag(src: string): Map<string, number> {
   const bag = new Map<string, number>();
-  for (const w of tokenize(src)) {
+  for (const w of proseWords(src)) {
     if (!/[\p{L}\p{N}]/u.test(w)) continue;
     const k = w.toLowerCase();
     bag.set(k, (bag.get(k) ?? 0) + 1);
@@ -688,19 +699,270 @@ const itemSide = (items: ListItem[]): Side => ({
   kinds: items.map(() => 'item'),
 });
 
-interface ShownItem {
-  kind: 'eq' | 'mod' | 'added' | 'removed';
-  box: string;
-  body: string[];
-  num: number;
-  /** البند في المستند الجديد (لأرقام الأسطر)؛ لا يوجد للمحذوف */
-  line?: ListItem;
+type ItemKind = 'eq' | 'mod' | 'added' | 'removed';
+
+/**
+ * نص Markdown مدمج (قائمة، أو نص بند، أو سياج شيفرة) سطراً سطراً، ومعه ما يلزم بعد تحليله:
+ * لكل سطر سطرُه في الجهة الجديدة نسبةً إلى بداية ما دُمج (لا شيء لما ليس فيها)،
+ * وللسطر الذي يبدأ به بندٌ نوعُه، ورقمه إن كانت القائمة مرقّمة.
+ */
+interface Merged {
+  lines: string[];
+  at: (number | undefined)[];
+  items: Map<number, { kind: ItemKind; num?: number }>;
+}
+
+const merged = (lines: string[], at: (number | undefined)[] = []): Merged => ({ lines, at, items: new Map() });
+
+/** أسطر كتلة وأسطرها في الجديد: السطر الزائد (من المحذوف المدمج) يُحسب على آخر سطر فيها. */
+const linesAt = (src: string, b?: Block): Merged => {
+  const lines = src.split('\n');
+  return merged(lines, b ? lines.map((_, k) => b.start + Math.min(k, b.end - b.start - 1)) : []);
+};
+
+const shifted = (m: Merged, by: number): Merged => ({ ...m, at: m.at.map((x) => (x === undefined ? x : x + by)) });
+
+/** يلفّ سطر شيفرة كله بالعلامتين، والإزاحة في أوله خارجهما. */
+const wrapCode = (line: string, s: string, e: string) => {
+  const lead = /^\s*/.exec(line)![0];
+  return line.length > lead.length ? lead + s + line.slice(lead.length) + e : line;
+};
+
+const FENCE_OPEN = /^( {0,3})(`{3,}|~{3,})/;
+
+/**
+ * سياج شيفرة معدَّل سطراً بسطر: ما لم يتغيّر يظهر مرة واحدة، والسطر المحذوف ثم المضاف تحته
+ * كلٌّ معلَّم كله، والسطر الذي عُدِّل (يشبه ما كان) تُعلَّم كلماته المتغيرة فقط.
+ * old أو new غائب: السياج كله محذوف أو مضاف. side: جهة واحدة للعرض جنباً إلى جنب.
+ */
+function mergeFence(oSrc: string | undefined, nSrc: string | undefined, side?: 'old' | 'new'): Merged | undefined {
+  const parts = (src: string | undefined) => {
+    if (src === undefined) return undefined;
+    const lines = src.split('\n');
+    const m = FENCE_OPEN.exec(lines[0]);
+    if (!m) return null;
+    const close = new RegExp(`^ {0,3}${m[2][0] === '`' ? '`' : '~'}{${m[2].length},}\\s*$`);
+    const end = lines.length > 1 && close.test(lines[lines.length - 1]) ? lines.length - 1 : lines.length;
+    return { open: lines[0], body: lines.slice(1, end), close: lines.slice(end) };
+  };
+  const o = parts(oSrc);
+  const n = parts(nSrc);
+  if (o === null || n === null) return undefined;
+  const shell = side === 'old' ? o : (n ?? o);
+  if (!shell) return undefined;
+  const ob = o?.body ?? [];
+  const nb = n?.body ?? [];
+  const side_ = (lines: string[]): Side => ({ keys: lines.map((l) => l.trimEnd()), texts: lines, kinds: lines.map(() => 'line') });
+  // في سلسلة التغيير الواحدة: المحذوف أولاً ثم المضاف، كما تُقرأ الشيفرة
+  const steps: Step[] = [];
+  let run: Step[] = [];
+  const flush = () => {
+    steps.push(...run.filter((s) => s.kind === 'removed'), ...run.filter((s) => s.kind === 'added'));
+    run = [];
+  };
+  for (const s of alignSteps(side_(ob), side_(nb), false)) {
+    if (s.kind === 'added' || s.kind === 'removed') run.push(s);
+    else {
+      flush();
+      steps.push(s);
+    }
+  }
+  flush();
+  const out = merged([shell.open], [n && side !== 'old' ? 0 : undefined]);
+  const add = (line: string, at?: number) => {
+    out.lines.push(line);
+    out.at.push(side === 'old' ? undefined : at);
+  };
+  for (const s of steps) {
+    if (s.kind === 'eq') add(side === 'old' ? ob[s.r] : nb[s.a], 1 + s.a);
+    else if (s.kind === 'pair') {
+      if (side) add(markSide(ob[s.r], nb[s.a], side), 1 + s.a);
+      else add(mergeWithMarkers(ob[s.r], nb[s.a]), 1 + s.a);
+    } else if (s.kind === 'removed') {
+      if (side !== 'new') add(wrapCode(ob[s.r], DEL_S, DEL_E));
+    } else if (side !== 'old') add(wrapCode(nb[s.a], INS_S, INS_E), 1 + s.a);
+  }
+  for (const l of shell.close) add(l, n ? 1 + nb.length : undefined);
+  return out;
+}
+
+/** سياج شيفرة عادي (لا معادلة ولا مخطط) يُقارَن سطراً بسطر. */
+const plainFence = (b: Block) => b.type === 'fence' && !RICH_FENCE.test(b.src);
+
+/**
+ * يدمج قائمتين بنداً ببند: البند الذي لم يتغيّر يبقى، والمعدَّل يُعرض مرة واحدة ويُدمج ما فيه
+ * كتلةً بكتلة (والقائمة التي فيه بنداً ببند أيضاً، إلى أي عمق)، والمحذوف في مكانه، والمضاف موسوماً.
+ * البند الذي لا يُدمج نصه في السطر دون كسر تنسيقه يُعرض نصه القديم بنداً محذوفاً، وتحته البند
+ * بنصه الجديد وما فيه مدمجاً، فلا تتكرر بنوده الفرعية. side: جهة واحدة للعرض جنباً إلى جنب.
+ */
+function mergeList(md: MarkdownIt, op: ListParts, np: ListParts, env: RenderEnv, words: boolean, side?: 'old' | 'new'): Merged | undefined {
+  const own = side === 'old' ? op : np;
+  // البند المضاف أو المحذوف كله تُعلَّم كلماته كصف الجدول، إن كان نصاً لا تكسره العلامات (لا سياج ولا HTML ولا شيفرة مزاحة)
+  const mark = (body: string[], s: string, e: string) =>
+    words && !body.some((l) => /^\s*(?:`{3,}|~{3,}|\$\$|<)|^ {4,}\S/.test(l)) ? wrap(body.join('\n'), s, e, true).split('\n') : body;
+  const itemAt = (item: ListItem, lines: string[]) => lines.map((_, k) => item.start + Math.min(k, item.end - item.start - 1));
+  const out = merged([]);
+  const push = (kind: ItemKind, box: string, num: number, body: Merged) => {
+    if (own.loose && out.lines.length) {
+      out.lines.push('');
+      out.at.push(undefined);
+    }
+    const base = out.lines.length;
+    const prefix = own.ordered ? `${num}${own.markup} ` : `${own.markup} `;
+    const pad = ' '.repeat(prefix.length);
+    body.lines.forEach((l, k) => {
+      out.lines.push(k === 0 ? prefix + box + l : l ? pad + l : l);
+      out.at.push(side === 'old' ? undefined : body.at[k]);
+    });
+    out.items.set(base, { kind, num: own.ordered ? num : undefined });
+    body.items.forEach((v, k) => out.items.set(base + k, v));
+  };
+  for (const s of alignSteps(itemSide(op.items), itemSide(np.items), false)) {
+    const oi = s.kind === 'added' ? undefined : op.items[s.r];
+    const ni = s.kind === 'removed' ? undefined : np.items[s.a];
+    const oNum = s.kind === 'added' ? 0 : op.first + s.r;
+    const nNum = s.kind === 'removed' ? 0 : np.first + s.a;
+    if (side === 'old' ? !oi : side === 'new' ? !ni : false) continue;
+    if (s.kind === 'pair') {
+      const body = mergeBody(md, oi!.body, ni!.body, env, words, side);
+      if (!body) return undefined;
+      const at = shifted(body, ni!.start);
+      if (body.lead) {
+        push('removed', oi!.box, oNum, merged(body.lead));
+        // بند بلا شيء تحت نصه: القديم محذوف والجديد مضاف، كصفّي الجدول
+        push(body.single ? 'added' : 'mod', ni!.box, nNum, at);
+      } else push('mod', side === 'old' ? oi!.box : ni!.box, side === 'old' ? oNum : nNum, at);
+    } else if (s.kind === 'removed') {
+      push('removed', oi!.box, oNum, merged(mark(oi!.body, DEL_S, DEL_E)));
+    } else if (s.kind === 'added') {
+      const body = mark(ni!.body, INS_S, INS_E);
+      push('added', ni!.box, nNum, merged(body, itemAt(ni!, body)));
+    } else if (side === 'old') {
+      push('eq', oi!.box, oNum, merged(oi!.body));
+    } else {
+      push('eq', ni!.box, nNum, merged(ni!.body, itemAt(ni!, ni!.body)));
+    }
+  }
+  return out;
 }
 
 /**
- * يدمج قائمتين في قائمة واحدة كما يُدمج الجدول: البند الذي لم يتغيّر يبقى، والمعدَّل يُعرض مرة واحدة
- * بكلماته المتغيرة معلَّمة، والمحذوف في مكانه، والمضاف موسوماً. side: جهة واحدة للعرض جنباً إلى جنب.
- * يعيد undefined إن لم تُفهم القائمتان أو انكسرت البنية، فتُقارَن القائمة كتلةً كما كانت.
+ * يدمج نصّي بند معدَّل كتلةً بكتلة. أسطره في الجديد نسبةً إلى أول سطر في البند.
+ * lead: نص البند القديم إن لم يُدمج نصه الأول في السطر (يُعرض بنداً محذوفاً فوقه)، و single: ليس فيه غيره.
+ */
+function mergeBody(
+  md: MarkdownIt,
+  a: string[],
+  b: string[],
+  env: RenderEnv,
+  words: boolean,
+  side?: 'old' | 'new',
+): (Merged & { lead?: string[]; single?: boolean }) | undefined {
+  const ob = splitBlocks(md, a.join('\n'), env);
+  const nb = splitBlocks(md, b.join('\n'), env);
+  const out: Merged & { lead?: string[]; single?: boolean } = merged([]);
+  let last = '';
+  const emit = (m: Merged, type: string, gap: number) => {
+    // فقرتان متتاليتان بلا سطر فارغ تصيران فقرة واحدة: بينهما كسر سطر، لا سطر فارغ يجعل القائمة كلها متباعدة
+    if (!gap && out.lines.length && type === 'paragraph' && last === 'paragraph') out.lines[out.lines.length - 1] += '\\';
+    for (let k = 0; k < gap; k++) {
+      out.lines.push('');
+      out.at.push(undefined);
+    }
+    const base = out.lines.length;
+    m.lines.forEach((l, k) => {
+      out.lines.push(l);
+      out.at.push(m.at[k]);
+    });
+    m.items.forEach((v, k) => out.items.set(base + k, v));
+    last = type;
+  };
+  /** كتلة كلها محذوفة أو مضافة: القائمة بنوداً موسومة، والسياج أسطراً، وغيرهما كلماتٍ معلَّمة. */
+  const whole = (blk: Block, kind: 'removed' | 'added'): Merged | undefined => {
+    const nb_ = kind === 'added' ? blk : undefined;
+    if (LIST_BLOCK.test(blk.type)) {
+      const p = listParts(md, blk, env);
+      const m = p && (kind === 'removed' ? mergeList(md, p, { ...p, items: [] }, env, words, side) : mergeList(md, { ...p, items: [] }, p, env, words, side));
+      if (m) return nb_ ? shifted(m, blk.start) : m;
+    }
+    if (plainFence(blk)) {
+      const m = kind === 'removed' ? mergeFence(blk.src, undefined, side) : mergeFence(undefined, blk.src, side);
+      if (m) return nb_ ? shifted(m, blk.start) : m;
+    }
+    const [s, e] = kind === 'removed' ? [DEL_S, DEL_E] : [INS_S, INS_E];
+    const plain = /^(fence|code_block|html_block|math_block|table|hr)$/.test(blk.type);
+    return linesAt(plain ? blk.src : wrap(blk.src, s, e, true), nb_);
+  };
+  let endO = 0;
+  let endN = 0;
+  for (const s of alignSteps(blockSide(ob), blockSide(nb), true)) {
+    const o = s.kind === 'added' ? undefined : ob[s.r];
+    const n = s.kind === 'removed' ? undefined : nb[s.a];
+    const gapO = o ? o.start - endO : 0;
+    const gapN = n ? n.start - endN : 0;
+    if (o) endO = o.end;
+    if (n) endN = n.end;
+    if (side === 'old' ? !o : side === 'new' ? !n : false) continue;
+    const gap = side === 'old' || !n ? gapO : gapN;
+    if (s.kind === 'eq') {
+      emit(side === 'old' ? linesAt(o!.src) : linesAt(n!.src, n), n!.type, gap);
+      continue;
+    }
+    if (s.kind !== 'pair') {
+      const m = whole(o ?? n!, s.kind);
+      if (!m) return undefined;
+      emit(m, (o ?? n!).type, gap);
+      continue;
+    }
+    // قائمة داخل البند: بنداً ببند أيضاً، فلا يُعاد بند فرعي لم يتغيّر
+    if (LIST_BLOCK.test(o!.type) && o!.type === n!.type) {
+      const op = listParts(md, o!, env);
+      const np = listParts(md, n!, env);
+      const m = op && np && op.ordered === np.ordered ? mergeList(md, op, np, env, words, side) : undefined;
+      if (m) {
+        emit(shifted(m, n!.start), n!.type, gap);
+        continue;
+      }
+    }
+    if (words && plainFence(o!) && plainFence(n!)) {
+      const m = mergeFence(o!.src, n!.src, side);
+      if (m) {
+        emit(shifted(m, n!.start), 'fence', gap);
+        continue;
+      }
+    }
+    const rich = o!.type !== n!.type || wholeBlock(o!) || wholeBlock(n!);
+    if (!words || side || rich) {
+      if (!words || rich) {
+        // تُقارَن كاملة: في جهة واحدة كتلتها، وفي العرض الموحّد القديمة ثم الجديدة تحتها
+        if (side !== 'new') emit(side === 'old' ? linesAt(o!.src) : whole(o!, 'removed')!, o!.type, gap);
+        if (side !== 'old') emit(linesAt(n!.src, n), n!.type, side ? gap : 0);
+      } else emit(side === 'old' ? linesAt(markSide(o!.src, n!.src, 'old')) : linesAt(markSide(o!.src, n!.src, 'new'), n), n!.type, gap);
+      continue;
+    }
+    const both = mergeWithMarkers(o!.src, n!.src);
+    if (markersToHtml(md.render(both, { ...env, noLines: true })) !== undefined) {
+      emit(linesAt(both, n), n!.type, gap);
+      continue;
+    }
+    // لا يُدمج في السطر دون كسر تنسيقه: القديم ثم الجديد تحته، كلٌّ بكلماته المتغيرة
+    const old = markSide(o!.src, n!.src, 'old');
+    const neu = markSide(o!.src, n!.src, 'new');
+    if (!out.lines.length && o!.start === 0 && n!.start === 0) {
+      out.lead = old.split('\n');
+      out.single = ob.length === 1 && nb.length === 1;
+      emit(linesAt(neu, n), n!.type, gap);
+    } else {
+      emit(linesAt(old), o!.type, gap);
+      emit(linesAt(neu, n), n!.type, 0);
+    }
+  }
+  return out;
+}
+
+/**
+ * يدمج قائمتين في قائمة واحدة كما يُدمج الجدول (انظر mergeList). يعيد undefined إن لم تُفهم
+ * القائمتان أو انكسرت البنية، فتُقارَن القائمة كتلةً كما كانت.
  */
 function renderListDiff(
   md: MarkdownIt,
@@ -711,78 +973,48 @@ function renderListDiff(
   words: boolean,
   side?: 'old' | 'new',
 ): string | undefined {
-  const op = listParts(md, o, env);
-  const np = listParts(md, n, env);
-  if (!op || !np || op.ordered !== np.ordered) return undefined;
-  // البند المضاف أو المحذوف كله تُعلَّم كلماته كصف الجدول، إن كان نصاً لا تكسره العلامات (لا سياج ولا HTML ولا شيفرة مزاحة)
-  const mark = (body: string[], s: string, e: string) =>
-    words && !body.some((l) => /^\s*(?:`{3,}|~{3,}|\$\$|<)|^ {4,}\S/.test(l)) ? wrap(body.join('\n'), s, e, true).split('\n') : body;
-  const shown: ShownItem[] = [];
-  for (const s of alignSteps(itemSide(op.items), itemSide(np.items), false)) {
-    const oi = s.kind === 'added' ? undefined : op.items[s.r];
-    const ni = s.kind === 'removed' ? undefined : np.items[s.a];
-    const oNum = s.kind === 'added' ? 0 : op.first + s.r;
-    const nNum = s.kind === 'removed' ? 0 : np.first + s.a;
-    if (side === 'old' ? !oi : side === 'new' ? !ni : false) continue;
-    if (s.kind === 'pair') {
-      const a = oi!.body.join('\n');
-      const b = ni!.body.join('\n');
-      const body = !words ? (side === 'old' ? a : b) : side ? markSide(a, b, side) : mergeWithMarkers(a, b);
-      shown.push({ kind: 'mod', box: side === 'old' ? oi!.box : ni!.box, body: body.split('\n'), num: side === 'old' ? oNum : nNum, line: ni });
-    } else if (s.kind === 'removed') {
-      shown.push({ kind: 'removed', box: oi!.box, body: mark(oi!.body, DEL_S, DEL_E), num: oNum });
-    } else if (s.kind === 'added') {
-      shown.push({ kind: 'added', box: ni!.box, body: mark(ni!.body, INS_S, INS_E), num: nNum, line: ni });
-    } else if (side === 'old') {
-      shown.push({ kind: 'eq', box: oi!.box, body: oi!.body, num: oNum });
-    } else {
-      shown.push({ kind: 'eq', box: ni!.box, body: ni!.body, num: nNum, line: ni });
-    }
-  }
-
-  // نص القائمة المدمجة بعلامة واحدة لكل البنود (علامتان مختلفتان تقسمان القائمة في CommonMark)
-  const own = side === 'old' ? op : np;
-  const src: string[] = [];
-  const starts: number[] = [];
-  for (const item of shown) {
-    if (own.loose && src.length) src.push('');
-    starts.push(src.length);
-    const prefix = own.ordered ? `${item.num}${own.markup} ` : `${own.markup} `;
-    const pad = ' '.repeat(prefix.length);
-    item.body.forEach((l, k) => src.push(k === 0 ? prefix + item.box + l : l ? pad + l : l));
-  }
-
   const renderEnv: RenderEnv = { ...env, references: { ...(refs || {}) }, noLines: true };
-  const tokens = md.parse(src.join('\n'), renderEnv);
-  const items = tokens.filter((t) => t.type === 'list_item_open' && t.level === 1);
-  if (items.length !== shown.length || tokens.filter((t) => t.level === 0 && t.nesting === 1).length !== 1) return undefined;
+  const op = listParts(md, o, renderEnv);
+  const np = listParts(md, n, renderEnv);
+  if (!op || !np || op.ordered !== np.ordered) return undefined;
+  const list = mergeList(md, op, np, renderEnv, words, side);
+  if (!list) return undefined;
+  const tokens = md.parse(list.lines.join('\n'), renderEnv);
+  if (tokens.filter((t) => t.level === 0 && t.nesting === 1).length !== 1) return undefined;
+  // كل بند دُمج يجب أن يبدأ بنداً في القائمة المحلَّلة، وإلا فقد انكسرت البنية
+  const opened = new Set(tokens.filter((t) => t.type === 'list_item_open' && t.map).map((t) => t.map![0]));
+  for (const line of list.items.keys()) if (!opened.has(line)) return undefined;
   const setLines = (t: Token, start: number, end: number) => {
     t.attrSet('data-line', String(start));
     t.attrSet('data-line-end', String(end));
     t.attrJoin('class', 'code-line');
   };
-  let k = -1;
   for (const t of tokens) {
-    if (t.type === 'list_item_open' && t.level === 1) {
-      const item = shown[++k];
-      const cls = item.kind === 'removed' ? 'diff-removed' : item.kind === 'added' ? 'diff-added' : item.kind === 'mod' ? 'diff-mod' : '';
+    if (t.type === 'list_item_open' && t.map) {
+      const item = list.items.get(t.map[0]);
+      const cls = item?.kind === 'removed' ? 'diff-removed' : item?.kind === 'added' ? 'diff-added' : item?.kind === 'mod' ? 'diff-mod' : '';
       if (cls) t.attrJoin('class', cls);
       // في القائمة المدمجة المرقّمة: المحذوف برقمه القديم، وما سواه برقمه في الجديد
-      if (own.ordered && !side) t.attrSet('value', String(item.num));
+      if (!side && item?.num !== undefined) t.attrSet('value', String(item.num));
     }
     if (side === 'old' || !t.map || t.nesting < 0) continue;
     if (t.level === 0) {
       setLines(t, n.start, n.end);
       continue;
     }
-    const line = shown[k]?.line;
-    if (!line) continue;
-    // سطر داخل البند المعروض ← سطره في البند الجديد (البند المعدَّل المدمج قد يزيد أسطراً: تُحسب على آخر سطر)
-    const last = line.end - line.start - 1;
-    const at = (x: number) => n.start + line.start + Math.max(0, Math.min(last, x - starts[k]));
-    setLines(t, at(t.map[0]), at(t.map[1] - 1) + 1);
+    // أسطر العنصر في الجديد: من أول سطر له فيه إلى آخر سطر (ما ليس في الجديد لا أسطر له)
+    let first: number | undefined;
+    let lastLine = 0;
+    for (let x = t.map[0]; x < t.map[1]; x++) {
+      const at = list.at[x];
+      if (at === undefined) continue;
+      first ??= at;
+      lastLine = Math.max(lastLine, at);
+    }
+    if (first !== undefined) setLines(t, n.start + first, n.start + lastLine + 1);
   }
-  return markersToHtml(md.renderer.render(tokens, md.options, renderEnv));
+  // علامة تعبر حدّ تنسيق في جهة واحدة (نص قديم أو جديد وحده) تُقسم عنده؛ ما دُمج من الجهتين فُحص قبل ذلك
+  return markersToHtml(md.renderer.render(tokens, md.options, renderEnv), true);
 }
 
 const BLOCK_LEVEL_ONLY = /^(table|html_block|hr|math_block)$/;
@@ -850,6 +1082,17 @@ export function renderDiff(
       const list = renderListDiff(md, o, n, env, refs, granularity === 'word');
       if (list !== undefined) {
         out.push(`<div class="diff-block diff-modified" data-diff="modified" data-line="${n.start}">${list}</div>`);
+        return;
+      }
+    }
+    // سياج شيفرة: سطراً بسطر، فما لم يتغيّر من أسطره يظهر مرة واحدة
+    if (granularity === 'word' && plainFence(o) && plainFence(n)) {
+      const fence = mergeFence(o.src, n.src);
+      const refs = { ...(oldEnv.references || {}), ...(newEnv.references || {}) };
+      const html = fence && markersToHtml(md.render(fence.lines.join('\n'), { ...env, references: refs, lineOffset: n.start }), true);
+      if (html !== undefined) {
+        const fixed = html.replace(/data-line-end="\d+"/, `data-line-end="${n.end}"`);
+        out.push(`<div class="diff-block diff-modified" data-diff="modified" data-line="${n.start}">${bal(fixed)}</div>`);
         return;
       }
     }
@@ -1027,6 +1270,14 @@ function renderSplit(md: MarkdownIt, oldText: string, newText: string, env: Rend
       const left = renderListDiff(md, o, n, env, both, words, 'old');
       const right = renderListDiff(md, o, n, env, both, words, 'new');
       if (left !== undefined && right !== undefined) return out.push(row('modified', left, right, n.start));
+    }
+    if (words && plainFence(o) && plainFence(n)) {
+      const lf = mergeFence(o.src, n.src, 'old');
+      const rf = mergeFence(o.src, n.src, 'new');
+      const left = lf && markersToHtml(render(lf.lines.join('\n'), both, { lineOffset: o.start, noLines: true }), true);
+      const right = rf && markersToHtml(render(rf.lines.join('\n'), both, { lineOffset: n.start }), true);
+      if (left !== undefined && right !== undefined)
+        return out.push(row('modified', left, right.replace(/data-line-end="\d+"/, `data-line-end="${n.end}"`), n.start));
     }
     if (words && o.type === n.type && !wholeBlock(n)) {
       // علامة تعبر حدّ تنسيق (كلمات دخلت مع تغييرها في ** أو خرجت منه) تُقسم عنده

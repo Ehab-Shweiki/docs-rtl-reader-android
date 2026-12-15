@@ -802,3 +802,17 @@ and saw it drawn ([report](reports/2026-12-15-p5.2-notes.md)); on Windows it is 
 | MT-398 | Open a local file, then an image | No note button and no *الملاحظات* menu | not run |
 | MT-399 | Close and open the app; then remove the repository | The notes are still drawn after the restart; the repository's notes go with it | not run |
 | MT-400 | With the MSI as installed (Chromium in a native window): open ⚙, ⤓ and *الملاحظات* | The settings dialog, the export dialog and the menu show above the page, not under it | not run |
+
+## A changed nested list and a code fence (P4.24)
+
+This repository on a phone (or the desktop app), its `README.md`: *History* → the commit `92b903b` →
+*compare with the current*, inline. The comparison was rendered by the viewer's code in Node and in
+Chromium ([report](reports/2026-12-15-p4.24.md)); in the app it is **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-401 | Look at the section *الميزات* | One list. Unchanged items and sub-items show once and plain; *تصفّح كالمتصفح* and *المقارنة* have a blue edge, their new sub-items are green in their place, and the long-press sub-item that was replaced shows its new text and the old one struck under it | not run |
+| MT-402 | Look at the code under *البناء* | One code block: the two new `./gradlew :desktop:…` lines are marked green, the other lines once and plain | not run |
+| MT-403 | Tap *تصفّح كالمتصفح* and a sub-item under it, *Comment* | The block picked is the item in the new file (its lines are the new file's), as in a file without a comparison | not run |
+| MT-404 | The same comparison side by side (a tablet, or the desktop window wide) | Each side shows its list once; the new sub-items only on the new side, marked, and the replaced one struck on the old side | not run |
+| MT-405 | Compare a file where an item's words went into bold (`- البحث في **الأسماء**` → `- **البحث في الأسماء**`) under which there are sub-items | The old item text above, struck in red, the new one under it with the sub-items once; not the whole list twice | not run |

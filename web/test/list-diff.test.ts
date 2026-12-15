@@ -156,3 +156,100 @@ test('pairs keep the order of both documents', () => {
   assert.equal(pairs.length, 1);
   assert.equal(steps.length, 3);
 });
+
+// ───────── القائمة المتداخلة بنداً ببند إلى أي عمق، والسياج سطراً بسطر (P4.24) ─────────
+
+const OLD_NESTED = [
+  '- **المقارنة**',
+  '  - بند فرعي لم يتغيّر',
+  '  - **المقارنة جنباً إلى جنب** في الشاشة العريضة.',
+  '- **السجلّ**',
+  '  - بند فرعي آخر لم يتغيّر',
+  '',
+].join('\n');
+const NEW_NESTED = [
+  '- **المقارنة**',
+  '  - بند فرعي لم يتغيّر',
+  '  - **تصدير صفحة HTML** للمشاركة في ملف واحد.',
+  '  - **المقارنة جنباً إلى جنب** في الشاشة العريضة. ومن القائمة أيضاً.',
+  '- **السجلّ**',
+  '  - بند فرعي آخر لم يتغيّر',
+  '',
+].join('\n');
+/** البنود كلها (بالتداخل) بأصنافها وأول سطر من نصها. */
+const allItems = (html: string) =>
+  [...html.matchAll(/<li([^>]*)>([\s\S]*?)(?=<li|<\/li>|<ul|<ol)/g)].map((m) => ({
+    cls: /diff-(removed|added|mod)/.exec(m[1])?.[1] ?? '',
+    line: /data-line="(\d+)"/.exec(m[1])?.[1],
+    text: text(m[2]),
+    html: m[2],
+  }));
+
+test('a nested list is merged item by item: its unchanged sub-items show once, not the whole list twice', () => {
+  const { html, stats } = renderDiff(md(), OLD_NESTED, NEW_NESTED, { direction: 'rtl' });
+  assert.deepEqual(stats, { added: 0, removed: 0, modified: 1 });
+  assert.doesNotMatch(html, /diff-modified-split/, 'not the old list then the new one');
+  for (const t of ['بند فرعي لم يتغيّر', 'بند فرعي آخر لم يتغيّر', 'السجلّ']) assert.equal(html.split(t).length - 1, 1, `${t} once`);
+  const items = allItems(html);
+  assert.deepEqual(
+    items.map((i) => [i.cls, i.line]),
+    [
+      ['mod', '0'],
+      ['', '1'],
+      ['added', '2'],
+      ['mod', '3'],
+      ['', '4'],
+      ['', '5'],
+    ],
+  );
+  // البند الفرعي المعدَّل: كلماته المضافة وحدها، وتنسيقه الغامق كما هو
+  assert.match(items[3].html, /<strong>المقارنة جنباً إلى جنب<\/strong> في الشاشة العريضة\.\s*<ins class="diff-ins">ومن القائمة أيضاً\.<\/ins>/);
+  assert.match(items[2].html, /<ins class="diff-ins"><strong>تصدير صفحة HTML<\/strong> للمشاركة في ملف واحد\.<\/ins>/);
+});
+
+test('an item whose text cannot be merged in the line shows its old text above, and its sub-items once under the new', () => {
+  const { html } = renderDiff(md(), '- البحث في **الأسماء** والنصوص\n  - فرعي يبقى\n', '- **البحث في الأسماء** والنصوص\n  - فرعي يبقى\n', {});
+  assert.doesNotMatch(html, /diff-modified-split/);
+  assert.equal(html.split('فرعي يبقى').length - 1, 1, 'the sub-item once');
+  const items = allItems(html);
+  assert.deepEqual(
+    items.map((i) => [i.cls, i.text, i.line]),
+    [
+      ['removed', 'البحث في الأسماء والنصوص', undefined],
+      ['mod', 'البحث في الأسماء والنصوص', '0'],
+      ['', 'فرعي يبقى', '1'],
+    ],
+  );
+  assert.match(items[0].html, /في <strong>الأسماء<\/strong>/, 'the old text in its own formatting');
+  assert.match(items[1].html, /<strong>البحث في الأسماء<\/strong>/, 'the new text in its own formatting');
+});
+
+test('a changed code fence is compared line by line: unchanged lines once, the added and removed lines marked', () => {
+  const fence = (lines: string[]) => ['# البناء', '', '```sh', ...lines, '```', ''].join('\n');
+  // تعليقات الشيفرة وسوم (hljs-comment): دمج كلماته عبر الأسطر كان يكسرها فيُعرض السياج القديم ثم الجديد كاملين
+  const old = fence(['./gradlew :app:assembleDebug        # يبني العارض ثم APK', './gradlew :core:test                # اختبارات طبقة git', 'npm test --old      # اختبارات العارض']);
+  const neu = fence([
+    './gradlew :app:assembleDebug        # يبني العارض ثم APK',
+    './gradlew :core:test                # اختبارات طبقة git',
+    './gradlew :desktop:run              # تطبيق سطح المكتب (يبني العارض أولاً)',
+    'npm test --new      # اختبارات العارض',
+  ]);
+  const { html, stats } = renderDiff(md(), old, neu, {});
+  assert.deepEqual(stats, { added: 0, removed: 0, modified: 1 });
+  assert.doesNotMatch(html, /diff-modified-split/);
+  assert.equal(html.split(':app:assembleDebug').length - 1, 1, 'an unchanged line once');
+  assert.equal((html.match(/<pre/g) || []).length, 1, 'one code block');
+  assert.match(text(html), /:desktop:run/);
+  assert.match(html, /<ins class="diff-ins">\.\/gradlew :desktop:run/, 'the added line marked from its start');
+  assert.match(html, /<del class="diff-del">old<\/del><ins class="diff-ins">new<\/ins>/, 'a changed line: its changed word');
+  assert.match(html, /<pre[^>]*data-line="2" data-line-end="8"/, 'the lines of the new fence');
+});
+
+test('side by side, a nested list keeps its sub-items in place on each side', () => {
+  const { html } = renderDiff(md(), OLD_NESTED, NEW_NESTED, { direction: 'rtl' }, 'word', 'split');
+  assert.equal((html.match(/class="sbs-row/g) || []).length, 1, 'one row: the list');
+  const [left, right] = html.split('<div class="sbs-new');
+  assert.doesNotMatch(left, /تصدير صفحة/, 'the old side has no added sub-item');
+  assert.match(right, /<li class="diff-added"[^>]*>|<li[^>]*diff-added/, 'the new side marks it added');
+  for (const side of [left, right]) assert.equal(side.split('بند فرعي لم يتغيّر').length - 1, 1);
+});
