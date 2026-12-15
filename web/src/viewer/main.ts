@@ -11,6 +11,7 @@ import { createNotes, NoteFilter, NotePlace } from './notes';
 import { createTables, SavedWidths } from './tables';
 import { enhance } from './rich';
 import { createFind, FindQuery } from './find';
+import { createChanges } from './changes';
 import { buildExport, ExportRequest } from './export';
 import { chunks } from '../core/export';
 import { RICH_SELECTOR } from '../core/math';
@@ -71,7 +72,6 @@ declare global {
 const content = document.getElementById('content') as HTMLElement;
 const userStyle = document.getElementById('user-style') as HTMLStyleElement;
 let current: OpenRequest | undefined;
-let changeIndex = -1;
 /** عرض الصفحة الذي تصير عنده المقارنة التلقائية جنباً إلى جنب (فئة النافذة الواسعة في Material). */
 const SPLIT_MIN_WIDTH = 840;
 /** ما عُرضت به المقارنة الحالية؛ undefined لغير المقارنات. */
@@ -95,6 +95,7 @@ function post(msg: Record<string, unknown>): void {
 
 const comments = createComments(content, post);
 const notes = createNotes(content, post, () => comments.mode);
+const changes = createChanges(content, { post });
 const tables = createTables(content, { post, blocked: () => comments.mode, label: (k, f) => label(k, f) });
 
 function rawUrl(rev: string, path: string): string {
@@ -173,7 +174,7 @@ async function open(req: OpenRequest): Promise<void> {
   shownDoc = docKey(req);
   if (!sameDoc) finder.clear();
   current = req;
-  changeIndex = -1;
+  changes.reset();
   shownStats = undefined;
   linkBase = { rev: req.rev, path: req.path };
   comments.reset();
@@ -191,6 +192,7 @@ async function open(req: OpenRequest): Promise<void> {
     restorePosition(req);
     if (req.find?.query) finder.find(req.find, req.line);
     else finder.reapply();
+    changes.refresh();
   } catch (e) {
     if (current !== req) return;
     content.innerHTML = `<div class="notice error">${escapeHtml(String((e as Error)?.message ?? e))}</div>`;
@@ -395,15 +397,12 @@ function flash(el: Element): void {
   el.classList.add('flash');
 }
 
-/** الانتقال إلى التغيير التالي/السابق. يعيد رقم التغيير الحالي وعدد التغييرات. */
+/**
+ * الانتقال إلى التغيير التالي/السابق: الكلمات التي تغيّرت نفسها، لا كتلتها كلها ([createChanges]).
+ * يعيد ترتيب التغيير الحالي وعدد التغييرات، ويبلّغهما التطبيق برسالة change.
+ */
 function gotoChange(delta: number): { index: number; total: number } {
-  const blocks = Array.from(content.querySelectorAll<HTMLElement>('.diff-block, tr.chg, .sbs-chg'));
-  if (!blocks.length) return { index: -1, total: 0 };
-  changeIndex = (changeIndex + delta + blocks.length) % blocks.length;
-  const b = blocks[changeIndex];
-  b.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  flash(b);
-  return { index: changeIndex, total: blocks.length };
+  return changes.go(delta);
 }
 
 // ───────── التفاعل ─────────
@@ -500,6 +499,10 @@ document.addEventListener('keydown', (e) => {
     finder.step(e.shiftKey ? -1 : 1);
   } else if (e.key === 'Escape' && finder.active && !tables._active()) {
     post({ type: 'findClose' });
+  } else if (e.key === 'F7' && !e.ctrlKey && !e.altKey && !e.metaKey && document.body.dataset.kind?.endsWith('Diff')) {
+    // F7 وShift+F7: التغيير التالي والسابق في المقارنة، كما في محررات الشيفرة
+    e.preventDefault();
+    changes.go(e.shiftKey ? -1 : 1);
   }
 });
 
@@ -561,6 +564,7 @@ const api = {
   findStep: (delta: number) => finder.step(delta),
   findClear: () => finder.clear(),
   gotoChange,
+  _changes: () => changes._stops(),
   scrollToAnchor,
   setStyle,
   setCommentMode: (on: boolean) => {

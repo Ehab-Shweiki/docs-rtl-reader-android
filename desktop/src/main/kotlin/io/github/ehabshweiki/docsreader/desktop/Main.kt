@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
@@ -210,6 +212,11 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 scope.launch { model.update() }
                 return@onPreviewKeyEvent true
             }
+            // F7 وShift+F7: التغيير التالي والسابق في المقارنة (والعارض يفعل مثلها حين يكون التركيز فيه)
+            if (e.key == Key.F7 && model.location is Location.Diff) {
+                viewer.gotoChange(if (e.isShiftPressed) -1 else 1)
+                return@onPreviewKeyEvent true
+            }
             // Ctrl+F: البحث في الملف؛ Ctrl+T وCtrl+W: تبويب جديد وإغلاقه؛ Ctrl+Tab: التبويب التالي
             if (e.isCtrlPressed) {
                 when (e.key) {
@@ -253,6 +260,8 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                     ViewerBar(
                         model,
                         viewer.ui.stats,
+                        change = viewer.ui.changeIndex to viewer.ui.changeTotal,
+                        onChange = viewer::gotoChange,
                         onExport = { exportOpen = true },
                         selection = viewer.ui.noteSelection,
                         onNote = ::startNote,
@@ -445,6 +454,8 @@ fun formatTime(seconds: Long): String = DATE.format(Instant.ofEpochSecond(second
 private fun ViewerBar(
     model: DesktopModel,
     stats: DiffStats?,
+    change: Pair<Int, Int>,
+    onChange: (Int) -> Unit,
     onExport: () -> Unit,
     selection: NoteSelection?,
     onNote: () -> Unit,
@@ -474,6 +485,10 @@ private fun ViewerBar(
     val actions: @Composable () -> Unit = {
         if (loc is Location.Diff) {
             stats?.let { Text("+${it.added}  ~${it.modified}  −${it.removed}", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
+            // التنقل بين التغييرات: إلى الكلمات التي تغيّرت نفسها، وترتيب الحالي منها
+            IconButton(onClick = { onChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, "التغيير السابق (Shift+F7)") }
+            if (change.second > 0) Text(if (change.first >= 0) "${change.first + 1}/${change.second}" else "${change.second}", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+            IconButton(onClick = { onChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, "التغيير التالي (F7)") }
             if (loc.files) TextButton(onClick = model::swap) { Text("تبديل الجهتين", maxLines = 1, softWrap = false) }
             TextButton(onClick = { model.navigate(Location.File(loc.repoId, loc.path, loc.rev)) }) { Text("عرض الملف", maxLines = 1, softWrap = false) }
         }

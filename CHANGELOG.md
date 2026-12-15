@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.25 Moving between changes lands on the change itself
+
+- The arrows of a comparison stop at **each changed word or sentence**, each added or removed
+  sub-item and each group of changed code lines, not at the top of the whole block. The stop is
+  centred and lit for a moment.
+- After scrolling by hand, the next change is the first below the top of the view.
+- **Dots beside the scrollbar**: one for each change, in its colour (added, removed, edited), the
+  current one larger. A click on a dot goes to it.
+- A counter between the arrows (`3/12`). On the desktop, F7 and Shift+F7.
+
 ### P4.24 No unchanged part shown twice in a comparison
 
 - A changed list is compared **item by item at every depth**. A changed item's sub-items that did

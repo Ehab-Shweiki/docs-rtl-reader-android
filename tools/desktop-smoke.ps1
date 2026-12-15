@@ -1,5 +1,6 @@
 # فحص تطبيق سطح المكتب الآلي في ويندوز (CI): يفتح README هذا المستودع في العارض، ويفشل إن لم يُرسم
-# من اليمين إلى اليسار بعرض حقيقي، ثم يعرض من سجلّه ما غيّره آخر commit، ويفشل إن لم تظهر تغييرات،
+# من اليمين إلى اليسار بعرض حقيقي، ثم يعرض من سجلّه ما غيّره آخر commit، ويفشل إن لم تظهر تغييرات
+# أو لم ينتقل إلى أولها ولم تظهر نقاطها بجانب شريط التمرير،
 # ثم يبحث في النص عن كلمة منه ويفتح سطرها، ويفشل إن لم يجد البحث داخل الملف تطابقاً،
 # ثم يصدّره صفحة HTML وينسخه ملفاً محلياً يعرضه في الشجرة، ويفشل إن لم تكتمل الصفحة أو لم يُرسم الملف المحلي،
 # ثم يعود إلى الملف ويكتب ملاحظة سريعة على كلمة يظلّلها، ويفشل إن لم تُحفظ أو لم تُرسم على عبارتها.
@@ -28,6 +29,13 @@ if (-not $history) { Write-Host "::error::the history was not opened"; exit 1 }
 if ($diff) {
     if ($diff -notmatch '"changes":[1-9]') { Write-Host "::error::the comparison shows no change: $diff"; exit 1 }
     Write-Host "ok: $diff"
+    # التنقّل إلى أول تغيير، ونقاط التغييرات على جانب التمرير
+    $change = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE change \{' } | Select-Object -Last 1
+    if (-not $change) { Write-Host "::error::no change line"; exit 1 }
+    if ($change -notmatch '"index":0,' -or $change -notmatch '"total":[1-9]' -or $change -notmatch '"dots":[1-9]' -or $change -notmatch '"current":[1-9]') {
+        Write-Host "::error::moving to the first change failed: $change"; exit 1
+    }
+    Write-Host "ok: $change"
 } else {
     Write-Host "no comparison: $history"
 }

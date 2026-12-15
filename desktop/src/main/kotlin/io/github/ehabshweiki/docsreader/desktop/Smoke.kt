@@ -67,6 +67,10 @@ window.Bridge.postMessage(JSON.stringify({type:'probe-select',length:0}));})()""
     private const val MARKS = """(function(){var c=document.getElementById('content');window.Bridge.postMessage(JSON.stringify({type:'probe-notes',
 marks:c.querySelectorAll('mark.nt-mark').length,badges:c.querySelectorAll('.nt-badge').length,pending:c.querySelectorAll('mark.nt-pending').length}));})()"""
 
+    /** نقاط التغييرات على جانب شريط التمرير، والتي عليها الموضع الحالي. */
+    private const val DOTS = """(function(){var s=document.getElementById('change-strip');window.Bridge.postMessage(JSON.stringify({type:'probe-dots',
+dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-current').length:0}));})()"""
+
     fun run(args: List<String>, userBase: File): Int {
         popupsAboveTheBrowser()
         if (args.size < 2) {
@@ -108,6 +112,7 @@ marks:c.querySelectorAll('mark.nt-mark').length,badges:c.querySelectorAll('.nt-b
                             // الملف المطلوب وحده: README يُفتح أولاً حين يُختار المستودع
                             "rendered" -> if ((model.shownPath == path || phase == 5) && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
                             "probe-select" -> println("SMOKE select $message")
+                            "probe-dots" -> println("SMOKE change {\"index\":${v.ui.changeIndex},\"total\":${v.ui.changeTotal},\"dots\":${message["dots"]},\"current\":${message["current"]}}")
                             "probe-notes" -> {
                                 val stored = io.github.ehabshweiki.docsreader.core.NoteStore(File(temp, "notes.json")).load()
                                 val state = noteId?.let { v.ui.noteStates[it] }
@@ -150,6 +155,15 @@ marks:c.querySelectorAll('mark.nt-mark').length,badges:c.querySelectorAll('.nt-b
                                 thread {
                                     Thread.sleep(400)
                                     shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-diff." + out.extension)) } }
+                                    // التنقّل إلى أول تغيير: العارض يبلّغ موضعه وعدد التغييرات ('change')، ونقاطها على جانب التمرير
+                                    SwingUtilities.invokeLater { v.gotoChange(1) }
+                                    var w0 = 0
+                                    while (v.ui.changeIndex < 0 && w0 < 4000) {
+                                        Thread.sleep(100)
+                                        w0 += 100
+                                    }
+                                    v.run(DOTS)
+                                    Thread.sleep(300)
                                     val q = word
                                     if (q == null) {
                                         SwingUtilities.invokeLater { exitApplication() }

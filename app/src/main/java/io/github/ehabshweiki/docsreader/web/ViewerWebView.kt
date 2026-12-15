@@ -237,6 +237,11 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
             }
             "link" -> msg.optJSONObject("target")?.let { host.onLink(tabId, it, msg.optBoolean("longPress")) }
             "scroll" -> host.onScroll(tabId, msg.optInt("y"))
+            // التنقل بين التغييرات: من السهمين، أو من نقرة نقطة في شريط التغييرات
+            "change" -> {
+                ui.changeIndex = msg.optInt("index", -1)
+                ui.changeTotal = msg.optInt("total", 0)
+            }
             "brokenAnchor" -> host.onBrokenAnchor(tabId, msg.optString("anchor"))
             "tableWidths" -> {
                 val a = msg.optJSONArray("widths")
@@ -324,15 +329,8 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
         if (ready) evaluateJavascript(js, null) else pending = js
     }
 
-    fun gotoChange(delta: Int) {
-        evaluateJavascript("JSON.stringify(window.viewer.gotoChange($delta))") { result ->
-            // النتيجة نص JSON داخل نص JSON
-            val inner = runCatching { org.json.JSONTokener(result).nextValue() as? String }.getOrNull() ?: return@evaluateJavascript
-            val o = runCatching { JSONObject(inner) }.getOrNull() ?: return@evaluateJavascript
-            ui.changeIndex = o.optInt("index", -1)
-            ui.changeTotal = o.optInt("total", 0)
-        }
-    }
+    /** التغيير التالي (1) أو السابق (-1): الكلمات التي تغيّرت نفسها؛ ترتيبه وعدد المواضع يصلان برسالة change. */
+    fun gotoChange(delta: Int) = call("gotoChange($delta)")
 
     private fun call(js: String) {
         if (ready) evaluateJavascript("window.viewer && window.viewer.$js", null)

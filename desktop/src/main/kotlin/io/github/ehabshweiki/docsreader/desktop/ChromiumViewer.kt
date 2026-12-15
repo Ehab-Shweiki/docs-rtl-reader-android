@@ -156,6 +156,10 @@ class ViewerUi {
     var foundIndex by mutableIntStateOf(-1)
     var findError by mutableStateOf<String?>(null)
 
+    /** التغيير الحالي في المقارنة وعدد مواضع التغيير، كما يبلّغهما العارض (رسالة change). */
+    var changeIndex by mutableIntStateOf(-1)
+    var changeTotal by mutableIntStateOf(0)
+
     /** العبارة المحدَّدة الآن في المعروض (رسالة noteSelect)؛ عليها تُكتب ملاحظة سريعة. */
     var noteSelection by mutableStateOf<NoteSelection?>(null)
     /** ملاحظات العبارة أو الشارة التي نُقرت في العارض: تفتح لوحة الملاحظات بها. */
@@ -376,6 +380,10 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 ui.error = msg["message"]?.jsonPrimitive?.contentOrNull
             }
             "link" -> (msg["target"] as? JsonObject)?.let(host::onLink)
+            "change" -> {
+                ui.changeIndex = msg["index"]?.jsonPrimitive?.intOrNull ?: -1
+                ui.changeTotal = msg["total"]?.jsonPrimitive?.intOrNull ?: 0
+            }
             "findOpen" -> ui.findOpen = true
             "findClose" -> ui.findOpen = false
             "found" -> {
@@ -417,6 +425,8 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         ui.loading = true
         ui.error = null
         ui.stats = null
+        ui.changeIndex = -1
+        ui.changeTotal = 0
         ui.resetNotes()
         val js = "window.viewer && window.viewer.open($req)"
         if (ready) run(js) else pending = js
@@ -447,6 +457,9 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
 
     /** التطابق التالي (1) أو السابق (-1). */
     fun findStep(delta: Int) = call("findStep($delta)")
+
+    /** التغيير التالي (1) أو السابق (-1) في المقارنة: الكلمات التي تغيّرت نفسها، لا كتلتها. */
+    fun gotoChange(delta: Int) = call("gotoChange($delta)")
 
     fun findClear() {
         ui.found = 0

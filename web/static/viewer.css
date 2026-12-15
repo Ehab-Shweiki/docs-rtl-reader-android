@@ -270,3 +270,12 @@ mark.find-hit { background: rgba(255, 213, 79, 0.55); color: inherit; border-rad
 mark.find-hit.find-current { background: #ff9632; color: #000; box-shadow: 0 0 0 1px #ff9632; }
 :root[data-theme="dark"] mark.find-hit { background: rgba(187, 128, 9, 0.55); }
 :root[data-theme="dark"] mark.find-hit.find-current { background: #f0883e; color: #000; }
+
+/* شريط التغييرات بجانب شريط التمرير: نقطة لكل تغيير بلونه، ونقرتها تنقل إليه */
+#change-strip { position: fixed; top: 0; bottom: 0; right: 0; width: 8px; z-index: 30; pointer-events: none; }
+#change-strip .cs-dot { position: absolute; left: 1px; right: 1px; border-radius: 1px; pointer-events: auto; cursor: pointer; opacity: 0.9; }
+#change-strip .cs-add { background: var(--diff-added-line); }
+#change-strip .cs-del { background: var(--diff-removed-line); }
+#change-strip .cs-mod { background: var(--diff-modified-line); }
+#change-strip .cs-current { left: -2px; right: 0; opacity: 1; box-shadow: 0 0 0 1px var(--fg, #000); }
+@media print { #change-strip { display: none; } }

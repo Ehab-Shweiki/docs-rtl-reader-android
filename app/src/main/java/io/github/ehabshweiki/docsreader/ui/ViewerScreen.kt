@@ -504,6 +504,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         actions = {
             if (loc is Location.Diff) {
                 IconButton(onClick = { webView.gotoChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.prev_change)) }
+                // ترتيب التغيير الحالي من عدد المواضع، بعد أول ضغطة
+                if (ui.changeIndex >= 0 && ui.changeTotal > 0) {
+                    Text("${ui.changeIndex + 1}/${ui.changeTotal}", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                }
                 IconButton(onClick = { webView.gotoChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.next_change)) }
             } else {
                 if (findable) IconButton(onClick = { findOpen = true; findFocus = true }) { Icon(Icons.Filled.Search, stringResource(R.string.find_in_file)) }

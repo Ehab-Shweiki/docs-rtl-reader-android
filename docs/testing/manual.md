@@ -816,3 +816,18 @@ Chromium ([report](reports/2026-12-15-p4.24.md)); in the app it is **not run**.
 | MT-403 | Tap *تصفّح كالمتصفح* and a sub-item under it, *Comment* | The block picked is the item in the new file (its lines are the new file's), as in a file without a comparison | not run |
 | MT-404 | The same comparison side by side (a tablet, or the desktop window wide) | Each side shows its list once; the new sub-items only on the new side, marked, and the replaced one struck on the old side | not run |
 | MT-405 | Compare a file where an item's words went into bold (`- البحث في **الأسماء**` → `- **البحث في الأسماء**`) under which there are sub-items | The old item text above, struck in red, the new one under it with the sub-items once; not the whole list twice | not run |
+
+## Moving between changes and their dots (P4.25)
+
+This repository's `README.md`: *History* → the commit `92b903b` → *compare with the current*. The
+viewer's moves were checked in Chromium and on the desktop under Xvfb ([report](reports/2026-12-15-p4.25.md));
+in the app on a phone they are **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-406 | Tap ↓ several times in the features list | Each tap stops at the next changed words or the next added sub-item, centred and lit for a moment, not at the whole list; the counter between the arrows goes `1/N`, `2/N`… | not run |
+| MT-407 | Look at the right edge of the page, beside the scrollbar | A thin strip of dots, green for an addition, red for a deletion, blue for an edit, at the height of each change; the current one larger | not run |
+| MT-408 | Tap a dot near the bottom of the strip | The page goes to that change and the counter shows its place | not run |
+| MT-409 | Scroll by hand to the middle of the file, then tap ↓ | The first change below the top of the view, not the one after the last stop | not run |
+| MT-410 | Compare a code file (a `.kt` with lines changed in two places) and tap ↓ | One stop for each group of changed lines | not run |
+| MT-411 | On the desktop: F7 and Shift+F7 in a comparison | Next and previous change, as ↓ and ↑ beside the counter | not run |

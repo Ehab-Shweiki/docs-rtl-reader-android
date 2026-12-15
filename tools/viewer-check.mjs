@@ -133,6 +133,20 @@ FILES['old/docs/terms.md'] = [
   '',
 ].join('\n');
 FILES['docs/terms.md'] = FILES['old/docs/terms.md'].replace('كملحق أ للعقد', 'ك**ملحق أ** للعقد').replace('مهندساً لها', 'مهندساً للمشروع');
+// التنقل بين التغييرات: قائمة متداخلة، وفقرة بين ثوابت كثيرة، وفقرة مضافة وأخرى محذوفة
+const FILLER = Array.from({ length: 24 }, (_, i) => `فقرة ثابتة رقم ${i + 1} لا تتغيّر بين النسختين.`);
+FILES['old/docs/nav.md'] = [
+  '# تنقّل', '', 'فقرة أولى ثابتة.', '',
+  '- **أولاً**', '  - بند فرعي ثابت', '  - **المقارنة جنباً إلى جنب** في الشاشة.', '- **ثانياً**', '  - شيء آخر', '',
+  ...FILLER.flatMap((f) => [f, '']),
+  'فقرة فيها كلمة قديمة في وسطها.', '', 'فقرة ستُحذف من الملف.', '',
+].join('\n');
+FILES['docs/nav.md'] = [
+  '# تنقّل', '', 'فقرة أولى ثابتة.', '',
+  '- **أولاً**', '  - بند فرعي ثابت', '  - **تصدير صفحة** في ملف واحد.', '  - **المقارنة جنباً إلى جنب** في الشاشة. ومن القائمة.', '- **ثانياً**', '  - شيء آخر', '',
+  ...FILLER.flatMap((f) => [f, '']),
+  'فقرة فيها كلمة جديدة في وسطها.', '', '> اقتباس أُضيف في آخر الملف.', '',
+].join('\n');
 FILES['docs/notes.md'] = [
   '# ملاحظات', '',
   'سطر جديد في الأعلى.', '',
@@ -658,8 +672,9 @@ await check('side by side, the old side cannot be picked for a comment and the n
   await row.locator('.sbs-new p').tap();
   assert.deepEqual(await last('select'), { type: 'select', line: 6, lineEnd: 7 });
   await page.evaluate(() => window.viewer.setCommentMode(false));
+  // كل تغيير موضع واحد: الكلمة المحذوفة يساراً والمضافة يميناً على ارتفاع واحد موضع واحد
   const nav = await page.evaluate(() => window.viewer.gotoChange(1));
-  assert.equal(nav.total, await page.locator('.sbs-chg').count(), 'the arrows go from changed row to changed row');
+  assert.equal(nav.total, await page.locator('.sbs-chg').count(), 'one stop in each changed row here');
 });
 
 await check('a code diff side by side: the changed line and its new form in one row', async () => {
@@ -1028,7 +1043,7 @@ await check('a comparison is exported in the layout chosen, inline or side by si
     const before = await shownRows();
     const html = await exported({ layout: wanted });
     assert.deepEqual(await shownRows(), before, `the page shown ${shown} did not change`);
-    assert.equal(await page.evaluate(() => document.querySelectorAll('body > div[aria-hidden]').length), 0, 'the hidden copy is gone');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('body > div[aria-hidden]:not(#change-strip)').length), 0, 'the hidden copy is gone');
     const { p, ctx, outside } = await openedAlone(html, 1000);
     try {
       assert.deepEqual(outside, [], 'nothing asked from outside the page');
@@ -1351,6 +1366,89 @@ await check('side by side, that row is marked in each table instead of the two w
   assert.equal(await row.locator('.sbs-new tr.diff-mod').count(), 2);
   await shot('8-table-bold-split');
   await page.setViewportSize({ width: 400, height: 760 });
+});
+
+// ───────── التنقل إلى التغيير التفصيلي، ونقاط التغييرات بجانب شريط التمرير ─────────
+const stops = () => page.evaluate(() => window.viewer._changes());
+const flashed = () => page.evaluate(() => Array.from(document.querySelectorAll('#content .flash')).map((e) => `${e.tagName.toLowerCase()}:${e.textContent.replace(/\s+/g, ' ').trim()}`));
+const dots = () => page.evaluate(() => Array.from(document.querySelectorAll('#change-strip .cs-dot')).map((d) => d.className.replace('cs-dot ', '')));
+const navTo = (d) => page.evaluate((d) => window.viewer.gotoChange(d), d);
+
+await check('the arrows stop at each detailed change (the words themselves, an added sub-item), not at the whole block', async () => {
+  await page.setViewportSize({ width: 400, height: 760 });
+  await open({ kind: 'mdDiff', path: 'docs/nav.md', baseRev: 'old', basePath: 'docs/nav.md', style: diffStyle('inline') });
+  assert.equal(await page.locator('.diff-block').count(), 4, 'the list, the paragraph, the added one and the removed one');
+  await clear();
+  const first = await navTo(1);
+  assert.equal(first.total, 5);
+  assert.deepEqual((await stops()).map((s) => [s.kind, s.tags.join('+')]), [
+    ['add', 'li'], //           the added sub-item, whole
+    ['add', 'ins'], //          the words added to the edited sub-item
+    ['mod', 'del+ins'], //      a word replaced: the removed one and the added one
+    ['add', 'div'], //          an added paragraph
+    ['del', 'div'], //          a removed paragraph
+  ]);
+  assert.deepEqual(first, { index: 0, total: 5 });
+  assert.deepEqual(await last('change'), { type: 'change', index: 0, total: 5 });
+  assert.deepEqual(await flashed(), ['li:تصدير صفحة في ملف واحد.']);
+  await navTo(1);
+  assert.deepEqual(await flashed(), ['ins:ومن القائمة.'], 'the added words, not their item or the list');
+  await navTo(1);
+  assert.deepEqual(await flashed(), ['del:قديمة', 'ins:جديدة']);
+  // التغيير في وسط الشاشة
+  await page.waitForTimeout(700);
+  const mid = await page.evaluate(() => { const r = document.querySelector('#content del.flash').getBoundingClientRect(); return (r.top + r.bottom) / 2 / window.innerHeight; });
+  assert.ok(mid > 0.3 && mid < 0.7, `centred (${mid})`);
+  assert.deepEqual((await navTo(-1)).index, 1);
+  assert.deepEqual((await navTo(-1)).index, 0);
+  assert.deepEqual((await navTo(-1)).index, 4, 'before the first, the last');
+});
+
+await check('a strip beside the scrollbar holds a dot for each change in its colour; a click on one goes to it', async () => {
+  await open({ kind: 'mdDiff', path: 'docs/nav.md', baseRev: 'old', basePath: 'docs/nav.md', style: diffStyle('inline') });
+  await page.waitForFunction(() => document.querySelectorAll('#change-strip .cs-dot').length > 0);
+  assert.deepEqual(await dots(), ['cs-add', 'cs-add', 'cs-mod', 'cs-add', 'cs-del']);
+  const strip = await page.evaluate(() => { const r = document.getElementById('change-strip').getBoundingClientRect(); return { right: Math.round(window.innerWidth - r.right), width: r.width, height: r.height }; });
+  assert.deepEqual(strip, { right: 0, width: 8, height: 760 }, 'along the right edge, the whole height');
+  // الألوان من ألوان المقارنة
+  const colours = await page.evaluate(() => Array.from(document.querySelectorAll('#change-strip .cs-dot')).map((d) => getComputedStyle(d).backgroundColor));
+  assert.equal(new Set(colours).size, 3);
+  await clear();
+  await page.locator('#change-strip .cs-dot').nth(4).click();
+  assert.deepEqual(await last('change'), { type: 'change', index: 4, total: 5 });
+  assert.deepEqual(await flashed(), ['div:فقرة ستُحذف من الملف.']);
+  assert.equal(await page.locator('#change-strip .cs-current').count(), 1);
+  await shot('9-change-strip');
+  // ملف بلا مقارنة: لا شريط
+  await open({ kind: 'markdown', path: 'docs/nav.md' });
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#change-strip').count(), 0);
+});
+
+await check('after scrolling by hand the next change is the first from the top of the view; F7 and Shift+F7 move too', async () => {
+  await open({ kind: 'mdDiff', path: 'docs/nav.md', baseRev: 'old', basePath: 'docs/nav.md', style: diffStyle('inline') });
+  await navTo(1);
+  await page.waitForTimeout(700);
+  await page.mouse.move(200, 300);
+  await page.mouse.wheel(0, 5000);
+  await page.waitForTimeout(500);
+  const y = await page.evaluate(() => window.scrollY);
+  const expected = (await stops()).findIndex((s) => s.top >= y);
+  assert.ok(expected >= 2, `a change below the view (${expected})`);
+  assert.equal((await navTo(1)).index, expected);
+  await clear();
+  await page.locator('#content h1').click();
+  await page.keyboard.press('F7');
+  assert.equal((await last('change')).index, (expected + 1) % 5);
+  await page.keyboard.press('Shift+F7');
+  assert.equal((await last('change')).index, expected);
+});
+
+await check('a code comparison stops at each group of changed lines', async () => {
+  await open({ ...codeDiff, style: diffStyle('inline') });
+  const r = await navTo(1);
+  assert.equal(r.total, await page.locator('table.code-diff tr.chg').count());
+  assert.ok((await flashed()).every((f) => f.startsWith('tr:')));
 });
 
 assert.deepEqual(errors, [], 'page errors');
