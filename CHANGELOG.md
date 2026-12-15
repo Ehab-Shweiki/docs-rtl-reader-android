@@ -6,6 +6,13 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-15
+
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.3.1.md](docs/releases/0.3.1.md). It carries P4.18 - P4.23,
+built after 0.3.0, as a new version instead of publishing 0.3.0 again, at the owner's request.
+P5.1 and P5.2 are the desktop app, built in the same repository but not part of the APK.
+
 ### P5.2 (first part) The desktop app: history and comparisons
 
 - **The desktop app** has a bar over the viewer:
@@ -28,16 +35,6 @@ in progress are grouped by [step](docs/roadmap/README.md).
   version already published is checked (its tag must exist), built, and only then its release
   and tag are deleted and it is published again from the chosen commit. `tools/release-check.sh`
   takes `--replace` for the same check. Nothing runs it by itself.
-
-## [0.3.0] - 2026-12-14, phase 4: polish
-
-Published by the release workflow, first from `d87a446` (P4.1 - P4.17); to be published again under
-the same version at the owner's request, with P4.18 - P4.23, by *Run workflow* with *replace*. Notes:
-[docs/releases/0.3.0.md](docs/releases/0.3.0.md). P5.1 is the desktop app, built in the same
-repository but not part of the APK.
-
-Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
-move to Windows desktop.
 
 ### P4.23 One quick note on several phrases
 
@@ -151,6 +148,14 @@ Phase 5: the app on Windows desktop, built the way
   and a spelling dictionary, and the switches the app passes now stop these. It still
   asks for the profile's Google accounts and checks Chrome's AI mode. Chrome policies set
   by the installer are to stop those two (P5.6).
+
+## [0.3.0] - 2026-12-14, phase 4: polish
+
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
+
+Built to the rules of [ADR-0007](docs/adr/0007-windows-desktop-is-a-target.md): the app is meant to
+move to Windows desktop.
 
 ### P4.17 The layout in a comparison's ⋮, side by side over the whole width
 

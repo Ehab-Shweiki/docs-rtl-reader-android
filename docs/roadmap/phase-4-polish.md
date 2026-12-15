@@ -3,7 +3,7 @@
 # Phase 4: polish
 
 > Status: ✅ built from 2026-12-10 to 2026-12-14 at the owner's request, and released as
-> 0.3.0, to be published again at the owner's request with [P4.18](#p418) - [P4.23](#p423), added after its first publication (the owner runs the release workflow with *replace*); the owner's run of phase 3 on a device and on the real GitHub is still to come. Every step is built to the rules of
+> 0.3.0, and [P4.18](#p418) - [P4.23](#p423), added after it, are published as 0.3.1 (2026-12-15); the owner's run of phase 3 on a device and on the real GitHub is still to come. Every step is built to the rules of
 > [ADR-0007](../adr/0007-windows-desktop-is-a-target.md): the app is meant to move to
 > Windows desktop later ([phase 5](phase-5-desktop.md)).
 
@@ -39,11 +39,13 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 - The steps above done, each with its records. ✅ (2026-12-14)
 - Version 0.3.0 published. ✅ (2026-12-14, by the release workflow from its release commit)
+- P4.18 - P4.23 published as 0.3.1 (2026-12-15, by the release workflow from its release commit)
 
 ## Plan changes
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-15 | P4.18 - P4.23 are published as 0.3.1, not by publishing 0.3.0 again; 0.3.0's notes are back to its first publication | the owner chose a new version instead of *replace* |
 | 2026-12-14 | P4.23 added and built after P4.22, before 0.3.0 is published again | the owner asked for several phrases in the same note, sharing its date, each shown with a light sign that they go together |
 | 2026-12-14 | P4.22 added and built after P4.21 | the owner asked why a table of a compared contract was replaced whole while another was compared row by row, and asked for the new row under the changed one, for every row, instead |
 | 2026-12-14 | P4.21 added and built after P4.20, while phase 5 is in progress | the owner asked for quick notes without GitHub: a note on each phrase highlighted inside an element, kept with the file, followed after the file changes, a small mark where what was noted was deleted, in a file and in a comparison, with current, previous or both shown |
@@ -69,6 +71,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
+| this commit | 2026-12-15 | release | 0.3.1: `versionName` 0.3.1, `versionCode` 5, the notes [0.3.1.md](../releases/0.3.1.md) with P4.18 - P4.23; 0.3.0's notes back to its first publication; the release workflow publishes it from this commit |
 | `7420eec` | 2026-12-14 | chore | the release workflow's *replace* input and `tools/release-check.sh --replace`: a published version checked, built, then its release and tag deleted and published again; GitHub refused this session the deletion itself |
 | `222bfeb` | 2026-12-14 | release | the records of publishing 0.3.0 again at the owner's request with P4.18 - P4.23, under the same version: the notes [0.3.0.md](../releases/0.3.0.md) with what the republish adds, `CHANGELOG`, the releases page |
 | `1b2e810` | 2026-12-14 | P4.23 | `NotePart` and `Note.more`, `Note.parts`, `Note.withParts`; `NotePlace.more` (a place for each phrase); in the viewer `part` and `parts` on each phrase, the order in its mark, `focus` on a tap, `hold(key)` and `drop(key)` while a note is written, the states of each phrase in `noteStates`; in the app `NoteDraft` with its phrases, *Add the selected phrase*, the phrases in `NoteList`; 2 JVM tests (1 changed), 1 browser check (1 changed) |
