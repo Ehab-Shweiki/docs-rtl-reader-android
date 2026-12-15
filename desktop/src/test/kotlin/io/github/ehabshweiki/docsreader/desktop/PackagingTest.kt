@@ -22,6 +22,10 @@ class PackagingTest {
         // وحده أوقف سؤال www.google.com عن «وضع الذكاء الاصطناعي» في سجلّ الشبكة
         assertEquals(false, json["DefaultSearchProviderEnabled"]!!.jsonPrimitive.boolean)
         assertEquals(1, json["AIModeSettings"]!!.jsonPrimitive.int)
+        // لا اتصال مسبق: كان يتصل بـ www.google.com عند البدء
+        assertEquals(2, json["NetworkPredictionOptions"]!!.jsonPrimitive.int)
+        // ولكل سياسة التفضيل الذي يُقرأ به ما طبّقه Chromium
+        assertEquals(ChromiumPolicies.VALUES.keys, ChromiumPolicies.PREFS.keys)
         assertEquals(ChromiumPolicies.VALUES.keys, json.keys)
         // في سجلّ ويندوز تُكتب القيمة المنطقية رقماً
         assertEquals(0, ChromiumPolicies.registryValue(false))
@@ -61,7 +65,7 @@ class PackagingTest {
             assertEquals(ChromiumPolicies.WINDOWS_KEY, id)
             assertEquals("Software\\DocsRtlReader\\ChromiumPolicies", key)
             // كلها أرقام (DWORD) كما يقرؤها Chrome من السجلّ
-            assertEquals(mapOf("BrowserSignin" to 0, "DefaultSearchProviderEnabled" to 0, "AIModeSettings" to 1), values)
+            assertEquals(mapOf("BrowserSignin" to 0, "DefaultSearchProviderEnabled" to 0, "AIModeSettings" to 1, "NetworkPredictionOptions" to 2), values)
             // لا ملف في لينكس ولا في مجلد البيانات
             assertTrue(!ChromiumPolicies.linuxDir(base).exists())
             // سجلّ لا يُكتب: لا يُدلّ Chromium على مكان فارغ
@@ -74,11 +78,15 @@ class PackagingTest {
     }
 
     @Test
-    fun googleAccountsAreAskedOfAReservedNameThatNoServerAnswers() {
+    fun googleAccountsAndTheAiModeAreAskedOfReservedNamesThatNoServerAnswers() {
         val gaia = Chromium.SWITCHES.single { it.startsWith("--gaia-url=") }.substringAfter('=')
         assertEquals(Chromium.GAIA, gaia)
         val host = URI(gaia).host
         assertTrue(host, host.endsWith(".invalid"))
+        // عنوان Google الأساسي، ومنه سؤال أهلية «وضع الذكاء الاصطناعي» حيث لا تُطبَّق سياسة البحث
+        val google = Chromium.SWITCHES.single { it.startsWith("--google-base-url=") }.substringAfter('=')
+        assertEquals(Chromium.GOOGLE, google)
+        assertTrue(URI(google).host.endsWith(".docsreader.invalid"))
         // واسم العارض نفسه تحت الاسم نفسه، والبحث عن هذه الأسماء يفشل داخل Chromium
         assertTrue(URI(ChromiumViewer.ORIGIN).host.endsWith(".docsreader.invalid"))
         assertTrue(host.endsWith(".docsreader.invalid"))

@@ -963,5 +963,5 @@ from it and uninstalls it ([report](reports/2026-12-15-p5.6.md)); a person insta
 | MT-483 | Install the MSI of a later version over the installed one | One entry in the list, with the new version; the repositories, the tabs and the account are kept | not run (needs two versions) |
 | MT-484 | Open a file's history and an issue's page | Dates in Arabic (month names in Arabic) | not run |
 | MT-485 | Clone a public repository by its `https` link; sign in to GitHub; clone a private one | All work from the installed program (TLS from its own Java runtime) | not run |
-| MT-486 | With the app opened once, `regedit` → `HKEY_CURRENT_USER\Software\DocsRtlReader\ChromiumPolicies` | Three values: `BrowserSignin` 0, `DefaultSearchProviderEnabled` 0, `AIModeSettings` 1 | not run |
+| MT-486 | With the app opened once, `regedit` → `HKEY_CURRENT_USER\Software\DocsRtlReader\ChromiumPolicies` | Four values: `BrowserSignin` 0, `DefaultSearchProviderEnabled` 0, `AIModeSettings` 1, `NetworkPredictionOptions` 2 | not run |
 | MT-487 | Optional: Resource Monitor → *Network* (or a firewall's log) while the app starts and opens a file | No connection from the app's processes to an address of Google | not run |

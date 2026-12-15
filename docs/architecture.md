@@ -78,7 +78,7 @@ keyboard way, and keeps the viewer free of Android. A step's test report says in
 | Android -> app (background) | JobScheduler job `1001` runs `UpdateJobService` every chosen interval on the chosen network, kept after a restart; it fetches the due repositories under the same per-repository lock as the *Update* button, writes `DocsApp.state` and posts one notification on the `updates` channel, whose tap starts `MainActivity` with the action `io.github.ehabshweiki.docsreader.OPEN_UPDATES` and the repository's id (none for several). What to fetch, where a change starts and when to tell are `core` | [BackgroundUpdates.kt](../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/BackgroundUpdates.kt), [BackgroundUpdate.kt](../app/src/main/java/io/github/ehabshweiki/docsreader/background/BackgroundUpdate.kt) |
 | desktop -> app (background) | While the app runs, `DesktopBackground.run` checks a minute after the start, then every chosen interval, under the same per-repository lock as *Update* (`DesktopModel.fetchRecord`); with the check on, closing the window keeps the app in the notification area (Compose's `Tray`), whose notification or double click brings the window back on the last update's files | [DesktopBackground.kt](../desktop/src/main/kotlin/io/github/ehabshweiki/docsreader/desktop/DesktopBackground.kt), [Main.kt](../desktop/src/main/kotlin/io/github/ehabshweiki/docsreader/desktop/Main.kt) |
 | desktop -> app (keys and mouse) | One table of shortcuts (`Shortcuts`) is read by the window's `onPreviewKeyEvent` and by Chromium's keyboard handler in `ChromiumViewer`, which catches the keys before the page when the viewer has the focus; a right click on a link in the page sends where it was, and the app opens its menu there (`LinkMenuPopup`); Chromium's own menu keeps only *نسخ*; the panes' widths and the window's size are kept in `layout.json` | [Shortcuts.kt](../desktop/src/main/kotlin/io/github/ehabshweiki/docsreader/desktop/Shortcuts.kt), [Mouse.kt](../desktop/src/main/kotlin/io/github/ehabshweiki/docsreader/desktop/Mouse.kt), [DesktopLayout.kt](../desktop/src/main/kotlin/io/github/ehabshweiki/docsreader/desktop/DesktopLayout.kt) |
-| desktop -> Chromium (policies) | At start, before `CefApp` is built, `ChromiumPolicies.install` writes three Chrome policies where `chrome_policy_id` points: the user's key `Software\DocsRtlReader\ChromiumPolicies` in Windows' registry, `chromium-policies/managed/` in the data folder elsewhere. `Chromium.SWITCHES` sends the accounts' request to `gaia.docsreader.invalid` (`--gaia-url`) and fails `*.docsreader.invalid` inside Chromium (`--host-resolver-rules`). Neither reaches Chrome installed on the computer ([P5.6](testing/reports/2026-12-15-p5.6.md#google)) |
+| desktop -> Chromium (policies) | At start, before `CefApp` is built, `ChromiumPolicies.install` writes three Chrome policies where `chrome_policy_id` points: the user's key `Software\DocsRtlReader\ChromiumPolicies` in Windows' registry, `chromium-policies/managed/` in the data folder elsewhere. `Chromium.SWITCHES` sends the accounts' request to `gaia.docsreader.invalid` (`--gaia-url`) and Google's base address to `google.docsreader.invalid` (`--google-base-url`; Windows ignores the search policy), and fails `*.docsreader.invalid` inside Chromium (`--host-resolver-rules`). Neither reaches Chrome installed on the computer ([P5.6](testing/reports/2026-12-15-p5.6.md#google)) |
 
 ## Main flows
 
@@ -256,9 +256,10 @@ GitHub (above).
   approval happens in the user's browser, the token lasts eight hours
   ([ADR-0006](adr/0006-github-app-sign-in.md)).
 - The desktop's Chromium is started with switches that stop most of what Chrome asks
-  Google at start ([report](testing/reports/2026-12-14-p5.1.md#google)). Since P5.6 Chrome policies
-  stop the check of Chrome's AI mode, and the request for the profile's Google accounts, which no
-  policy stopped, goes to a reserved name that no server answers
+  Google at start ([report](testing/reports/2026-12-14-p5.1.md#google)). Since P5.6 the request for the
+  profile's Google accounts, which no policy stopped, and the check of Chrome's AI mode, which a policy
+  stopped on Linux but not on Windows, go to reserved names that no server answers, and a policy stops
+  connections ahead
   ([report](testing/reports/2026-12-15-p5.6.md#google)).
 - An exported page leaves the viewer's policy behind, so it carries its own: no script but the
   fold script, by its hash; no frame, form or base; styles and fonts from inside it; images from

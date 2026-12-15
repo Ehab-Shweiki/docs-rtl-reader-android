@@ -81,10 +81,10 @@ object Chromium {
      * (EULA_REFUSED) حين يُرسم خارج الشاشة، ويعلق في التهيئة حين يُرسم في نافذة.
      * والبقية تمنع ما يطلبه Chromium من Google عند بدئه، كما ظهر في سجلّ شبكته (NetLog): التحديثات،
      * وطلب الساعة (NetworkTimeServiceQuerying)، وتنزيل قاموس التدقيق الإملائي. وفحص أهلية «وضع الذكاء
-     * الاصطناعي» تمنعه سياسات Chrome ([ChromiumPolicies]). وقائمة حسابات Google (ListAccounts) يطلبها
-     * Chromium عند بدئه ولو مُنع الدخول بالسياسة، فيوجّه `--gaia-url` عنوانها إلى اسم تحت `.invalid`
-     * المحجوز، ويجعل `--host-resolver-rules` البحث عن أسماء التطبيق هذه يفشل داخل Chromium نفسه، فلا
-     * يُسأل عنها خادم أسماء حين لا وسيط (P5.6).
+     * الاصطناعي» تمنعه سياسات Chrome ([ChromiumPolicies]) حيث تُطبَّق، ويوجّهه `--google-base-url` إلى اسم تحت
+     * `.invalid` المحجوز حيث لا تُطبَّق. وقائمة حسابات Google (ListAccounts) يطلبها Chromium عند بدئه ولو مُنع
+     * الدخول بالسياسة، فيوجّه `--gaia-url` عنوانها إلى اسم محجوز مثله. ويجعل `--host-resolver-rules` البحث عن
+     * أسماء التطبيق هذه يفشل داخل Chromium نفسه، فلا يُسأل عنها خادم أسماء حين لا وسيط (P5.6).
      */
     val SWITCHES = listOf(
         "--no-first-run",
@@ -99,11 +99,18 @@ object Chromium {
         "--metrics-recording-only",
         "--disable-features=NetworkTimeServiceQuerying",
         "--gaia-url=$GAIA",
+        "--google-base-url=$GOOGLE",
         "--host-resolver-rules=MAP *.docsreader.invalid ~NOTFOUND",
     )
 
     /** عنوان حسابات Google الذي يراه Chromium: اسم محجوز (RFC 6761) لا يجيب عنه خادم. */
     const val GAIA = "https://gaia.docsreader.invalid/"
+
+    /**
+     * عنوان Google الأساسي الذي يراه Chromium، ومنه يبني سؤال أهلية «وضع الذكاء الاصطناعي»: اسم محجوز كذلك.
+     * سياسة «لا محرّك بحث» توقف السؤال في لينكس، وفي ويندوز سأل Chromium مع ذلك www.google.com (P5.6).
+     */
+    const val GOOGLE = "https://google.docsreader.invalid/"
 
     /**
      * هل يُرسم العارض خارج الشاشة (OSR) بدل نافذة أصلية؟ في لينكس نعم: النافذة الأصلية داخل

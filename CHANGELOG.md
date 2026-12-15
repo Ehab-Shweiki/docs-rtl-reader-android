@@ -12,7 +12,8 @@ in progress are grouped by [step](docs/roadmap/README.md).
   `%LOCALAPPDATA%\Programs\DocsRtlReader` without an administrator, apart from the data, and is attached to
   the release beside the APKs (`docs-rtl-reader-<version>.msi`, in `sha256sums.txt`) from the next version.
 - **The embedded Chromium asks Google nothing at start**: Chrome policies (no browser sign-in, no default
-  search engine, no AI mode), and the accounts' request sent to a reserved name that no server answers.
+  search engine, no AI mode, no connection ahead), and the accounts' request and Google's base address sent
+  to reserved names that no server answers.
 - The installer is signed in CI when a code-signing certificate is added as two secrets.
 
 ### P5.5 Keyboard and mouse on the desktop

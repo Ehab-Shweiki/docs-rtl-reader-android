@@ -70,8 +70,9 @@ the way it is built open until the phase started:
    installer are to stop them (P5.6).
 
    Done in P5.6, not by the installer but by the app at each start, in a place of its own
-   (`chrome_policy_id`): the policies stop the check of the AI mode; the accounts' request, which
-   no policy stopped, is sent to a reserved name by `--gaia-url`
+   (`chrome_policy_id`). The accounts' request, which no policy stopped, is sent to a reserved name
+   by `--gaia-url`; the check of the AI mode, which a policy stopped on Linux but not on Windows,
+   goes to another by `--google-base-url`; a policy stops connections ahead
    ([report](../testing/reports/2026-12-15-p5.6.md#google)).
 6. **Checked by running the real app.** `--smoke <repository> <file> [image]` runs
    these steps in order:

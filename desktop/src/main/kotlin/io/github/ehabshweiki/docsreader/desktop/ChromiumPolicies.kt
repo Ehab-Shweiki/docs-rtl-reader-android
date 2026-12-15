@@ -6,9 +6,9 @@ import java.io.File
 
 /**
  * سياسات Chrome لـ Chromium المضمَّن (P5.6): لا دخول إلى Google في المتصفح، ولا محرّك بحث، ولا «وضع
- * الذكاء الاصطناعي»، فيتوقّف سؤاله www.google.com عن أهلية ذلك الوضع عند البدء (تقرير P5.1). أما قائمة
- * حسابات Google فيطلبها Chromium مع ذلك، فيوجّهها خيار في [Chromium.SWITCHES] إلى اسم محجوز لا يجيب عنه
- * أحد. Chromium يقرأ السياسات من حيث يدلّه `chrome_policy_id`، وهو مكان خاص بالتطبيق لا سياسات
+ * الذكاء الاصطناعي»، ولا اتصال مسبق تنبّؤاً. أما قائمة حسابات Google وسؤال أهلية ذلك الوضع فتوجّههما
+ * خيارات في [Chromium.SWITCHES] إلى أسماء محجوزة لا يجيب عنها أحد، إذ لا تمنعهما السياسات في كل نظام
+ * (تقرير P5.6). Chromium يقرأ السياسات من حيث يدلّه `chrome_policy_id`، وهو مكان خاص بالتطبيق لا سياسات
  * Chrome المثبّت على الجهاز، فلا تمسّ متصفح المستخدم:
  *  - ويندوز: مفتاح في سجلّ المستخدم الحالي [WINDOWS_KEY] (لا يحتاج صلاحيات المدير).
  *  - لينكس: مجلد فيه ملف JSON تحت `managed`، داخل مجلد بيانات التطبيق.
@@ -28,11 +28,22 @@ object ChromiumPolicies {
     val VALUES: Map<String, Any> = linkedMapOf(
         // لا دخول إلى Google في المتصفح
         "BrowserSignin" to 0,
-        // لا محرّك بحث افتراضي: بهذا وحده توقّف سؤال www.google.com عن أهلية «وضع الذكاء الاصطناعي»
-        // (async/folae)، فالعارض لا يبحث في الويب أصلاً، وقائمته بالزر الأيمن «نسخ» وحده
+        // لا محرّك بحث افتراضي: أوقف في لينكس سؤال www.google.com عن أهلية «وضع الذكاء الاصطناعي»
+        // (async/folae)، فالعارض لا يبحث في الويب أصلاً، وقائمته بالزر الأيمن «نسخ» وحده. وفي ويندوز سأل
+        // Chromium مع ذلك، فيوجّه `--google-base-url` ذلك السؤال إلى اسم محجوز ([Chromium.SWITCHES])
         "DefaultSearchProviderEnabled" to false,
         // «وضع الذكاء الاصطناعي» نفسه معطّل؛ وحده لم يوقف السؤال عن أهليته
         "AIModeSettings" to 1,
+        // لا تنبّؤ بالشبكة: لا اتصال مسبق بـ www.google.com عند البدء (2: أبداً)
+        "NetworkPredictionOptions" to 2,
+    )
+
+    /** التفضيل الذي تضبطه كل سياسة في Chromium: به يُعرف ما طبّقه منها (الفحص الآلي). */
+    val PREFS: Map<String, String> = linkedMapOf(
+        "BrowserSignin" to "signin.allowed",
+        "DefaultSearchProviderEnabled" to "default_search_provider_data.template_url_data",
+        "AIModeSettings" to "omnibox.ai_mode_settings",
+        "NetworkPredictionOptions" to "net.network_prediction_options",
     )
 
     /** نص ملف السياسات (JSON) كما يقرؤه Chromium في لينكس. */

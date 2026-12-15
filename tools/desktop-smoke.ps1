@@ -59,6 +59,9 @@ if ($Installed) {
 $probe = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE \{' } | Select-Object -Last 1
 if ($code -ne 0) { Write-Host "::error::smoke exited with $code"; exit 1 }
 if (-not $probe) { Write-Host "::error::no probe line"; exit 1 }
+# ما طبّقه Chromium من السياسات يُذكر ولا يُشترط: ويندوز لم يطبّق بعضها، وما يلزم من الشبكة يُفحص أدناه
+$prefs = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE chromium-prefs ' } | Select-Object -Last 1
+Write-Host "prefs: $prefs"
 # سياسات Chrome مكتوبة كلها حيث يقرؤها Chromium
 $policies = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE policies \{' } | Select-Object -Last 1
 if (-not $policies -or $policies -notmatch '"set":true' -or $policies -notmatch '"values":(\d+),"expected":\1\}') {
@@ -78,6 +81,9 @@ if ($net) {
     $text = Get-Content $net -Raw
     $hosts = [regex]::Matches($text, '"url":"[a-z]+://([^/:"]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
     Write-Host "net: $($hosts -join ', ')"
+    # كل عنوان بلا استعلامه: ما سأل عنه Chromium بالضبط
+    $urls = [regex]::Matches($text, '"url":"([a-z]+://[^"?]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+    Write-Host "urls: $($urls -join ', ')"
     $google = $hosts | Where-Object { $_ -match '(^|\.)(google|googleapis|gstatic|gvt1|gvt2|googleusercontent|doubleclick|google-analytics|googlesyndication)\.com$' }
     if ($google) { Write-Host "::error::Chromium asked Google: $($google -join ', ')"; exit 1 }
     Write-Host "ok: no request to Google"

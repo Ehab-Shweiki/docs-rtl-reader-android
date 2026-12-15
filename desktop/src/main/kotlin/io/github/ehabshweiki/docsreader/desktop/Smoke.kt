@@ -256,6 +256,7 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
                                 }
                             } else if (phase == 0) {
                                 println("SMOKE $message")
+                                println("SMOKE chromium-prefs ${chromePrefs()}")
                                 // كلمة من أول الملف (أربعة أحرف فأكثر) يُبحث عنها في المرحلة 2
                                 word = message["text"]?.jsonPrimitive?.contentOrNull?.split(Regex("[^\\p{L}\\p{N}]+"))?.firstOrNull { it.length >= 4 }
                                 phase = 1
@@ -541,6 +542,18 @@ a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,cli
                 ?.let { t -> ChromiumPolicies.VALUES.keys.count { "\"$it\"" in t } } ?: 0
         }
         """{"set":${id != null},"windows":$windows,"values":$read,"expected":${ChromiumPolicies.VALUES.size}}"""
+    }.getOrElse { """{"error":"${it.javaClass.simpleName}"}""" }
+
+    /**
+     * ما طبّقه Chromium من السياسات: قيمة كل تفضيل تضبطه سياسة، و`managed` إن كانت السياسة هي التي ضبطته
+     * (لا يقبل التغيير). ويندوز يتجاهل بعض السياسات في جهاز لا تديره مؤسسة.
+     */
+    fun chromePrefs(): String = runCatching {
+        val ctx = org.cef.browser.CefRequestContext.getGlobalContext()
+        ChromiumPolicies.PREFS.entries.joinToString(",", "{", "}") { (policy, pref) ->
+            val v = if (ctx.hasPreference(pref)) ctx.getPreference(pref) else null
+            "\"$policy\":{\"value\":${v?.let { "\"$it\"" } ?: "null"},\"managed\":${!ctx.canSetPreference(pref)}}"
+        }
     }.getOrElse { """{"error":"${it.javaClass.simpleName}"}""" }
 
     /**
