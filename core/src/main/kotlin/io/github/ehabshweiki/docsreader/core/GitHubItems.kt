@@ -100,19 +100,19 @@ object ItemDocs {
             item.draft -> words.draft
             else -> words.open
         }
-        val head = listOfNotNull(
-            "**$state**",
+        // كل جزء معزول باتجاهه (FSI…PDI): «#7» و«@name» والتاريخ لا تتبادل أماكنها في سطر من اليمين
+        val head = listOf("**$state**") + listOf(
             "#${item.number}",
             "@${escape(item.author)}",
             time(item.createdAt),
-        ) + item.labels.map { "`${it.replace("`", "'")}`" }
+        ).map(::isolate) + item.labels.map { isolate("`${it.replace("`", "'")}`") }
         out.append(head.joinToString(" · ")).append("\n\n")
         if (item.pull && item.head != null && item.base != null) {
             val counts = listOfNotNull(
                 item.changedFiles?.let { "$it ${words.files}" },
                 if (item.additions != null && item.deletions != null) "+${item.additions} −${item.deletions}" else null,
             )
-            out.append(("`${item.head.replace("`", "'")}` → `${item.base.replace("`", "'")}`" + counts.joinToString("") { " · $it" })).append("\n\n")
+            out.append((isolate("`${item.head.replace("`", "'")}` → `${item.base.replace("`", "'")}`") + counts.joinToString("") { " · " + isolate(it) })).append("\n\n")
         }
         val body = item.body.trim()
         out.append(if (body.isEmpty()) "*${escape(words.noDescription)}*" else linkRefs(body, remote)).append("\n")
@@ -123,7 +123,7 @@ object ItemDocs {
         }
         for (e in ordered) {
             out.append("\n---\n\n")
-            val parts = mutableListOf("**@${escape(e.author)}**", time(e.at))
+            val parts = mutableListOf(isolate("**@${escape(e.author)}**"), isolate(time(e.at)))
             when (e.reviewState) {
                 "APPROVED" -> parts += "✅ ${words.approved}"
                 "CHANGES_REQUESTED" -> parts += "⛔ ${words.changesRequested}"
@@ -133,7 +133,7 @@ object ItemDocs {
             if (e.kind == TalkKind.REVIEW_COMMENT && e.path != null) {
                 val where = e.path + (e.line?.let { ":$it" } ?: "")
                 val link = remote?.let { r -> item.headSha?.let { sha -> "https://${r.host}/${r.owner}/${r.name}/blob/$sha/${e.path}" + (e.line?.let { "#L$it" } ?: "") } }
-                parts += if (link != null) "[`$where`]($link)" else "`$where`"
+                parts += isolate(if (link != null) "[`$where`]($link)" else "`$where`")
             }
             val text = e.body.trim()
             val block = parts.joinToString(" · ") + (if (text.isEmpty()) "" else "\n\n" + linkRefs(text, remote))
@@ -143,6 +143,9 @@ object ItemDocs {
         }
         return out.toString()
     }
+
+    /** يعزل نصاً باتجاهه الأول (U+2068 … U+2069)، فلا يختلط بما حوله في سطر من اليمين إلى اليسار. */
+    fun isolate(text: String): String = "\u2068$text\u2069"
 
     private val SPECIAL = Regex("""([\\`*_\[\]<>|#])""")
 
@@ -236,4 +239,40 @@ object GitHubLinks {
         listOf("repo:${remote.owner}/${remote.name}", if (pulls) "is:pr" else "is:issue", if (closed) "is:closed" else "is:open", words.trim())
             .filter { it.isNotEmpty() }.joinToString(" ")
 
+    /** للمستودع Issues وPull Requests في التطبيق: مستودع على GitHub (أو على الخادم الوهمي في الاختبارات). */
+    fun onGitHub(entry: RepoEntry, endpoints: GitHubEndpoints): Boolean =
+        entry.remote != null && GitCredentials.forUrl(entry.url, "-", endpoints) != null
+}
+
+/**
+ * لماذا تعذّرت قراءة قائمة أو صفحة من GitHub، بما يقوله التطبيق للمستخدم وما يدلّه عليه. قرار واحد
+ * لأندرويد وسطح المكتب؛ النص بلغة كلٍّ منهما.
+ */
+enum class ItemsProblem {
+    /** 410: الـ Issues مطفأة في المستودع. */
+    ISSUES_OFF,
+    NETWORK,
+    /** حدّ الطلبات وفي الحساب دخول: ينتظر. */
+    RATE_LIMITED,
+    /** حدّ الطلبات دون حساب: الدخول يرفعه. */
+    SIGN_IN_FOR_MORE,
+    /** الحساب لا يملك قراءة المستودع. */
+    NO_ACCESS,
+    /** غير موجود دون حساب: قد يكون خاصاً. */
+    SIGN_IN_TO_READ,
+    OTHER;
+
+    companion object {
+        fun of(e: Throwable?, signedIn: Boolean): ItemsProblem {
+            val g = e as? GitHubException ?: return OTHER
+            return when {
+                g.status == 410 -> ISSUES_OFF
+                g.kind == GitHubErrorKind.NETWORK -> NETWORK
+                g.kind == GitHubErrorKind.RATE_LIMITED -> if (signedIn) RATE_LIMITED else SIGN_IN_FOR_MORE
+                g.kind == GitHubErrorKind.NOT_FOUND || g.kind == GitHubErrorKind.FORBIDDEN || g.kind == GitHubErrorKind.UNAUTHORIZED ->
+                    if (signedIn) NO_ACCESS else SIGN_IN_TO_READ
+                else -> OTHER
+            }
+        }
+    }
 }

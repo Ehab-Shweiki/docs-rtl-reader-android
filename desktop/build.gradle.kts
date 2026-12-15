@@ -37,6 +37,8 @@ dependencies {
     implementation(compose.materialIconsExtended)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.jcefmaven)
+    // DPAPI في ويندوز: الرمز يُشفَّر بمفتاح حساب المستخدم في النظام (P5.3)
+    implementation(libs.jna.platform)
     // ملفات Chromium داخل البناء: تُفكّ من مسار الأصناف عند أول تشغيل، فلا تنزيل من الشبكة
     runtimeOnly("me.friwi:jcef-natives-$nativesPlatform:${libs.versions.jcefNatives.get()}")
     runtimeOnly(libs.slf4j.nop)
@@ -54,6 +56,25 @@ sourceSets.main {
     resources.srcDir(webResources)
 }
 tasks.named("processResources") { dependsOn(syncWeb) }
+
+// معرّف تطبيق GitHub العلني واسمه، كما في أندرويد (gradle.properties): الدخول برمز قصير. ليس سراً.
+val buildConfigDir = layout.buildDirectory.dir("build-config")
+val writeBuildConfig by tasks.registering {
+    val clientId = providers.gradleProperty("githubAppClientId").orElse("")
+    val slug = providers.gradleProperty("githubAppSlug").orElse("")
+    inputs.property("clientId", clientId)
+    inputs.property("slug", slug)
+    val out = buildConfigDir.map { it.file("desktop/build.properties") }
+    outputs.file(out)
+    doLast {
+        out.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText("githubAppClientId=${clientId.get().trim()}\ngithubAppSlug=${slug.get().trim()}\n")
+        }
+    }
+}
+sourceSets.main { resources.srcDir(buildConfigDir) }
+tasks.named("processResources") { dependsOn(writeBuildConfig) }
 
 /** ما تحتاجه JCEF من داخل AWT في Java 17 وما بعدها (حزم lwawt في ماك وحده). */
 val jcefJvmArgs = listOf("--add-opens", "java.desktop/sun.awt=ALL-UNNAMED") +

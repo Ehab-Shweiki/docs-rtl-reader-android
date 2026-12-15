@@ -12,7 +12,7 @@
 | [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones, formulas and diagrams. Bundled into one script the app ships as an asset; KaTeX and Mermaid are shipped beside it and loaded by the page only when a document has a formula or a diagram | markdown-it, diff, highlight.js, KaTeX, Mermaid (`@mermaid-js/tiny`) | `npm test` (Node) |
 | [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; the sign-in with a GitHub App (device flow) and the session that renews its token; comments (model, store, following lines between versions, choosing the form and the text sent to GitHub, reading the comments on GitHub and placing them); quick notes (model, store, following an element's lines); the viewer's request for a location (`ViewerRequests`: the file or the two versions read from git, its kind, place and options; the platform gives its labels and origin) and the history's choices (`FileHistory`: a version, *with the previous*, *with the current*, *since last read*), so the app and the desktop decide alike | JGit, kotlinx.serialization | `./gradlew :core:test` |
 | [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store (a `TokenVault` of `core`) | `core`, the built `web` bundle | on a device |
-| [`desktop/`](../desktop) | Kotlin (JVM, Compose for desktop) | The desktop app (phase 5, [ADR-0009](adr/0009-desktop-compose-and-jcef.md)): its window (`Main.kt`: a bar over the viewer, a file's history pane; `Panels.kt`: the tab strip, the search box and its results, the find bar, the settings dialog; `FilesPanels.kt`: the files tree, local rows, the export dialog; `NotesPanels.kt`: the quick notes' composer, list and menu), `DesktopModel` over `StateStore` and `RepoStorage` (a `Workspace` of tabs with back and forward, kept in the saved state; the history, two files compared, read marks, an update; a search of names or of text in the open folder; the files tree; local files; the export; quick notes), and `ChromiumViewer`, which runs the same viewer in an embedded Chromium (JCEF), serves it from an intercepted origin (`~local` from the local files) and drives its find and export; the data folder per system (`DesktopDirs`); a smoke mode that runs the real app on a file | `core`, the built `web` bundle (as resources), JCEF with Chromium's files of the build machine | JVM tests; `:desktop:smoke` runs the app (Xvfb on Linux, the `desktop` job on Windows) |
+| [`desktop/`](../desktop) | Kotlin (JVM, Compose for desktop) | The desktop app (phase 5, [ADR-0009](adr/0009-desktop-compose-and-jcef.md)): its window (`Main.kt`: a bar over the viewer, a file's history pane; `Panels.kt`: the tab strip, the search box and its results, the find bar, the settings dialog; `FilesPanels.kt`: the files tree, local rows, the export dialog; `NotesPanels.kt`: the quick notes' composer, list and menu; `GitHubPanels.kt`: the account window, the lists of issues and pull requests, a pull request's files, the bar over a page and the reply pane), `DesktopModel` over `StateStore` and `RepoStorage` (a `Workspace` of tabs with back and forward, kept in the saved state; the history, two files compared, read marks, an update; a search of names or of text in the open folder; the files tree; local files; the export; quick notes; a `GitHubSession` over `DesktopVault`, with `DesktopGitHub` for the sign-in, the account's repositories, the issues and pull requests, a reply and a pull request's files), and `ChromiumViewer`, which runs the same viewer in an embedded Chromium (JCEF), serves it from an intercepted origin (`~local` from the local files) and drives its find and export; the data folder per system (`DesktopDirs`); a smoke mode that runs the real app on a file | `core`, the built `web` bundle (as resources), JCEF with Chromium's files of the build machine | JVM tests; `:desktop:smoke` runs the app (Xvfb on Linux, the `desktop` job on Windows) |
 | [`buildSrc/`](../buildSrc) | Kotlin (Gradle) | A bytecode rewrite applied to JGit at build time ([ADR-0002](adr/0002-jgit-bare-clones.md)) | AGP instrumentation API | the API scan in the [test strategy](testing/README.md#api-level-scan) |
 
 ```mermaid
@@ -142,6 +142,11 @@ asks for it. When git is refused, the app asks GitHub whether the token itself i
 accepted, to tell "token expired" (it signs out) from "token does not include this
 repository".
 
+On the desktop the same session keeps its token in `DesktopVault` (`account.bin` beside
+`state.json`), and the GitHub App's client id comes from `DesktopBuild`, written into the build from
+`gradle.properties`. The window shows the short code with a button that copies it and opens GitHub's
+device page; the device flow and the session are `core`'s.
+
 **Add a repository.** The `AddRepo` location is one screen with two ways. A link to
 any git host goes to `GitRepo.clone` as it always did. Under it, `GitHubApi.reachable`
 lists the repositories of the account: for a GitHub sign-in the installations of the
@@ -161,6 +166,12 @@ the branch's tip; a link to the same repository's issue or pull request (`GitHub
 `Issue` location instead of the browser. *Files changed* fetches the pull request's head into the
 bare clone (`fetchPull`), and opens the existing `Changes` location from where it left its base to
 its head, as GitHub's *Files changed* does.
+
+The desktop draws the same pages: an `Issue` location is built by `DesktopRequests.document` from
+`ItemDocs.markdown`, and the lists and a pull request's files are in the sidebar (Chromium is a
+native window, so nothing can open over the viewer). A changed file opens as a `Diff` location from
+`FileCompare.ofChange`, and why a list cannot be read is `ItemsProblem`, both in `core` for the two
+apps.
 
 **Comment.** Every rendered element carries the source lines it came from
 (`data-line`, `data-line-end`). In comment mode a tap picks the innermost block (a
@@ -228,6 +239,10 @@ GitHub (above).
   carries no token.
 - The token is encrypted with a key that never leaves the Android Keystore, is excluded
   from backups, and is sent only to GitHub's own hosts ([ADR-0004](adr/0004-github-token-auth.md)).
+- On the desktop the token is kept by `DesktopVault`: on Windows encrypted with DPAPI
+  (`CryptProtectData`) for the user's Windows account, with a fixed entropy, so another program
+  of the same user cannot open it by a plain call; elsewhere (development and CI only) in a file
+  only its owner can read. It is written to a temporary file and moved into place.
 - *Sign in with GitHub* puts no secret in the app: the client id is public, the
   approval happens in the user's browser, the token lasts eight hours
   ([ADR-0006](adr/0006-github-app-sign-in.md)).

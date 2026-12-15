@@ -159,13 +159,27 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     // الموضع المعروض (ملف أو مقارنة) يُبنى طلبه خارج خيط الواجهة (قراءة من git) ثم يُعرض
     var settingsOpen by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(model.location, model.revision, model.state.settings, dark) {
+    var accountOpen by remember { mutableStateOf(false) }
+    // صفحة Issue أو Pull Request: تُقرأ من GitHub عند فتحها، وتُرسم من جديد كلما قُرئت
+    val issue = model.location as? Location.Issue
+    val issueView = issue?.let { model.github.view(it) }
+    var replying by remember(issue) { mutableStateOf(false) }
+    LaunchedEffect(issue) { issue?.let { model.github.loadItem(it.repoId, it.number) } }
+    LaunchedEffect(model.location, model.revision, model.state.settings, dark, issueView?.readAt, issueView?.error) {
         val loc = model.location ?: return@LaunchedEffect
         // المستودع مستودع الموضع المعروض: قد يكون تبويباً لمستودع غير المختار في القائمة
         val entry = model.state.repo(loc.repoId) ?: return@LaunchedEffect
         val repo = model.repoForId(entry.id) ?: return@LaunchedEffect
         val scrollY = model.tab?.current?.scrollY ?: 0
-        val spec = withContext(Dispatchers.IO) { DesktopRequests.build(model.state, entry, repo, loc, scrollY, dark, model.localFiles(entry.id)) }
+        val spec = withContext(Dispatchers.IO) {
+            if (loc is Location.Issue) {
+                val view = model.github.view(loc)
+                val text = view?.let { DesktopGitHub.page(it, entry) } ?: DesktopGitHub.waiting(loc, view?.error)
+                DesktopRequests.document(model.state, entry, repo, "#${loc.number}", text, (view?.readAt ?: 0).toString(), scrollY, dark)
+            } else {
+                DesktopRequests.build(model.state, entry, repo, loc, scrollY, dark, model.localFiles(entry.id))
+            }
+        }
         if (spec == null) {
             viewer.ui.error = "الملف غير موجود في هذه النسخة."
             return@LaunchedEffect
@@ -235,8 +249,11 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 else -> false
             }
         }) {
-            TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null, onSettings = { settingsOpen = true })
+            TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null, onSettings = { settingsOpen = true }) {
+                AccountButton(model) { accountOpen = true }
+            }
             if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings) { settingsOpen = false }
+            if (accountOpen) AccountDialog(model) { accountOpen = false }
             if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
             model.progress?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -257,7 +274,8 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 VerticalDivider()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     TabStrip(model)
-                    ViewerBar(
+                    if (issue != null) IssueBar(model, issue, replying) { replying = true }
+                    else ViewerBar(
                         model,
                         viewer.ui.stats,
                         change = viewer.ui.changeIndex to viewer.ui.changeTotal,
@@ -287,7 +305,11 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                         viewer.ui.error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
                     }
                 }
-                if (model.showHistory && model.location != null) {
+                if (issue != null && replying) {
+                    VerticalDivider()
+                    ReplyPane(model, issue, onOpenAccount = { accountOpen = true }, onClose = { replying = false }, Modifier.width(380.dp).fillMaxHeight())
+                }
+                if (model.showHistory && model.location != null && issue == null) {
                     VerticalDivider()
                     HistoryPane(model, Modifier.width(340.dp).fillMaxHeight())
                 }
@@ -302,7 +324,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
 }
 
 @Composable
-private fun TopBar(onAdd: (String) -> Unit, busy: Boolean, onSettings: () -> Unit) {
+private fun TopBar(onAdd: (String) -> Unit, busy: Boolean, onSettings: () -> Unit, account: @Composable () -> Unit) {
     var url by remember { mutableStateOf("") }
     val submit = {
         if (url.isNotBlank() && !busy) {
@@ -332,6 +354,7 @@ private fun TopBar(onAdd: (String) -> Unit, busy: Boolean, onSettings: () -> Uni
             },
         )
         Button(onClick = submit, enabled = !busy && url.isNotBlank()) { Text("استنساخ") }
+        account()
         IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "الإعدادات") }
     }
 }
@@ -387,6 +410,19 @@ private fun Sidebar(model: DesktopModel, modifier: Modifier) {
         HorizontalDivider()
         val entry = model.selected
         if (entry != null) {
+            // مستودع على GitHub: ملفاته، أو الـ Issues، أو الـ Pull Requests، أو ملفات Pull Request مفتوح
+            PaneChips(model)
+            when (model.github.paneFor(entry)) {
+                DesktopGitHub.Pane.ISSUES, DesktopGitHub.Pane.PULLS -> {
+                    ItemsPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.CHANGES -> {
+                    PullFilesPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.FILES -> {}
+            }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = model::up, enabled = model.dir.isNotEmpty() && !model.treeMode) { Icon(Icons.Filled.ArrowUpward, "المجلد الأعلى (Alt+↑)") }
                 val crumbs = listOf(entry.name).plus(model.dir.split('/').filter { it.isNotEmpty() }).joinToString(" / ")

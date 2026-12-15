@@ -141,12 +141,14 @@ class GitHubItemsTest {
         assertEquals(3, ordered[1].line)
 
         val page = ItemDocs.markdown(item, entries, remote, words) { "t$it" }
-        assertTrue(page, page.startsWith("# تحسين الدليل\n\n**مفتوح** · #7 · @ana · "))
-        assertTrue(page, page.contains("`feature` → `main` · 2 ملفات · +2 −1"))
+        // كل جزء من سطر الحال معزول باتجاهه: «#7» و«@ana» لا يتبادلان مكانيهما من اليمين
+        val i = ItemDocs::isolate
+        assertTrue(page, page.startsWith("# تحسين الدليل\n\n**مفتوح** · ${i("#7")} · ${i("@ana")} · "))
+        assertTrue(page, page.contains("${i("`feature` → `main`")} · ${i("2 ملفات")} · ${i("+2 −1")}"))
         // الإشارة إلى Issue رابط إليه في المستودع نفسه
         assertTrue(page, page.contains("يصلح [#3](https://github.com/team/handbook/issues/3) ويضيف ملفاً."))
-        assertTrue(page, page.contains("[`docs/guide.md:3`](https://github.com/team/handbook/blob/$head/docs/guide.md#L3)"))
-        assertTrue(page, page.contains("> **@ana** · "))
+        assertTrue(page, page.contains(i("[`docs/guide.md:3`](https://github.com/team/handbook/blob/$head/docs/guide.md#L3)")))
+        assertTrue(page, page.contains("> ${i("**@ana**")} · "))
         assertTrue(page, page.contains("✅ موافقة"))
     }
 
@@ -162,7 +164,7 @@ class GitHubItemsTest {
         assertEquals(0, fake.requests.count { it.path.endsWith("/reviews") })
         val page = ItemDocs.markdown(item, entries, remote, words) { "t" }
         assertTrue(page, page.contains("تنقصها **أمثلة**."))
-        assertTrue(page, page.contains("**@bob** · t\n\nسأضيفها"))
+        assertTrue(page, page.contains("${ItemDocs.isolate("**@bob**")} · ${ItemDocs.isolate("t")}\n\nسأضيفها"))
         val empty = ItemDocs.markdown(api().item(remote, 4), emptyList(), remote, words) { "t" }
         assertTrue(empty, empty.contains("**مغلق**"))
         assertTrue(empty, empty.contains("*لا وصف*"))
@@ -217,5 +219,31 @@ class GitHubItemsTest {
         // عنوان Markdown ورابط بمرساة لا يُمسّان
         assertEquals("# عنوان\n[x](#3)", ItemDocs.linkRefs("# عنوان\n[x](#3)", remote))
         assertEquals("العنوان \\*مهم\\* \\#1", ItemDocs.escape("العنوان *مهم* #1"))
+    }
+    @Test
+    fun whyAListCouldNotBeReadIsDecidedOnceForBothApps() {
+        fun e(kind: GitHubErrorKind, status: Int? = null) = GitHubException(kind, "x", status)
+        assertEquals(ItemsProblem.ISSUES_OFF, ItemsProblem.of(e(GitHubErrorKind.INVALID, 410), signedIn = true))
+        assertEquals(ItemsProblem.NETWORK, ItemsProblem.of(e(GitHubErrorKind.NETWORK), signedIn = false))
+        assertEquals(ItemsProblem.RATE_LIMITED, ItemsProblem.of(e(GitHubErrorKind.RATE_LIMITED), signedIn = true))
+        assertEquals(ItemsProblem.SIGN_IN_FOR_MORE, ItemsProblem.of(e(GitHubErrorKind.RATE_LIMITED), signedIn = false))
+        assertEquals(ItemsProblem.NO_ACCESS, ItemsProblem.of(e(GitHubErrorKind.NOT_FOUND, 404), signedIn = true))
+        assertEquals(ItemsProblem.SIGN_IN_TO_READ, ItemsProblem.of(e(GitHubErrorKind.NOT_FOUND, 404), signedIn = false))
+        assertEquals(ItemsProblem.OTHER, ItemsProblem.of(IllegalStateException(), signedIn = true))
+        // المستودع على GitHub وحده له Issues في التطبيق
+        val gh = RepoEntry("a", "handbook", "https://github.com/team/handbook.git", "main", "a", addedAt = 0, remote = remote)
+        val lab = RepoEntry("b", "handbook", "https://gitlab.com/team/handbook.git", "main", "b", addedAt = 0, remote = RemoteIdentity("gitlab.com", "team", "handbook"))
+        assertTrue(GitHubLinks.onGitHub(gh, GitHubEndpoints()))
+        assertFalse(GitHubLinks.onGitHub(lab, GitHubEndpoints()))
+    }
+
+    @Test
+    fun aChangedFileOpensAsAComparisonOfItsTwoVersions() {
+        val edited = FileChange(ChangeKind.MODIFIED, "a.md", "a.md")
+        val moved = FileChange(ChangeKind.RENAMED, "old/b.md", "b.md")
+        val gone = FileChange(ChangeKind.DELETED, "c.md", null)
+        assertEquals(Location.Diff("r", "a.md", "t", baseRev = "f", basePath = "a.md", baseLabel = "f1"), FileCompare.ofChange("r", edited, "f", "t", "f1"))
+        assertEquals("old/b.md", FileCompare.ofChange("r", moved, "f", "t", null).basePath)
+        assertEquals(Location.Diff("r", "c.md", "t", baseRev = "f", basePath = "c.md", deleted = true), FileCompare.ofChange("r", gone, "f", "t", null))
     }
 }

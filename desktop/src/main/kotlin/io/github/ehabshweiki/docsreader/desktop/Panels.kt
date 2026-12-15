@@ -68,6 +68,7 @@ import kotlinx.coroutines.delay
 fun tabTitle(location: Location): String = when (location) {
     is Location.File -> location.path.substringAfterLast('/')
     is Location.Diff -> "⇄ " + location.path.substringAfterLast('/')
+    is Location.Issue -> "#${location.number}"
     else -> ""
 }
 

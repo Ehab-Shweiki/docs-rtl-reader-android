@@ -36,4 +36,8 @@ object DesktopRequests {
     /** يُستدعى خارج خيط الواجهة: يقرأ من git. */
     fun build(state: AppState, entry: RepoEntry, repo: GitRepo, location: Location, scrollY: Int = 0, dark: Boolean = false, local: LocalFiles? = null): ViewerSpec? =
         ViewerRequests.build(state, repo, entry, location, scrollY, labels, ChromiumViewer.rawBase(entry.id), dark, local)
+
+    /** صفحة Issue أو Pull Request يكتبها التطبيق ([io.github.ehabshweiki.docsreader.core.ItemDocs])، بنصها. */
+    fun document(state: AppState, entry: RepoEntry, repo: GitRepo, path: String, text: String, version: String, scrollY: Int = 0, dark: Boolean = false): ViewerSpec? =
+        ViewerRequests.document(state, repo, entry, path, text, version, scrollY, labels, ChromiumViewer.rawBase(entry.id), dark)
 }

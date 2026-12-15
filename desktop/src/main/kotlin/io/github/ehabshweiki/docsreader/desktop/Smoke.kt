@@ -110,7 +110,7 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
                         if (type != "scroll") println("SMOKE message $type")
                         when (type) {
                             // الملف المطلوب وحده: README يُفتح أولاً حين يُختار المستودع
-                            "rendered" -> if ((model.shownPath == path || phase == 5) && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
+                            "rendered" -> if ((model.shownPath == path || phase == 5 || phase == 9) && message["token"]?.jsonPrimitive?.intOrNull == v.token) v.run(PROBE)
                             "probe-select" -> println("SMOKE select $message")
                             "probe-dots" -> println("SMOKE change {\"index\":${v.ui.changeIndex},\"total\":${v.ui.changeTotal},\"dots\":${message["dots"]},\"current\":${message["current"]}}")
                             "probe-notes" -> {
@@ -120,14 +120,31 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
                                 thread {
                                     Thread.sleep(400)
                                     shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-notes." + out.extension)) } }
-                                    SwingUtilities.invokeLater { exitApplication() }
+                                    // رمز GitHub يُحفظ ويُقرأ: في ويندوز مشفَّراً بـ DPAPI، فلا يُرى نصه في الملف
+                                    println("SMOKE vault ${vaultCheck(File(temp, "vault-check.bin"))}")
+                                    // صفحة Issue في العارض كما تُقرأ من GitHub (بلا شبكة: محفوظة مسبقاً)
+                                    runBlocking(Dispatchers.Main) {
+                                        v.ui.tappedNotes = emptyList()
+                                        val loc = io.github.ehabshweiki.docsreader.core.Location.Issue(model.selectedId!!, 7)
+                                        model.github.keep(loc, DesktopGitHub.ItemView(item = SMOKE_ISSUE, readAt = System.currentTimeMillis()))
+                                        phase = 9
+                                        model.navigate(loc)
+                                    }
                                 }
                             }
                             "error" -> {
                                 println("SMOKE error $message")
                                 exitApplication()
                             }
-                            "probe" -> if (phase == 0) {
+                            "probe" -> if (phase == 9) {
+                                phase = 10
+                                println("SMOKE issue $message")
+                                thread {
+                                    Thread.sleep(400)
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-issue." + out.extension)) } }
+                                    SwingUtilities.invokeLater { exitApplication() }
+                                }
+                            } else if (phase == 0) {
                                 println("SMOKE $message")
                                 // كلمة من أول الملف (أربعة أحرف فأكثر) يُبحث عنها في المرحلة 2
                                 word = message["text"]?.jsonPrimitive?.contentOrNull?.split(Regex("[^\\p{L}\\p{N}]+"))?.firstOrNull { it.length >= 4 }
@@ -300,6 +317,34 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
         Chromium.dispose()
         temp.deleteRecursively()
         return code
+    }
+
+    /** Issue يُرسم في الفحص: عنوانه بحروف لاتينية ليُطابَق في سجلّ ويندوز مهما كان ترميزه. */
+    private val SMOKE_ISSUE = io.github.ehabshweiki.docsreader.core.GitHubItem(
+        number = 7,
+        pull = false,
+        title = "Smoke issue page",
+        body = "نص الـ Issue: **عريض** و`code`.",
+        author = "octocat",
+        createdAt = 1_700_000_000_000,
+        updatedAt = 1_700_000_000_000,
+        url = "https://github.com/example/example/issues/7",
+        state = io.github.ehabshweiki.docsreader.core.ItemState.OPEN,
+        comments = 0,
+        labels = listOf("docs"),
+    )
+
+    /** يحفظ رمزاً تجريبياً ثم يقرؤه، ويبلّغ هل ظهر نصه في الملف وهل التشفير تشفير ويندوز. */
+    fun vaultCheck(file: File): String {
+        val secret = "smoke-token-" + System.nanoTime()
+        val vault = DesktopVault(file)
+        val back = runCatching {
+            vault.save(secret)
+            vault.load()
+        }.getOrElse { e -> return "{\"error\":\"${e.javaClass.simpleName}\"}" }
+        val plain = String(file.readBytes(), Charsets.ISO_8859_1).contains(secret)
+        vault.clear()
+        return "{\"roundTrip\":${back == secret},\"plain\":$plain,\"windows\":${DesktopVault.isWindows()},\"cleared\":${!file.exists()}}"
     }
 
     private fun capture(window: java.awt.Window, out: File) {

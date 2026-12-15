@@ -12,6 +12,15 @@ import io.github.ehabshweiki.docsreader.core.FileCompare
 import io.github.ehabshweiki.docsreader.core.FileHistory
 import io.github.ehabshweiki.docsreader.core.FileKind
 import io.github.ehabshweiki.docsreader.core.FileTree
+import io.github.ehabshweiki.docsreader.core.GitErrorKind
+import io.github.ehabshweiki.docsreader.core.GitHubApi
+import io.github.ehabshweiki.docsreader.core.GitHubAuth
+import io.github.ehabshweiki.docsreader.core.GitHubEndpoints
+import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
+import io.github.ehabshweiki.docsreader.core.GitHubException
+import io.github.ehabshweiki.docsreader.core.GitHubSession
+import io.github.ehabshweiki.docsreader.core.gitErrorKind
+import io.github.ehabshweiki.docsreader.core.withGit
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.LocalEntry
 import io.github.ehabshweiki.docsreader.core.LocalFiles
@@ -75,6 +84,48 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         private set
     private val opened = ConcurrentHashMap<String, GitRepo>()
 
+    // ───── حساب GitHub (P5.3) ─────
+
+    /** GitHub الحقيقي؛ الطلبات وما يُرسل إليه الرمز كما في أندرويد. */
+    val endpoints = GitHubEndpoints()
+
+    /** الرمز الحالي: من [DesktopVault] (DPAPI في ويندوز)، ويتجدد قبل انتهائه إن كان دخولاً بتطبيق GitHub. */
+    val session = GitHubSession(DesktopVault.at(base), { DesktopBuild.clientId?.let { GitHubAuth(it, endpoints) } })
+
+    /** الحساب، والـ Issues والـ Pull Requests. */
+    val github = DesktopGitHub(this)
+
+    /**
+     * طلب إلى GitHub بالحساب: رمز رُفض قبل موعده يُجدَّد ويُعاد الطلب مرة. null إن لم يكن دخول. لا يُستدعى من
+     * خيط الواجهة. رمز رُفض نهائياً يُخرج الحساب، كما في أندرويد.
+     */
+    fun <T> withGitHub(block: (GitHubApi) -> T): Result<T>? {
+        val token = session.token() ?: return null
+        val first = runCatching { block(GitHubApi(token, endpoints)) }
+        if ((first.exceptionOrNull() as? GitHubException)?.kind != GitHubErrorKind.UNAUTHORIZED) return first
+        val fresh = session.renewAfterRejection(token)
+        if (fresh == null) {
+            SwingUtilities.invokeLater { if (state.account != null) signedOutByGitHub() }
+            return first
+        }
+        return runCatching { block(GitHubApi(fresh, endpoints)) }
+    }
+
+    private fun signedOutByGitHub() {
+        updateState { it.copy(account = null) }
+        session.clear()
+        message = "انتهى الدخول إلى GitHub؛ يلزم الدخول من جديد."
+    }
+
+    /** ما يُقال حين يفشل استنساخ أو تحديث: ما يستطيع المستخدم فعله، لا نص الاستثناء. */
+    fun gitFailure(e: Throwable): String = when (gitErrorKind(e)) {
+        GitErrorKind.AUTH, GitErrorKind.NOT_FOUND ->
+            if (state.account == null) "المستودع غير موجود، أو خاص: فتحه يحتاج تسجيل الدخول إلى GitHub (زر الحساب في الأعلى)."
+            else "المستودع غير موجود، أو أن حساب GitHub لا يشمله: يُختار من «المستودعات التي يصل إليها التطبيق» في نافذة الحساب."
+        GitErrorKind.NETWORK -> "لا يوجد اتصال بالخادم."
+        GitErrorKind.OTHER -> "فشلت العملية: ${e.message ?: e.javaClass.simpleName}"
+    }
+
     /** التبويبات المفتوحة، لكلٍّ رجوعه وتقدّمه. تُحفظ مع الحالة، فتعود كما كانت عند فتح التطبيق. */
     var workspace by mutableStateOf(restore(state))
         private set
@@ -127,7 +178,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     private var readChecked: Location? = null
     /** وصف عملية جارية (استنساخ)؛ null إن لم توجد. */
     var progress by mutableStateOf<String?>(null)
-        private set
+        internal set
     var message by mutableStateOf<String?>(null)
     /** يزيد بعد كل تحديث جاء بجديد، فيُعاد رسم المعروض من رأس الفرع الجديد ولو بقي موضعه كما هو. */
     var revision by mutableStateOf(0)
@@ -170,6 +221,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         if (restored != null) followTab() else selectedId?.let { select(it) }
     }
 
+    fun updateState(f: (AppState) -> AppState) = update(f)
+
     private fun update(f: (AppState) -> AppState) {
         state = f(state)
         store.save(state)
@@ -205,7 +258,11 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         progress = "يُستنسخ ${entry.name}…"
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val repo = GitRepo.clone(url, RepoStorage.gitDir(base, entry), monitor = Progress { p -> SwingUtilities.invokeLater { progress = "يُستنسخ ${entry.name}: $p" } })
+                // المستودع الخاص على GitHub: بالرمز الحالي، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
+                val repo = session.withGit(url, endpoints, session.token()) { creds ->
+                    RepoStorage.gitDir(base, entry).deleteRecursively()
+                    GitRepo.clone(url, RepoStorage.gitDir(base, entry), credentials = creds, monitor = Progress { p -> SwingUtilities.invokeLater { progress = "يُستنسخ ${entry.name}: $p" } })
+                }
                 repo to (repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty())
             }
         }
@@ -214,13 +271,16 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             opened[id] = repo
             update { it.copy(repos = it.repos + entry.copy(branch = branch, lastFetchedAt = System.currentTimeMillis())) }
             select(id)
-        }.onFailure { message = "تعذّر الاستنساخ: ${it.message ?: it.javaClass.simpleName}" }
+        }.onFailure {
+            RepoStorage.gitDir(base, entry).deleteRecursively()
+            message = "تعذّر الاستنساخ: " + gitFailure(it)
+        }
     }
 
     /**
      * يجلب جديد المستودع المختار، كزر «تحديث» في أندرويد وبسجلّ التحديث نفسه ([GitRepo.updateRecord]).
-     * إن جاء بجديد أُعيد رسم المعروض، فيظهر شريط «تغيّر منذ قرأته» لملف تغيّر. المستودع الخاص يحتاج
-     * حساب GitHub، وهو في P5.3.
+     * إن جاء بجديد أُعيد رسم المعروض، فيظهر شريط «تغيّر منذ قرأته» لملف تغيّر. المستودع الخاص يُحدَّث
+     * بحساب GitHub.
      */
     suspend fun update() {
         val entry = selected ?: return
@@ -229,7 +289,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         progress = "يُحدَّث ${entry.name}…"
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val updates = repo.fetch(monitor = Progress { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${entry.name}: $p" } })
+                val updates = session.withGit(entry.url, endpoints, session.token()) { creds ->
+                    repo.fetch(credentials = creds, monitor = Progress { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${entry.name}: $p" } })
+                }
                 repo.updateRecord(updates, entry.branch, entry.lastUpdate, System.currentTimeMillis(), unseen = false)
             }
         }
@@ -247,7 +309,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             readChecked = null
             if (showHistory) loadHistory()
             revision++
-        }.onFailure { message = "تعذّر التحديث: ${it.message ?: it.javaClass.simpleName}" }
+        }.onFailure { message = "تعذّر التحديث: " + gitFailure(it) }
     }
 
     /** يحذف المستودع من القائمة ومن القرص. */
@@ -852,11 +914,14 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
                     open(path, str("anchor"), target["line"]?.jsonPrimitive?.intOrNull)
                 }
             }
-            "external" -> str("url")?.let(::browse)
+            "external" -> str("url")?.let { url ->
+                // Issue أو Pull Request في المستودع نفسه: صفحته في التطبيق
+                github.itemLink(url)?.let(::navigate) ?: browse(url)
+            }
         }
     }
 
-    private fun browse(url: String) {
+    fun browse(url: String) {
         runCatching {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) Desktop.getDesktop().browse(URI(url))
             else message = url
@@ -891,12 +956,12 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
         private fun newTabId() = UUID.randomUUID().toString().take(8)
 
-        /** التبويبات المحفوظة التي يستطيع سطح المكتب عرضها: ملفات ومقارنات لمستودعات ما زالت في القائمة. */
+        /** التبويبات المحفوظة التي يستطيع سطح المكتب عرضها: ملفات ومقارنات وصفحات GitHub لمستودعات ما زالت في القائمة. */
         fun restore(s: AppState): Workspace {
             val tabs = s.workspace.tabs.filter { t ->
                 t.entries.isNotEmpty() && t.entries.all { e ->
                     val l = e.location
-                    (l is Location.File || l is Location.Diff) && s.repo(l.repoId) != null
+                    (l is Location.File || l is Location.Diff || l is Location.Issue) && s.repo(l.repoId) != null
                 }
             }
             return if (tabs.isEmpty()) Workspace() else Workspace(tabs, s.workspace.active.coerceIn(0, tabs.lastIndex))

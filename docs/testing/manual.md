@@ -852,3 +852,25 @@ The calls, the page and its links were checked against a fake GitHub and in Chro
 | MT-420 | In a file, a long press on a link to an issue of the same repository, then a tap on it | The menu offers *Open*, *Open in a new tab*, *Open in browser*, *Copy link*; a tap opens its page in the app; a link to another repository opens the browser | not run |
 | MT-421 | Signed out, a private repository's *Issues*; then many lists in a row | *Not found, or the repository is private: …*; if GitHub's limit without an account is reached, a message saying signing in raises it | not run |
 | MT-422 | ⋮ → *Open on GitHub* on a list and on a page; ↻ | The browser opens the same list (with its filter) or the same page; ↻ reads it again | not run |
+
+## The desktop app: GitHub, issues and pull requests (P5.3)
+
+On Windows, from the MSI of the `desktop` job, with the owner's GitHub account and a private
+repository. The token kept and read back, an issue page and the panels were checked by the smoke run
+and offscreen ([report](reports/2026-12-15-p5.3.md)); with the real GitHub and the owner's account they are
+**not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-423 | *الدخول إلى GitHub* in the top bar, then *الدخول بحساب GitHub* | A short code; *نسخ الرمز وفتح GitHub* copies it and opens `github.com/login/device`; after the approval the window shows the account and the button shows `@login` | not run |
+| MT-424 | Close the app and open it again; open `%LOCALAPPDATA%\DocsRtlReader\account.bin` in Notepad | Still signed in; the file holds no readable token | not run |
+| MT-425 | Sign out, then sign in with a personal access token; then with a wrong one | `@login` with the right token; a message, not a crash, with the wrong one | not run |
+| MT-426 | In the account window: the repositories the app reaches | Each with 🔒 when private and its description; *استنساخ* clones it and closes the window; an added one says *مضاف*; *اختيارها على GitHub ↗* opens the app's installation page | not run |
+| MT-427 | F5 on a private repository; then sign out and clone another private one | The update fetches; signed out, the clone fails with a message that says to sign in | not run |
+| MT-428 | Select a repository on GitHub: *Issues*, then *PRs*, *المغلق*, a word and Enter, *عرض المزيد*, ↻, ↗ | The list in the sidebar with state, number, author, update, comments and labels; each choice reads its list; ↗ opens the same list on GitHub. A repository not on GitHub shows no chips | not run |
+| MT-429 | Click an issue written in Arabic; Ctrl+click another; Alt+← | Its page in the viewer, right to left, the tab named `#N`, its state and title in the bar; the other opens in a new tab; Back returns to what was shown before | not run |
+| MT-430 | On a pull request: *الملفات المتغيرة (N)*; click a file; → in the sidebar | A progress line while its branch is fetched, then its files with their kind and +/− in the sidebar; a file opens as a comparison with the base branch; → returns to the list | not run |
+| MT-431 | *رد* signed out; then signed in: write a reply and *إرسال* | Signed out: a note and a sign-in button; signed in: *أُرسل الرد.*, the page read again with the reply at its end, and github.com shows it | not run |
+| MT-432 | In a file, a link to an issue of the same repository; a link to another repository | The first opens its page in the app; the second opens the browser | not run |
+| MT-433 | Close the app with an issue's tab open, and open it again | The tab comes back and its page is read again | not run |
+| MT-434 | *الخروج من GitHub* | The message says the token was deleted from this computer; `account.bin` is gone; a public repository's lists are still read | not run |

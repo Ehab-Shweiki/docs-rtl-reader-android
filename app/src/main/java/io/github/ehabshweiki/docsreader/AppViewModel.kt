@@ -37,6 +37,7 @@ import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.GitHubItem
 import io.github.ehabshweiki.docsreader.core.GitHubLinks
 import io.github.ehabshweiki.docsreader.core.ItemEntry
+import io.github.ehabshweiki.docsreader.core.ItemsProblem
 import io.github.ehabshweiki.docsreader.core.withGit
 import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.Location
@@ -492,7 +493,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun itemKey(repoId: String, number: Int) = "$repoId#$number"
 
     /** المستودع على GitHub (أو على الخادم الوهمي في نسخة الاختبار): له Issues وPull Requests. */
-    fun onGitHub(entry: RepoEntry): Boolean = entry.remote != null && GitCredentials.forUrl(entry.url, "-", endpoints) != null
+    fun onGitHub(entry: RepoEntry): Boolean = GitHubLinks.onGitHub(entry, endpoints)
 
     /** أساس صفحات GitHub في المتصفح. */
     val gitHubWeb: String get() = endpoints.loginBase
@@ -501,18 +502,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun <T> withGitHubOrPublic(block: (GitHubApi) -> T): Result<T> =
         withGitHub(block) ?: runCatching { block(GitHubApi("", endpoints)) }
 
-    private fun itemsError(e: Throwable?): String {
-        val g = e as? GitHubException
-        val signedIn = _state.value.account != null
-        return when {
-            g == null -> str(R.string.error_generic, e?.message ?: e?.javaClass?.simpleName.orEmpty())
-            g.status == 410 -> str(R.string.gh_issues_disabled)
-            g.kind == GitHubErrorKind.NETWORK -> str(R.string.error_network)
-            g.kind == GitHubErrorKind.RATE_LIMITED -> str(if (signedIn) R.string.error_rate_limited else R.string.gh_limited_sign_in)
-            g.kind == GitHubErrorKind.NOT_FOUND || g.kind == GitHubErrorKind.FORBIDDEN || g.kind == GitHubErrorKind.UNAUTHORIZED ->
-                str(if (signedIn) R.string.gh_no_access else R.string.gh_sign_in_to_read)
-            else -> str(R.string.error_generic, g.message.orEmpty())
-        }
+    private fun itemsError(e: Throwable?): String = when (ItemsProblem.of(e, signedIn = _state.value.account != null)) {
+        ItemsProblem.ISSUES_OFF -> str(R.string.gh_issues_disabled)
+        ItemsProblem.NETWORK -> str(R.string.error_network)
+        ItemsProblem.RATE_LIMITED -> str(R.string.error_rate_limited)
+        ItemsProblem.SIGN_IN_FOR_MORE -> str(R.string.gh_limited_sign_in)
+        ItemsProblem.NO_ACCESS -> str(R.string.gh_no_access)
+        ItemsProblem.SIGN_IN_TO_READ -> str(R.string.gh_sign_in_to_read)
+        ItemsProblem.OTHER -> str(R.string.error_generic, e?.message ?: e?.javaClass?.simpleName.orEmpty())
     }
 
     /** يقرأ أول صفحة من القائمة (أو التالية بـ [more]). ما قُرئ يبقى حتى يُطلب من جديد ([force]). */

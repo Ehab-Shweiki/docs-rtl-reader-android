@@ -3,7 +3,9 @@
 # أو لم ينتقل إلى أولها ولم تظهر نقاطها بجانب شريط التمرير،
 # ثم يبحث في النص عن كلمة منه ويفتح سطرها، ويفشل إن لم يجد البحث داخل الملف تطابقاً،
 # ثم يصدّره صفحة HTML وينسخه ملفاً محلياً يعرضه في الشجرة، ويفشل إن لم تكتمل الصفحة أو لم يُرسم الملف المحلي،
-# ثم يعود إلى الملف ويكتب ملاحظة سريعة على كلمة يظلّلها، ويفشل إن لم تُحفظ أو لم تُرسم على عبارتها.
+# ثم يعود إلى الملف ويكتب ملاحظة سريعة على كلمة يظلّلها، ويفشل إن لم تُحفظ أو لم تُرسم على عبارتها،
+# ثم يحفظ رمزاً تجريبياً لـ GitHub ويقرؤه، ويفشل إن لم يعد كما هو أو ظهر نصه في الملف (DPAPI)،
+# ثم يعرض صفحة Issue في العارض، ويفشل إن لم تُرسم من اليمين بعنوانها.
 # الطريقة في desktop/src/main/kotlin/.../Smoke.kt
 param(
     [string]$Path = "README.md",
@@ -62,4 +64,16 @@ if ($find) {
         Write-Host "::error::the quick note was not saved or drawn: $notes"; exit 1
     }
     Write-Host "ok: $notes"
+    # رمز GitHub مشفَّراً بحساب ويندوز: يعود كما هو، ولا يُرى نصه في الملف
+    $vault = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE vault \{' } | Select-Object -Last 1
+    if (-not $vault -or $vault -notmatch '"roundTrip":true' -or $vault -notmatch '"plain":false' -or $vault -notmatch '"windows":true' -or $vault -notmatch '"cleared":true') {
+        Write-Host "::error::the GitHub token was not kept encrypted: $vault"; exit 1
+    }
+    Write-Host "ok: $vault"
+    # صفحة Issue: عنوانها أول عنوان فيها، ومن اليمين إلى اليسار
+    $issue = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE issue \{' } | Select-Object -Last 1
+    if (-not $issue -or $issue -notmatch '"direction":"rtl"' -or $issue -notmatch 'Smoke issue page' -or $issue -notmatch '"width":[1-9]') {
+        Write-Host "::error::the issue page was not drawn: $issue"; exit 1
+    }
+    Write-Host "ok: $issue"
 }

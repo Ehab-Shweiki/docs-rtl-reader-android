@@ -48,6 +48,17 @@ object FileCompare {
         )
     }
 
+    /**
+     * ملف تغيّر بين نسختين ([from] إلى [to]) مفتوحاً مقارنةً، كما في قائمة «الملفات المتغيرة» لتحديث أو
+     * لـ Pull Request: المحذوف يُقارَن بما كان، والمنقول بمساره القديم. [from] null: لا أصل (أول commit).
+     */
+    fun ofChange(repoId: String, change: FileChange, from: String?, to: String, baseLabel: String?): Location.Diff =
+        if (change.kind == ChangeKind.DELETED) {
+            Location.Diff(repoId, change.path, to, baseRev = from, basePath = change.path, baseLabel = baseLabel, deleted = true)
+        } else {
+            Location.Diff(repoId, change.path, to, baseRev = from, basePath = change.oldPath ?: change.path, baseLabel = baseLabel)
+        }
+
     /** الجهتان مبدّلتان: الأصل يصير الجهة الجديدة. لمقارنة ملفين ([Location.Diff.files]) وحدها. */
     fun swap(d: Location.Diff, branch: String): Location.Diff? {
         if (!d.files) return null

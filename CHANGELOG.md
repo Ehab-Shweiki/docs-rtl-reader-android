@@ -6,6 +6,19 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.3 GitHub on the desktop, first part
+
+- **Sign in with GitHub on the desktop**: a button in the top bar; the short code is copied and
+  GitHub opens in the browser. A personal access token works too.
+- The token is kept **encrypted for the Windows account** (DPAPI).
+- The account's repositories, **private ones included**, cloned with one click and updated with the
+  account.
+- The repository's **issues and pull requests** in the sidebar: open or closed, searched, each
+  opened as a page in a tab, a reply written beside it, a pull request's changed files opened as
+  comparisons.
+- Fix (both apps): the state line of an issue page kept the order of its parts in a right-to-left
+  line (`@name` was drawn as `name@`).
+
 ### P4.26 The repository on GitHub, its issues and pull requests, in the app
 
 - At the root of a repository on GitHub, and in its ⋮: **Issues**, **Pull requests** and
