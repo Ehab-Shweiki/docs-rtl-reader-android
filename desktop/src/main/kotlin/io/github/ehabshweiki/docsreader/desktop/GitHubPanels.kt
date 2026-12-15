@@ -1,5 +1,7 @@
 package io.github.ehabshweiki.docsreader.desktop
 
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -290,7 +292,16 @@ fun ItemsPane(model: DesktopModel, modifier: Modifier) {
             )
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.number }) { item ->
-                    ItemRow(item, selected = item.number == shown) { gh.openItem(item.number, newTab = ctrl()) }
+                    ContextMenuArea(items = {
+                        listOf(
+                            ContextMenuItem("فتح") { gh.openItem(item.number) },
+                            ContextMenuItem("فتح في تبويب جديد") { gh.openItem(item.number, newTab = true) },
+                            ContextMenuItem("فتح على GitHub") { model.browse(item.url) },
+                            ContextMenuItem("نسخ الرابط") { copy(item.url) },
+                        )
+                    }) {
+                        ItemRow(item, selected = item.number == shown) { gh.openItem(item.number, newTab = ctrl()) }
+                    }
                     HorizontalDivider()
                 }
                 if (view?.error != null) item { Message(view.error) { scope.launch { gh.loadList(more = true) } } }
@@ -373,15 +384,25 @@ fun PullFilesPane(model: DesktopModel, modifier: Modifier) {
             }
         }
         val shown = (model.location as? Location.Diff)?.takeIf { it.rev == p.to }?.path
-        ChangedFilesList(p.files, shown) { f -> gh.openPullFile(f, newTab = ctrl()) }
+        ChangedFilesList(p.files, shown, onNewTab = { f -> gh.openPullFile(f, newTab = true) }) { f -> gh.openPullFile(f, newTab = ctrl()) }
     }
 }
 
-/** ملفات تغيّرت بين نسختين: علامة نوع التغيير، والمسار، وأعداد السطور؛ نقرة تفتح الملف مقارنةً. */
+/**
+ * ملفات تغيّرت بين نسختين: علامة نوع التغيير، والمسار، وأعداد السطور؛ نقرة تفتح الملف مقارنةً، والنقر الأيمن
+ * قائمة فيها فتحه في تبويب جديد ([onNewTab]) ونسخ مساره.
+ */
 @Composable
-fun ChangedFilesList(files: List<FileChange>, shown: String?, onOpen: (FileChange) -> Unit) {
+fun ChangedFilesList(files: List<FileChange>, shown: String?, onNewTab: ((FileChange) -> Unit)? = null, onOpen: (FileChange) -> Unit) {
     LazyColumn(Modifier.fillMaxSize()) {
         items(files, key = { it.path }) { f ->
+            ContextMenuArea(items = {
+                buildList {
+                    add(ContextMenuItem("فتح") { onOpen(f) })
+                    onNewTab?.let { add(ContextMenuItem("فتح في تبويب جديد") { it(f) }) }
+                    add(ContextMenuItem("نسخ المسار") { copy(f.path) })
+                }
+            }) {
             Row(
                 Modifier.fillMaxWidth()
                     .background(if (f.path == shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
@@ -401,6 +422,7 @@ fun ChangedFilesList(files: List<FileChange>, shown: String?, onOpen: (FileChang
                 if (f.added != null || f.removed != null) {
                     Text("+${f.added ?: 0} −${f.removed ?: 0}", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
             }
         }
     }
@@ -425,7 +447,7 @@ fun UpdateFilesPane(model: DesktopModel, modifier: Modifier) {
             }
         }
         val shown = (model.location as? Location.Diff)?.takeIf { it.rev == u.to && it.repoId == u.repoId }?.path
-        ChangedFilesList(u.files, shown) { f -> model.openUpdateFile(f, newTab = ctrl()) }
+        ChangedFilesList(u.files, shown, onNewTab = { f -> model.openUpdateFile(f, newTab = true) }) { f -> model.openUpdateFile(f, newTab = ctrl()) }
     }
 }
 

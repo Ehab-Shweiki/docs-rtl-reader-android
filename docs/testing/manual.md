@@ -921,3 +921,30 @@ GitHub. The check, what it tells and the list it opens were checked by the smoke
 | MT-459 | The window open on the repository when a check finds news | The message bar says the same, with *عرض*; the folder's list shows the new files; the file shown stays as it was until opened again | not run |
 | MT-460 | The network off during a check, then on | No notification and no error; the next check fetches | not run |
 | MT-461 | *التحديث في الخلفية* off, then close the window | The app quits; no icon stays | not run |
+
+## The desktop app: keyboard and mouse (P5.5)
+
+On Windows, from the MSI of the `desktop` job. The table of shortcuts, the link's menu, the widths and
+the drag were checked by JVM tests and by the smoke run ([report](reports/2026-12-15-p5.5.md)); the keys with a
+person, and the menus as Windows draws them, are **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-462 | F1; also ⚙ → *لوحة المفاتيح والفأرة (F1)* | A dialog lists every action with its keys, left to right, and what the mouse does | not run |
+| MT-463 | Click a paragraph in the viewer, then Ctrl+L; click it again, then Ctrl+P, then Ctrl+Shift+F | The cursor goes to the link field; then to the search of the folder, *الأسماء* chosen; then *النص* chosen, even when the sidebar showed the issues | not run |
+| MT-464 | With the focus in the viewer, then in the sidebar: Alt+←, Alt+→, Alt+↑, F5, Ctrl+T, Ctrl+Tab, Ctrl+PgDn, Ctrl+Shift+Tab, Ctrl+W | Back, forward, the parent folder, an update; a new tab, the next and the previous tab, the tab closed; the same from both places | not run |
+| MT-465 | Ctrl+=, Ctrl+- (and + and - of the number pad), Ctrl+0, with the focus in the viewer | The text grows, shrinks, then returns to 16; ⚙ shows the same size | not run |
+| MT-466 | Ctrl+H, Ctrl+Shift+E, Ctrl+S, Ctrl+, | The history pane opens and closes; the tree and the folder's list switch; the export dialog; the settings | not run |
+| MT-467 | Select a phrase in the viewer, Ctrl+Shift+N; then Ctrl+Shift+M twice | The note pane opens on the phrase; comment mode starts, then ends | not run |
+| MT-468 | In the viewer: Ctrl+F, F3, Escape; in a comparison F7 and Shift+F7 | As before: the find bar, its next match, closed; the next and the previous change | not run |
+| MT-469 | Type Arabic and Latin text in the link field and in a comment; Ctrl+C, Ctrl+V and Ctrl+A in them | Typed as pressed; copy, paste and select all work; no shortcut starts while letters are typed | not run |
+| MT-470 | Right click a link to a file of the repository in the viewer | A menu at the pointer, its path on top: *فتح*, *فتح في تبويب جديد*, *مقارنة الملف المفتوح به*, *نسخ المسار*; each does what it says | not run |
+| MT-471 | Right click a link to a web page; then a link to an issue of the same repository | *فتح في المتصفح* and *نسخ الرابط*; for the issue also *فتح* and *فتح في تبويب جديد*, in the app | not run |
+| MT-472 | Ctrl+click a link to a file; middle click another | Each opens in a new tab; a web page opens in the browser | not run |
+| MT-473 | Select text in the viewer and right click it; right click empty space in it | Only *نسخ*, which copies it; nothing for empty space (no back, reload or view source) | not run |
+| MT-474 | Right click a file and a folder in the folder's list, in the tree and in the search results (names and text) | For a file: *فتح*, *فتح في تبويب جديد*, *مقارنة الملف المفتوح به* (when a file is shown), *نسخ المسار*; for a folder: *فتح* (or *طيّ*) and *نسخ المسار*; a local file also *حذف الملف المحلي…* | not run |
+| MT-475 | Right click a repository in the list | *تحديث*, *فتح على GitHub* (for one on GitHub), *نسخ رابط المستودع*, *فتح مجلد النسخة على الجهاز* (the Explorer opens it), *حذف المستودع* | not run |
+| MT-476 | Right click a tab; a commit in the history; a file in a pull request's or an update's list; an issue in the list | The tab: *إغلاق التبويب*, *إغلاق التبويبات الأخرى*, *تكرار التبويب*, *نسخ المسار*; the commit: the comparisons, *عرض هذه النسخة*, *نسخ معرّف الـ commit*; the file: *فتح*, *فتح في تبويب جديد*, *نسخ المسار*; the issue: *فتح*, *فتح في تبويب جديد*, *فتح على GitHub*, *نسخ الرابط* | not run |
+| MT-477 | Drag the edge between the sidebar and the viewer; then between the viewer and the history, the comment pane and the notes pane | The pointer shows ↔ over it; the pane follows the drag, not narrower or wider than its limits; the viewer keeps room | not run |
+| MT-478 | Quit and start the app; resize the window, quit and start; maximize it, quit and start | The widths are as they were left; the window comes back at its size, or maximized | not run |
+| MT-479 | The dark theme: open a right-click menu and the link's menu | The menus take the theme's colours | not run |

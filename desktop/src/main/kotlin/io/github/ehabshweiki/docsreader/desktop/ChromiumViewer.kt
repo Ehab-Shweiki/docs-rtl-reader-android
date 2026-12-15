@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -31,6 +32,11 @@ import org.cef.browser.CefFrame
 import org.cef.browser.CefMessageRouter
 import org.cef.callback.CefCallback
 import org.cef.callback.CefQueryCallback
+import org.cef.callback.CefContextMenuParams
+import org.cef.callback.CefMenuModel
+import org.cef.handler.CefContextMenuHandlerAdapter
+import org.cef.handler.CefKeyboardHandler
+import org.cef.handler.CefKeyboardHandlerAdapter
 import org.cef.handler.CefMessageRouterHandlerAdapter
 import org.cef.handler.CefRequestHandlerAdapter
 import org.cef.handler.CefResourceHandler
@@ -38,6 +44,7 @@ import org.cef.handler.CefResourceHandlerAdapter
 import org.cef.handler.CefResourceRequestHandler
 import org.cef.handler.CefResourceRequestHandlerAdapter
 import org.cef.misc.BoolRef
+import org.cef.misc.EventFlags
 import org.cef.misc.IntRef
 import org.cef.misc.StringRef
 import org.cef.network.CefRequest
@@ -216,8 +223,14 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
     interface Host {
         fun repoForId(id: String): GitRepo?
 
-        /** رابط في الصفحة: هدف داخل المستودع أو خارجه، كما يفهمه العارض (paths.ts). */
-        fun onLink(target: JsonObject)
+        /**
+         * رابط في الصفحة: هدف داخل المستودع أو خارجه، كما يفهمه العارض (paths.ts). [newTab]: بـ Ctrl+نقرة
+         * أو بالزر الأوسط، في تبويب جديد.
+         */
+        fun onLink(target: JsonObject, newTab: Boolean = false)
+
+        /** نقرة يمنى على رابط في الصفحة عند الموضع [x] و[y] منها (بوحدة CSS، من أعلاها وأيسرها): قائمة أفعاله. */
+        fun onLinkMenu(target: JsonObject, x: Float, y: Float) = onLink(target, newTab = true)
 
         /** كل رسالة من العارض، بعد أن يعالجها هذا الصنف (للفحص الآلي). */
         fun onMessage(message: JsonObject) = Unit
@@ -245,6 +258,17 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
             return out.toString()
         }
 
+        /**
+         * اختصار التطبيق لمفتاح من Chromium (رمز ويندوز و[modifiers] بأعلام EventFlags)، أو null: ما ليس
+         * اختصاراً، أو ما يعالجه العارض نفسه ([Shortcuts.viewerOwn]).
+         */
+        fun shortcutOf(windowsKey: Int, modifiers: Int): Shortcut? = Shortcuts.of(
+            Shortcuts.fromWindows(windowsKey),
+            ctrl = modifiers and EventFlags.EVENTFLAG_CONTROL_DOWN != 0,
+            shift = modifiers and EventFlags.EVENTFLAG_SHIFT_DOWN != 0,
+            alt = modifiers and EventFlags.EVENTFLAG_ALT_DOWN != 0,
+        )?.takeIf { it !in Shortcuts.viewerOwn }
+
         /** مهلة صفحة التصدير: صورٌ كثيرة تُضمَّن فيها، فلا تُقطع قبل ذلك. */
         const val EXPORT_TIMEOUT_MS = 60_000L
         private val timer by lazy { Timer("viewer-export", true) }
@@ -258,6 +282,18 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
     private val exportIds = AtomicInteger()
 
     val ui = ViewerUi()
+
+    /**
+     * اختصار ضُغط والتركيز في العارض ([Shortcuts])، على خيط الواجهة. تضعه الواجهة، فيعمل الاختصار في العارض
+     * كما يعمل في غيره.
+     */
+    var onShortcut: ((Shortcut) -> Unit)? = null
+
+    /** آخر اختصار وصل من العارض (للفحص الآلي). */
+    @Volatile
+    var lastShortcut: Shortcut? = null
+        private set
+
     private val client: CefClient = cef.createClient()
     private val browser: CefBrowser
     private var ready = false
@@ -298,6 +334,26 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                     SwingUtilities.invokeLater { host.onLink(buildJsonObject { put("kind", JsonPrimitive("external")); put("url", JsonPrimitive(url)) }) }
                 }
                 return true
+            }
+        })
+        // اختصارات التطبيق والتركيز في العارض: تُعترض قبل الصفحة، إلا ما يعالجه العارض نفسه
+        client.addKeyboardHandler(object : CefKeyboardHandlerAdapter() {
+            override fun onPreKeyEvent(browser: CefBrowser?, event: CefKeyboardHandler.CefKeyEvent, isKeyboardShortcut: BoolRef?): Boolean {
+                val down = event.type == CefKeyboardHandler.CefKeyEvent.EventType.KEYEVENT_RAWKEYDOWN ||
+                    event.type == CefKeyboardHandler.CefKeyEvent.EventType.KEYEVENT_KEYDOWN
+                if (!down) return false
+                val s = shortcutOf(event.windows_key_code, event.modifiers) ?: return false
+                lastShortcut = s
+                SwingUtilities.invokeLater { onShortcut?.invoke(s) }
+                return true
+            }
+        })
+        // قائمة Chromium عند النقر الأيمن (رجوع، وإعادة تحميل، وعرض المصدر…) تُفسد العارض: يبقى منها النسخ وحده
+        // لما حُدِّد. والنقر الأيمن على رابط تعالجه الصفحة (قائمة الرابط في التطبيق)، فلا تظهر هذه
+        client.addContextMenuHandler(object : CefContextMenuHandlerAdapter() {
+            override fun onBeforeContextMenu(browser: CefBrowser?, frame: CefFrame?, params: CefContextMenuParams, model: CefMenuModel) {
+                model.clear()
+                if (!params.selectionText.isNullOrBlank()) model.addItem(CefMenuModel.MenuId.MENU_ID_COPY, "نسخ")
             }
         })
         browser = client.createBrowser("$ORIGIN/assets/web/viewer.html", Chromium.isOffscreen, false)
@@ -408,7 +464,13 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 ui.loading = false
                 ui.error = msg["message"]?.jsonPrimitive?.contentOrNull
             }
-            "link" -> (msg["target"] as? JsonObject)?.let(host::onLink)
+            "link" -> (msg["target"] as? JsonObject)?.let { t ->
+                if (msg["longPress"]?.jsonPrimitive?.booleanOrNull == true) {
+                    host.onLinkMenu(t, msg["x"]?.jsonPrimitive?.floatOrNull ?: 0f, msg["y"]?.jsonPrimitive?.floatOrNull ?: 0f)
+                } else {
+                    host.onLink(t, newTab = msg["newTab"]?.jsonPrimitive?.booleanOrNull == true)
+                }
+            }
             "change" -> {
                 ui.changeIndex = msg["index"]?.jsonPrimitive?.intOrNull ?: -1
                 ui.changeTotal = msg["total"]?.jsonPrimitive?.intOrNull ?: 0

@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.5 Keyboard and mouse on the desktop
+
+- **Shortcuts for every action**, listed by F1: Ctrl+L, Ctrl+P, Ctrl+Shift+F, Ctrl+H, Ctrl+S, Ctrl+, and
+  the font with Ctrl+=, Ctrl+- and Ctrl+0, beside F5, Ctrl+T, Ctrl+W, Ctrl+Tab and Alt+arrows; they work
+  with the focus in the viewer too.
+- **Right-click menus** on a link in the viewer, files, folders, repositories, tabs, commits, changed files
+  and issues; Ctrl+click or a middle click opens a link in a new tab.
+- **Panes resized by dragging** their edges; the widths and the window's size are kept.
+
 ### P5.4 Updates in the background on the desktop
 
 - **Updates in the background on the desktop**: ⚙ → *التحديث في الخلفية*, every hour to every day;

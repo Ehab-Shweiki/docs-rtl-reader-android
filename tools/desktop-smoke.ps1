@@ -91,4 +91,11 @@ if ($find) {
     # أيقونة منطقة الإشعارات: تُذكر ولا تُشترط (جلسة CI قد لا تعرض منطقة الإشعارات)
     $tray = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE tray \{' } | Select-Object -Last 1
     Write-Host "tray: $tray"
+    # النقر الأيمن على رابط في العارض: قائمته عند موضعه، و«نسخ الرابط» منها؛ وعرض الشريط الجانبي محفوظ في layout.json.
+    # والاختصار والتركيز في العارض يُذكر ولا يُشترط: المفاتيح المرسَلة من الفحص قد لا تصل إلى نافذة Chromium الأصلية
+    $keys = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE keys \{' } | Select-Object -Last 1
+    if (-not $keys -or $keys -notmatch '"menu":true' -or $keys -notmatch '"copied":true' -or $keys -notmatch '"actions":"BROWSER,COPY_LINK"' -or $keys -notmatch '"sidebar":380') {
+        Write-Host "::error::the link menu or the panel width did not work: $keys"; exit 1
+    }
+    Write-Host "ok: $keys"
 }

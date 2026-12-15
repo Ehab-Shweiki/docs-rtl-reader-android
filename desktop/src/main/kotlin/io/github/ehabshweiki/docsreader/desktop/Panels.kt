@@ -1,5 +1,7 @@
 package io.github.ehabshweiki.docsreader.desktop
 
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -75,6 +77,13 @@ fun tabTitle(location: Location): String = when (location) {
     else -> ""
 }
 
+/** مسار ملف الموضع (ملف أو مقارنة)، أو null. */
+fun pathOf(location: Location): String? = when (location) {
+    is Location.File -> location.path
+    is Location.Diff -> location.path
+    else -> null
+}
+
 /** هل Ctrl مضغوط الآن في النافذة: Ctrl+نقرة تفتح في تبويب جديد، كالمتصفح. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -95,6 +104,14 @@ fun TabStrip(model: DesktopModel) {
     ) {
         ws.tabs.forEachIndexed { i, t ->
             val active = i == ws.active
+            ContextMenuArea(items = {
+                buildList {
+                    add(ContextMenuItem("إغلاق التبويب") { model.closeTab(t.id) })
+                    if (ws.tabs.size > 1) add(ContextMenuItem("إغلاق التبويبات الأخرى") { model.closeOtherTabs(t.id) })
+                    add(ContextMenuItem("تكرار التبويب") { model.openInNewTab(t.location) })
+                    pathOf(t.location)?.let { p -> add(ContextMenuItem("نسخ المسار") { copy(p) }) }
+                }
+            }) {
             Row(
                 Modifier
                     .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
@@ -114,6 +131,7 @@ fun TabStrip(model: DesktopModel) {
                 IconButton(onClick = { model.closeTab(t.id) }, Modifier.size(28.dp)) {
                     Icon(Icons.Filled.Close, "إغلاق التبويب (Ctrl+W)", Modifier.size(16.dp))
                 }
+            }
             }
         }
         model.location?.let { loc ->
@@ -136,8 +154,10 @@ fun SearchOptionChips(options: SearchOptions, onChange: (SearchOptions) -> Unit)
 
 /** البحث في المجلد المفتوح: بالاسم أو في نص الملفات، بعد توقّف قصير عن الكتابة. */
 @Composable
-fun SearchBox(model: DesktopModel) {
+fun SearchBox(model: DesktopModel, focus: AppFocus? = null) {
     val options = model.state.settings.searchOptions
+    // Ctrl+P وCtrl+Shift+F: التركيز في الخانة، ولو طُلب قبل أن تُرسم
+    focus?.let { f -> LaunchedEffect(f.searchAsked) { if (f.searchAsked > 0) runCatching { f.search.requestFocus() } } }
     LaunchedEffect(model.query, model.searchMode, options, model.dir, model.selectedId, model.revision) {
         delay(250)
         model.search()
@@ -152,7 +172,7 @@ fun SearchBox(model: DesktopModel) {
                 if (model.query.isNotEmpty()) IconButton(onClick = { model.query = "" }) { Icon(Icons.Filled.Close, "مسح البحث") }
             },
             placeholder = { Text(if (model.searchMode == DesktopModel.SearchMode.NAMES) "ابحث عن ملف أو مجلد هنا" else "ابحث في نص الملفات هنا") },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().let { m -> focus?.let { m.focusRequester(it.search) } ?: m },
         )
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             FilterChip(model.searchMode == DesktopModel.SearchMode.NAMES, { model.searchMode = DesktopModel.SearchMode.NAMES }, label = { Text("الأسماء") })
@@ -187,6 +207,7 @@ fun SearchResults(model: DesktopModel, modifier: Modifier) {
         LazyColumn(Modifier.fillMaxWidth()) {
             if (model.searchMode == DesktopModel.SearchMode.NAMES) {
                 items(model.pathFound?.hits.orEmpty(), key = { "p:" + it.path }) { hit ->
+                    ContextMenuArea(items = { fileMenu(model, hit.path, hit.isDir) { model.openHit(hit) } }) {
                     Row(
                         Modifier.fillMaxWidth()
                             .clickable { if (!hit.isDir && ctrl()) model.openFileInNewTab(hit.path) else model.openHit(hit) }
@@ -200,6 +221,7 @@ fun SearchResults(model: DesktopModel, modifier: Modifier) {
                             val parent = hit.path.substringBeforeLast('/', "")
                             if (parent.isNotEmpty()) Text(parent, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small.copy(textDirection = directionOf(parent)), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
                     }
                 }
             } else {
@@ -223,13 +245,22 @@ fun SearchResults(model: DesktopModel, modifier: Modifier) {
                         val end = hit.end.coerceIn(start, hit.text.length)
                         if (end > start) addStyle(SpanStyle(background = mark, fontWeight = FontWeight.Bold), start, end)
                     }
+                    val inNewTab = { model.selectedId?.let { id -> model.openInNewTab(Location.File(id, hit.path, line = hit.line, find = model.query.trim())) } }
+                    ContextMenuArea(items = {
+                        listOf(
+                            ContextMenuItem("فتح") { model.openTextHit(hit) },
+                            ContextMenuItem("فتح في تبويب جديد") { inNewTab() },
+                            ContextMenuItem("نسخ المسار") { copy(hit.path) },
+                        )
+                    }) {
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable { if (ctrl()) model.openInNewTab(Location.File(model.selectedId ?: return@clickable, hit.path, line = hit.line, find = model.query.trim())) else model.openTextHit(hit) }
+                            .clickable { if (ctrl()) inNewTab() else model.openTextHit(hit) }
                             .padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
                     ) {
                         Text("${hit.line}", Modifier.width(40.dp), style = small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(line, maxLines = 2, overflow = TextOverflow.Ellipsis, style = small.copy(textDirection = directionOf(hit.text)))
+                    }
                     }
                 }
             }
@@ -299,7 +330,7 @@ private fun <T> Choice(label: String, value: T, choices: List<Pair<T, String>>, 
 
 /** إعدادات العرض نفسها التي في أندرويد ([ViewSettings])، ويُعاد رسم المعروض بها فوراً. */
 @Composable
-fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit, onClose: () -> Unit) {
+fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit, onShortcuts: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text("تم") } },
@@ -310,8 +341,8 @@ fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSett
                 Choice("اتجاه النص الافتراضي", settings.defaultDirection, listOf(TextDirection.AUTO to "تلقائي", TextDirection.RTL to "من اليمين", TextDirection.LTR to "من اليسار")) { v -> onChange { it.copy(defaultDirection = v) } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("حجم الخط: ${settings.fontSize}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(12)) } }) { Text("−") }
-                    TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(28)) } }) { Text("+") }
+                    TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(Shortcuts.FONT_MIN)) } }) { Text("−") }
+                    TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(Shortcuts.FONT_MAX)) } }) { Text("+") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("التفاف أسطر الشيفرة", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -339,6 +370,9 @@ fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSett
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                // قائمة الاختصارات وما تفعله الفأرة (P5.5)
+                TextButton(onClick = onShortcuts) { Text("لوحة المفاتيح والفأرة (F1)") }
             }
         },
     )

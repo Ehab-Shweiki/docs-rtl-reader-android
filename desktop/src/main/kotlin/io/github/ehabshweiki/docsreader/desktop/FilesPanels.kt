@@ -1,5 +1,7 @@
 package io.github.ehabshweiki.docsreader.desktop
 
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +87,15 @@ fun FileTreePane(model: DesktopModel, modifier: Modifier) {
             items(rows, key = { (if (it is TreeFolder) "d:" else "f:") + it.path }) { r ->
                 val shown = r is TreeFile && model.shownPath == r.path && model.location?.repoId == model.selectedId &&
                     ((model.location as? Location.File)?.local ?: false) == r.local
+                ContextMenuArea(items = {
+                    when (r) {
+                        is TreeFolder -> listOf(
+                            ContextMenuItem(if (r.open) "طيّ" else "فتح") { model.toggleFolder(r.path) },
+                            ContextMenuItem("نسخ المسار") { copy(r.path) },
+                        )
+                        is TreeFile -> fileMenu(model, r.path, isDir = false, local = r.local) { model.openTreeFile(r) }
+                    }
+                }) {
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
@@ -123,6 +134,7 @@ fun FileTreePane(model: DesktopModel, modifier: Modifier) {
                         LocalBadge()
                     }
                 }
+                }
             }
         }
     }
@@ -134,6 +146,10 @@ fun LocalEntryRow(model: DesktopModel, e: LocalEntry) {
     val ctrl = ctrlPressed()
     var ask by remember { mutableStateOf(false) }
     val shown = (model.location as? Location.File)?.let { it.local && it.path == e.path } == true
+    ContextMenuArea(items = {
+        fileMenu(model, e.path, e.isDir, local = true) { model.openLocal(e) } +
+            (if (e.isDir) emptyList() else listOf(ContextMenuItem("حذف الملف المحلي…") { ask = true }))
+    }) {
     Row(
         Modifier.fillMaxWidth()
             .background(if (shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
@@ -154,6 +170,7 @@ fun LocalEntryRow(model: DesktopModel, e: LocalEntry) {
         LocalBadge()
         Spacer(Modifier.weight(1f))
         if (!e.isDir) IconButton(onClick = { ask = true }, Modifier.size(32.dp)) { Icon(Icons.Filled.Delete, "حذف الملف المحلي", Modifier.size(18.dp)) }
+    }
     }
     if (ask) {
         AlertDialog(

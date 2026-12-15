@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-15 | P5.4 | not changed; the desktop smoke checks a repository in the background and opens what changed | 208 pass (not changed); desktop 41 pass (5 new) | not run (the emulator was not used) | MT-451 - MT-461 **not run** | [P5.4](2026-12-15-p5.4.md) |
+| this commit | 2026-12-15 | P5.5 | 114 pass; the desktop smoke right-clicks a link in the viewer and keeps a width | 208 pass (not changed); desktop 52 pass (11 new) | not run (the emulator was not used) | MT-462 - MT-479 **not run** | [P5.5](2026-12-15-p5.5.md) |
+| `fdd04d1` | 2026-12-15 | P5.4 | not changed; the desktop smoke checks a repository in the background and opens what changed | 208 pass (not changed); desktop 41 pass (5 new) | not run (the emulator was not used) | MT-451 - MT-461 **not run** | [P5.4](2026-12-15-p5.4.md) |
 | `c50d4a5` | 2026-12-15 | P5.3 (second part) | not changed; the desktop smoke writes a comment and clicks its badge | 208 pass (6 new); desktop 36 pass (3 new) | not run (the emulator was not used) | MT-435 - MT-450 **not run** | [P5.3 comments](2026-12-15-p5.3-comments.md) |
 | `54b5bbe` | 2026-12-15 | P5.3 (first part) | not changed; the desktop smoke keeps a token and draws an issue page | 202 pass (2 new); desktop 33 pass (4 new) | not run (the emulator was not used) | MT-423 - MT-434 **not run** | [P5.3](2026-12-15-p5.3.md) |
 | `d03f85b` | 2026-12-15 | P4.26 | 114 pass (not changed); viewer check 64 pass (1 new) | 200 pass (8 new); desktop 29 pass (not changed) | not run (the emulator was not used) | MT-412 - MT-422 **not run** | [P4.26](2026-12-15-p4.26.md) |

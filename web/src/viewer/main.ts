@@ -443,25 +443,39 @@ document.addEventListener('click', (e) => {
     highlightLines(t.line, t.lineEnd);
     return;
   }
-  post({ type: 'link', target: t, newTab: false });
+  // Ctrl+نقرة (أو ⌘ في ماك): في تبويب جديد، كالمتصفح (يقرؤه سطح المكتب)
+  post({ type: 'link', target: t, newTab: e.ctrlKey || e.metaKey });
 });
 
-// الضغط المطوّل على رابط: فتحه في تبويب جديد
+// نقرة الزر الأوسط على رابط: في تبويب جديد، كالمتصفح
+document.addEventListener('auxclick', (e) => {
+  if (e.button !== 1 || comments.mode) return;
+  const a = (e.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
+  if (!a) return;
+  e.preventDefault();
+  const t = targetFor(a);
+  if (!t || t.kind === 'ignore' || t.kind === 'anchor') return;
+  post({ type: 'link', target: t, newTab: true });
+});
+
+// الضغط المطوّل على رابط (والنقر الأيمن): قائمة أفعاله في التطبيق. x وy موضع النقر في الصفحة، لتُفتح القائمة عنده
 let longPressTimer: number | undefined;
 let longPressFired = false;
-function longPress(a: HTMLAnchorElement): void {
+function longPress(a: HTMLAnchorElement, x?: number, y?: number): void {
   if (comments.mode) return;
   const t = targetFor(a);
   if (!t || t.kind === 'ignore' || t.kind === 'anchor') return;
   longPressFired = true;
-  post({ type: 'link', target: t, newTab: true, longPress: true });
+  post({ type: 'link', target: t, newTab: true, longPress: true, x, y });
 }
 document.addEventListener('contextmenu', (e) => {
   const a = (e.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
   if (!a) return;
   e.preventDefault();
   clearTimeout(longPressTimer);
-  if (!longPressFired) longPress(a);
+  if (!longPressFired) longPress(a, e.clientX, e.clientY);
+  // النقر الأيمن بالفأرة لا تتبعه نقرة تُلغى كما تتبع الضغطَ المطوّل باللمس
+  if ((e as PointerEvent).pointerType === 'mouse') longPressFired = false;
 });
 document.addEventListener(
   'touchstart',

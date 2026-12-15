@@ -84,6 +84,61 @@ class DesktopModelTest {
     }
 
     @Test
+    fun linksOpenInANewTabAndTheirMenuOpensComparesAndClosesTheOtherTabs() {
+        val m = added()
+        val id = m.selectedId!!
+        fun repo(path: String) = buildJsonObject {
+            put("kind", "repo")
+            put("path", path)
+        }
+        // Ctrl+نقرة على رابط ملف: في تبويب جديد بعد المعروض، وهو المعروض الآن
+        m.onLink(repo("docs/guide.md"), newTab = true)
+        assertEquals(2, m.workspace.tabs.size)
+        assertEquals(Location.File(id, "docs/guide.md"), m.location)
+        // نقرة يمنى على رابط مجلد: فتحه ونسخ مساره
+        m.onLinkMenu(repo("docs"), 12f, 34f)
+        val dir = m.linkMenu!!
+        assertEquals(Location.Dir(id, "docs"), dir.location)
+        assertEquals(listOf(LinkAction.OPEN, LinkAction.COPY_PATH), dir.actions)
+        assertEquals(12f to 34f, dir.x to dir.y)
+        // وعلى رابط ملف والمعروض ملف: مقارنة المعروض به
+        m.onLinkMenu(repo("README.md"), 0f, 0f)
+        val file = m.linkMenu!!
+        assertEquals("README.md", file.title)
+        assertTrue(LinkAction.COMPARE in file.actions)
+        m.linkAction(file, LinkAction.COMPARE)
+        assertNull(m.linkMenu)
+        val diff = m.location as Location.Diff
+        assertEquals("docs/guide.md", diff.path)
+        assertEquals("README.md", diff.basePath)
+        // رابط خارجي: المتصفح ونسخه، وعنوان القائمة الرابط نفسه
+        m.onLinkMenu(buildJsonObject { put("kind", "external"); put("url", "https://example.com/a") }, 0f, 0f)
+        assertEquals("https://example.com/a", m.linkMenu!!.title)
+        assertEquals(listOf(LinkAction.BROWSER, LinkAction.COPY_LINK), m.linkMenu!!.actions)
+        // من قائمة التبويب: إغلاق الأخرى يُبقي هذا وحده معروضاً
+        m.openInNewTab(Location.File(id, "README.md"))
+        val keep = m.workspace.tabs.first().id
+        m.closeOtherTabs(keep)
+        assertEquals(listOf(keep), m.workspace.tabs.map { it.id })
+        assertEquals(keep, m.tab!!.id)
+    }
+
+    @Test
+    fun aDraggedPanelWidthIsThereNextTime() {
+        val m = added()
+        m.resize(Panel.SIDEBAR, dx = -80f, rtl = true)
+        m.resize(Panel.COMMENT, dx = 40f, rtl = true)
+        m.saveLayout()
+        m.keepWindow(1500f, 950f, maximized = false)
+        val again = DesktopModel(base)
+        assertEquals(400f, again.layout.width(Panel.SIDEBAR))
+        assertEquals(420f, again.layout.width(Panel.COMMENT))
+        assertEquals(1500f to 950f, again.layout.windowWidth to again.layout.windowHeight)
+        // ملف المقاسات بجانب ملف الحالة، لا فيه
+        assertFalse(File(base, "state.json").readText().contains("sidebar"))
+    }
+
+    @Test
     fun aClonedRepositoryOpensItsReadme() {
         val m = added()
         assertEquals("main", m.selected!!.branch)

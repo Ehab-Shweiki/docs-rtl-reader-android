@@ -80,6 +80,48 @@ import javax.swing.SwingUtilities
 /** زر رسالة الشريط واسمه. */
 class MessageAction(val label: String, val run: () -> Unit)
 
+/** فعل في قائمة رابط من العارض (النقر الأيمن عليه)، كقائمة الضغط المطوّل في أندرويد. */
+enum class LinkAction(val label: String) {
+    OPEN("فتح"),
+    NEW_TAB("فتح في تبويب جديد"),
+    COMPARE("مقارنة الملف المفتوح به"),
+    COPY_PATH("نسخ المسار"),
+    BROWSER("فتح في المتصفح"),
+    COPY_LINK("نسخ الرابط"),
+    ;
+
+    companion object {
+        /**
+         * أفعال رابط إلى [location] في التطبيق (ملف أو مجلد في المستودع، أو Issue)، أو إلى [url] خارجه. ملف
+         * يقارَن به الملف المعروض إن كان المعروض ملفاً ([fileShown]).
+         */
+        fun of(location: Location?, url: String?, fileShown: Boolean): List<LinkAction> = buildList {
+            when (location) {
+                is Location.File -> {
+                    add(OPEN)
+                    add(NEW_TAB)
+                    if (fileShown) add(COMPARE)
+                }
+                is Location.Dir -> add(OPEN)
+                null -> {}
+                else -> {
+                    add(OPEN)
+                    add(NEW_TAB)
+                }
+            }
+            if (url == null) {
+                if (location is Location.File || location is Location.Dir) add(COPY_PATH)
+            } else {
+                add(BROWSER)
+                add(COPY_LINK)
+            }
+        }
+    }
+}
+
+/** قائمة رابط نُقر بالزر الأيمن عند [x] و[y] من العارض (بوحدة CSS)، وعنوانها مساره أو عنوانه. */
+data class LinkMenu(val x: Float, val y: Float, val title: String, val location: Location?, val url: String?, val actions: List<LinkAction>)
+
 /**
  * حالة نافذة سطح المكتب فوق core: المستودعات من ملف الحالة نفسه الذي يكتبه أندرويد ([StateStore]) ونسخها
  * تحت `repos/` ([RepoStorage])، والمجلد المفتوح، وما يُعرض: ملف أو مقارنة، في تبويب له رجوع وتقدّم ([Tab]).
@@ -107,6 +149,31 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     /** التحديث في الخلفية: فحص في موعده ما دام التطبيق يعمل، وإشعار بما تغيّر (P5.4). */
     val background = DesktopBackground(this)
+
+    // ───── مقاسات الواجهة (P5.5) ─────
+
+    private val layoutStore = DesktopLayoutStore(File(base, "layout.json"))
+
+    /** عرض اللوحات وحجم النافذة على هذا الجهاز ([DesktopLayout]). */
+    var layout by mutableStateOf(layoutStore.load())
+        private set
+
+    /** سحب حدّ اللوحة [panel] بمقدار [dx] (dp على الشاشة)؛ يُحفظ حين يُترك الحدّ ([saveLayout]). */
+    fun resize(panel: Panel, dx: Float, rtl: Boolean) {
+        layout = layout.dragged(panel, dx, rtl)
+    }
+
+    fun saveLayout() {
+        runCatching { layoutStore.save(layout) }
+    }
+
+    /** حجم النافذة وهل هي مكبَّرة: يُحفظ، فتعود به في التشغيل التالي. */
+    fun keepWindow(width: Float, height: Float, maximized: Boolean) {
+        val next = layout.withWindow(width, height, maximized)
+        if (next == layout) return
+        layout = next
+        saveLayout()
+    }
 
     /**
      * طلب إلى GitHub بالحساب: رمز رُفض قبل موعده يُجدَّد ويُعاد الطلب مرة. null إن لم يكن دخول. لا يُستدعى من
@@ -771,9 +838,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         moved()
     }
 
-    fun openFileInNewTab(path: String) {
+    fun openFileInNewTab(path: String, local: Boolean = false) {
         val entry = selected ?: return
-        openInNewTab(Location.File(entry.id, path))
+        openInNewTab(Location.File(entry.id, path, local = local))
     }
 
     fun back() {
@@ -797,6 +864,14 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     fun closeTab(id: String) {
         workspace = workspace.close(id)
+        followTab()
+        moved()
+    }
+
+    /** يغلق كل التبويبات إلا [id]، ويعرضه. */
+    fun closeOtherTabs(id: String) {
+        workspace.tabs.filter { it.id != id }.forEach { workspace = workspace.close(it.id) }
+        workspace = workspace.select(id)
         followTab()
         moved()
     }
@@ -977,6 +1052,12 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         comparing = null
     }
 
+    /** الملف المعروض مقارنةً بـ [path] مباشرة (من قائمة النقر الأيمن)، بلا اختيار من القائمة. */
+    fun compareWith(path: String, local: Boolean = false) {
+        startCompare()
+        finishCompare(path, local)
+    }
+
     /** المعروض (الجهة الجديدة) مقارنةً بـ [path] من رأس الفرع أو من الملفات المحلية ([local]) (الأصل)، كما في أندرويد. */
     fun finishCompare(path: String, local: Boolean = false) {
         val main = comparing ?: return
@@ -1001,27 +1082,86 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }
     }
 
-    /** رابط من العارض: ملف أو مجلد في المستودع، أو صفحة خارجية تُفتح في المتصفح. */
-    override fun onLink(target: JsonObject) {
-        fun str(k: String) = target[k]?.jsonPrimitive?.contentOrNull
-        when (str("kind")) {
-            "repo" -> {
-                val path = str("path").orEmpty()
-                val entry = selected ?: return
-                val repo = repoForId(entry.id) ?: return
-                if (path.isEmpty() || repo.listDir(entry.branch, path) != null) {
-                    goTo(path)
-                } else {
-                    dir = path.substringBeforeLast('/', "")
-                    load()
-                    open(path, str("anchor"), target["line"]?.jsonPrimitive?.intOrNull)
+    /**
+     * هدف رابط في المستودع المختار: مجلده ([Location.Dir]) إن كان مجلداً، وإلا ملفه بمرساته وسطره. null إن لم
+     * يكن رابطاً في المستودع.
+     */
+    private fun repoTarget(target: JsonObject): Location? {
+        if (target["kind"]?.jsonPrimitive?.contentOrNull != "repo") return null
+        val path = target["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val entry = selected ?: return null
+        val repo = repoForId(entry.id) ?: return null
+        if (path.isEmpty() || repo.listDir(entry.branch, path) != null) return Location.Dir(entry.id, path)
+        return Location.File(
+            entry.id,
+            path,
+            anchor = target["anchor"]?.jsonPrimitive?.contentOrNull,
+            line = target["line"]?.jsonPrimitive?.intOrNull,
+        )
+    }
+
+    /** يفتح هدف رابط في التبويب المعروض: المجلد في القائمة، والملف في العارض ومجلده في القائمة. */
+    private fun openTarget(l: Location) {
+        when (l) {
+            is Location.Dir -> goTo(l.path)
+            is Location.File -> {
+                dir = l.path.substringBeforeLast('/', "")
+                load()
+                open(l.path, l.anchor, l.line)
+            }
+            else -> navigate(l)
+        }
+    }
+
+    /** رابط من العارض: ملف أو مجلد في المستودع، أو صفحة خارجية تُفتح في المتصفح. [newTab]: الملف في تبويب جديد. */
+    override fun onLink(target: JsonObject, newTab: Boolean) {
+        when (target["kind"]?.jsonPrimitive?.contentOrNull) {
+            "repo" -> repoTarget(target)?.let { l -> if (newTab && l !is Location.Dir) openInNewTab(l) else openTarget(l) }
+            "external" -> target["url"]?.jsonPrimitive?.contentOrNull?.let { url ->
+                // Issue أو Pull Request في المستودع نفسه: صفحته في التطبيق
+                val item = github.itemLink(url)
+                when {
+                    item == null -> browse(url)
+                    newTab -> openInNewTab(item)
+                    else -> navigate(item)
                 }
             }
-            "external" -> str("url")?.let { url ->
-                // Issue أو Pull Request في المستودع نفسه: صفحته في التطبيق
-                github.itemLink(url)?.let(::navigate) ?: browse(url)
-            }
         }
+    }
+
+    /** قائمة الرابط المفتوحة الآن (نقرة يمنى عليه في العارض)، أو null. */
+    var linkMenu by mutableStateOf<LinkMenu?>(null)
+
+    override fun onLinkMenu(target: JsonObject, x: Float, y: Float) {
+        val url = target["url"]?.jsonPrimitive?.contentOrNull?.takeIf { target["kind"]?.jsonPrimitive?.contentOrNull == "external" }
+        val l = if (url != null) github.itemLink(url) else repoTarget(target)
+        val title = url ?: when (l) {
+            is Location.File -> l.path
+            is Location.Dir -> l.path.ifEmpty { "/" }
+            else -> return
+        }
+        linkMenu = LinkMenu(x, y, title, l, url, LinkAction.of(l, url, location is Location.File))
+    }
+
+    fun linkAction(m: LinkMenu, a: LinkAction) {
+        linkMenu = null
+        when (a) {
+            LinkAction.OPEN -> m.location?.let(::openTarget) ?: m.url?.let(::browse)
+            LinkAction.NEW_TAB -> m.location?.let(::openInNewTab)
+            LinkAction.COMPARE -> (m.location as? Location.File)?.let { compareWith(it.path) }
+            LinkAction.COPY_PATH -> copy(m.title)
+            LinkAction.BROWSER -> m.url?.let(::browse)
+            LinkAction.COPY_LINK -> m.url?.let(::copy)
+        }
+    }
+
+    /** مجلد نسخة المستودع على الجهاز في مستكشف الملفات؛ وإن تعذّر فتحه يُذكر مساره في شريط الرسالة. */
+    fun showStorage(entry: RepoEntry) {
+        val dir = RepoStorage.gitDir(base, entry)
+        runCatching {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) Desktop.getDesktop().open(dir)
+            else message = dir.absolutePath
+        }.onFailure { message = dir.absolutePath }
     }
 
     fun browse(url: String) {

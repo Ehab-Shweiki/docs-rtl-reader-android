@@ -21,6 +21,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.PersonIdent
 import java.awt.Rectangle
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
 import java.awt.Robot
 import java.awt.SystemTray
 import java.awt.TrayIcon
@@ -41,7 +45,9 @@ import kotlin.system.exitProcess
  * و`SMOKE tree`)، ثم يعود إلى الملف ويظلّل فيه كلمة ويكتب عليها ملاحظة سريعة ويحفظها، وينتظر أن يرسمها العارض
  * على عبارتها (`SMOKE notes`)، ثم يكتب تعليقاً على فقرة منه بوضع التعليق ويحفظه وينقر شارته (`SMOKE comments`)،
  * ثم يعرض صفحة Issue (`SMOKE issue`)، ثم يفحص في الخلفية مستودعاً صغيراً تغيّر بعد استنساخه ويفتح ما تغيّر فيه
- * (`SMOKE background`)، ويضع أيقونة في منطقة الإشعارات ويُخبر منها حيث يدعمها النظام (`SMOKE tray`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
+ * (`SMOKE background`)، ويضع أيقونة في منطقة الإشعارات ويُخبر منها حيث يدعمها النظام (`SMOKE tray`)، ثم ينقر
+ * رابطاً بالزر الأيمن في العارض وينسخه من قائمته، ويضغط اختصارين والتركيز في العارض، ويحفظ عرض الشريط الجانبي
+ * (`SMOKE keys`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
  * لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
  */
 object Smoke {
@@ -222,6 +228,8 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
                                     shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-update." + out.extension)) } }
                                     // أيقونة منطقة الإشعارات وإشعارها، حيث يدعمها النظام
                                     println("SMOKE tray ${trayCheck()}")
+                                    // النقر الأيمن على رابط في العارض، واختصار يُضغط والتركيز فيه، وعرض لوحة يُحفظ (P5.5)
+                                    println("SMOKE keys ${keysCheck(model, v) { suffix -> shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-$suffix." + out.extension)) } } }}")
                                     SwingUtilities.invokeLater { exitApplication() }
                                 }
                             } else if (phase == 0) {
@@ -479,6 +487,78 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
         }
         return "{\"supported\":true,\"shown\":${shown.isSuccess}}"
     }
+
+    /** رابط يُضاف إلى الصفحة ويُنقر بالزر الأيمن عند موضعه، كما تفعل الفأرة (PointerEvent من نوع mouse). */
+    private const val RIGHT_CLICK = """(function(){var a=document.createElement('a');a.href='https://example.com/smoke';a.textContent='smoke link';
+document.getElementById('content').appendChild(a);a.scrollIntoView({block:'center'});var r=a.getBoundingClientRect();
+a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,clientX:Math.round(r.left+4),clientY:Math.round(r.top+4),button:2,pointerType:'mouse'}));})()"""
+
+    /** ينتظر [ok] على خيط الواجهة حتى [ms]. */
+    private fun waitFor(ms: Long, ok: () -> Boolean): Boolean {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            var done = false
+            SwingUtilities.invokeAndWait { done = ok() }
+            if (done) return true
+            Thread.sleep(100)
+        }
+        return false
+    }
+
+    /**
+     * النقر الأيمن على رابط في العارض يفتح قائمته عند موضعه، و«نسخ الرابط» منها ينسخه؛ وCtrl+= ثم Ctrl+0
+     * يُضغطان بعد نقرة في العارض فيكبر الخط ثم يعود (عبر معالج مفاتيح Chromium)؛ وعرض الشريط الجانبي يُسحب فيُحفظ في
+     * layout.json. [shot] يصوّر النافذة والقائمة مفتوحة. لا يُستدعى من خيط الواجهة.
+     */
+    fun keysCheck(model: DesktopModel, viewer: ChromiumViewer, shot: (String) -> Unit): String = runCatching {
+        SwingUtilities.invokeAndWait { viewer.run(RIGHT_CLICK) }
+        val menu = waitFor(5000) { model.linkMenu != null }
+        var m: LinkMenu? = null
+        SwingUtilities.invokeAndWait { m = model.linkMenu }
+        if (menu) {
+            Thread.sleep(500)
+            shot("menu")
+        }
+        val copied = m?.let { lm ->
+            SwingUtilities.invokeAndWait { model.linkAction(lm, LinkAction.COPY_LINK) }
+            Thread.sleep(200)
+            runCatching { Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as String }.getOrNull() == "https://example.com/smoke"
+        } == true
+        // الاختصار والتركيز في العارض: نقرة حقيقية في الصفحة ثم Ctrl+= وCtrl+0 من لوحة مفاتيح النظام (Robot)،
+        // فتمرّ بمعالج مفاتيح Chromium إلى الواجهة. via: من أين وصل الاختصار (chromium، أو compose إن بقي التركيز فيها)
+        var before = 0
+        var at: java.awt.Point? = null
+        SwingUtilities.invokeAndWait {
+            before = model.state.settings.fontSize
+            val c = viewer.component
+            // أسفل العارض قرب يساره: لا رابط هناك عادةً
+            at = c.locationOnScreen.let { java.awt.Point(it.x + c.width / 4, it.y + c.height - 40) }
+        }
+        val robot = Robot().apply { autoDelay = 40 }
+        fun press(vararg keys: Int) {
+            keys.forEach(robot::keyPress)
+            keys.reversed().forEach(robot::keyRelease)
+        }
+        at?.let { p ->
+            robot.mouseMove(p.x, p.y)
+            robot.mousePress(InputEvent.BUTTON1_DOWN_MASK)
+            robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
+        }
+        Thread.sleep(400)
+        press(KeyEvent.VK_CONTROL, KeyEvent.VK_EQUALS)
+        val zoomIn = waitFor(3000) { model.state.settings.fontSize == before + 1 }
+        val via = if (viewer.lastShortcut == Shortcut.ZOOM_IN) "chromium" else if (zoomIn) "compose" else ""
+        press(KeyEvent.VK_CONTROL, KeyEvent.VK_0)
+        val reset = zoomIn && waitFor(3000) { model.state.settings.fontSize == Shortcuts.FONT_DEFAULT }
+        // عرض الشريط الجانبي: سحب 60 نحو العارض في الواجهة العربية، ثم يُقرأ من الملف
+        SwingUtilities.invokeAndWait {
+            model.resize(Panel.SIDEBAR, -60f, rtl = true)
+            model.saveLayout()
+        }
+        val kept = DesktopLayoutStore(File(model.base, "layout.json")).load().width(Panel.SIDEBAR)
+        "{\"menu\":$menu,\"x\":${m?.x ?: 0},\"y\":${m?.y ?: 0},\"actions\":\"${m?.actions?.joinToString(",").orEmpty()}\",\"copied\":$copied," +
+            "\"zoomIn\":$zoomIn,\"reset\":$reset,\"via\":\"$via\",\"sidebar\":${kept.toInt()}}"
+    }.getOrElse { "{\"error\":\"${it.javaClass.simpleName}: ${it.message}\"}" }
 
     /** يحفظ رمزاً تجريبياً ثم يقرؤه، ويبلّغ هل ظهر نصه في الملف وهل التشفير تشفير ويندوز. */
     fun vaultCheck(file: File): String {
