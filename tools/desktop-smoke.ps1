@@ -6,10 +6,15 @@
 # ثم يعود إلى الملف ويكتب ملاحظة سريعة على كلمة يظلّلها، ويفشل إن لم تُحفظ أو لم تُرسم على عبارتها،
 # ثم يحفظ رمزاً تجريبياً لـ GitHub ويقرؤه، ويفشل إن لم يعد كما هو أو ظهر نصه في الملف (DPAPI)،
 # ثم يعرض صفحة Issue في العارض، ويفشل إن لم تُرسم من اليمين بعنوانها.
+# ويفشل في أوله إن لم تُكتب سياسات Chrome، أو نقصت بيئةَ Java التواريخُ بالعربية أو الترميز العربي أو TLS.
+# -Installed <msi>: يثبّت المثبّت بلا أسئلة ويشغّل الفحص من البرنامج المثبَّت (بيئة Java المقلَّصة فيه)، ثم يزيله.
+# -NetLog <file>: يسجّل شبكة Chromium ويفشل إن سأل Google شيئاً.
 # الطريقة في desktop/src/main/kotlin/.../Smoke.kt
 param(
     [string]$Path = "README.md",
-    [string]$Out = "out/desktop-smoke.png"
+    [string]$Out = "out/desktop-smoke.png",
+    [string]$Installed = "",
+    [string]$NetLog = ""
 )
 $repo = (Get-Location).Path
 # مسار مطلق: مهمة Gradle تعمل من مجلد desktop
@@ -17,11 +22,66 @@ $shot = Join-Path $repo $Out
 New-Item -ItemType Directory -Force -Path (Split-Path $shot) | Out-Null
 # بيانات منفصلة لكل تشغيل: لا حالة ولا ملفات Chromium من تشغيل سابق
 $env:DOCS_READER_HOME = Join-Path $env:RUNNER_TEMP ("docs-reader-" + [guid]::NewGuid())
-./gradlew --no-daemon -PskipWeb :desktop:smoke "-Pargs=$repo $Path $shot" 2>&1 | Tee-Object -Variable lines
-$code = $LASTEXITCODE
+$net = $null
+if ($NetLog) {
+    $net = Join-Path $repo $NetLog
+    New-Item -ItemType Directory -Force -Path (Split-Path $net) | Out-Null
+    $env:DOCS_READER_CEF_ARGS = "--log-net-log=$net"
+} else {
+    Remove-Item Env:DOCS_READER_CEF_ARGS -ErrorAction SilentlyContinue
+}
+if ($Installed) {
+    # تثبيت للمستخدم وحده بلا أسئلة، وسجلّه بجانب الصور إن فشل
+    $msi = (Resolve-Path $Installed).Path
+    $msiLog = Join-Path (Split-Path $shot) "msi-install.log"
+    $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$msiLog`"" -Wait -PassThru
+    if ($p.ExitCode -ne 0) { Write-Host "::error::the installer exited with $($p.ExitCode) (see $msiLog)"; exit 1 }
+    $exe = Join-Path $env:LOCALAPPDATA "Programs\DocsRtlReader\DocsRtlReader.exe"
+    if (-not (Test-Path $exe)) {
+        $found = Get-ChildItem -Path $env:LOCALAPPDATA, $env:ProgramFiles -Filter DocsRtlReader.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        Write-Host "::error::not installed at $exe (found: $($found.FullName))"; exit 1
+    }
+    Write-Host "installed: $exe"
+    # البرنامج المثبَّت نافذة بلا طرفية: أسطر الفحص تُنسخ إلى ملف
+    $log = Join-Path $env:RUNNER_TEMP ("smoke-installed-" + [guid]::NewGuid() + ".log")
+    $env:DOCS_READER_SMOKE_LOG = $log
+    $p = Start-Process -FilePath $exe -ArgumentList @("--smoke", "`"$repo`"", $Path, "`"$shot`"") -PassThru
+    $null = $p.Handle
+    if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "::error::the installed app did not finish"; exit 1 }
+    $code = $p.ExitCode
+    Remove-Item Env:DOCS_READER_SMOKE_LOG
+    $lines = if (Test-Path $log) { Get-Content $log -Encoding utf8 } else { @() }
+    $lines | ForEach-Object { Write-Host $_ }
+} else {
+    ./gradlew --no-daemon -PskipWeb :desktop:smoke "-Pargs=$repo $Path $shot" 2>&1 | Tee-Object -Variable lines
+    $code = $LASTEXITCODE
+}
 $probe = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE \{' } | Select-Object -Last 1
 if ($code -ne 0) { Write-Host "::error::smoke exited with $code"; exit 1 }
 if (-not $probe) { Write-Host "::error::no probe line"; exit 1 }
+# سياسات Chrome مكتوبة كلها حيث يقرؤها Chromium
+$policies = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE policies \{' } | Select-Object -Last 1
+if (-not $policies -or $policies -notmatch '"set":true' -or $policies -notmatch '"values":(\d+),"expected":\1\}') {
+    Write-Host "::error::the Chrome policies were not written: $policies"; exit 1
+}
+Write-Host "ok: $policies"
+# بيئة Java: التواريخ بالعربية، والترميز العربي، وTLS إلى GitHub؛ والمثبَّت يعمل على بيئته هو
+$runtime = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE runtime \{' } | Select-Object -Last 1
+if (-not $runtime -or $runtime -notmatch '"arabicDates":true' -or $runtime -notmatch '"cp1256":true' -or $runtime -notmatch '"tls":true') {
+    Write-Host "::error::the Java runtime lacks something: $runtime"; exit 1
+}
+if ($Installed -and $runtime -notmatch '"home":"runtime"') { Write-Host "::error::the installed app did not run on its own runtime: $runtime"; exit 1 }
+Write-Host "ok: $runtime"
+# شبكة Chromium: لا طلب إلى Google (يُذكر كل اسم سُئل عنه)
+if ($net) {
+    if (-not (Test-Path $net)) { Write-Host "::error::no network log at $net"; exit 1 }
+    $text = Get-Content $net -Raw
+    $hosts = [regex]::Matches($text, '"url":"[a-z]+://([^/:"]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+    Write-Host "net: $($hosts -join ', ')"
+    $google = $hosts | Where-Object { $_ -match '(^|\.)(google|googleapis|gstatic|gvt1|gvt2|googleusercontent|doubleclick|google-analytics|googlesyndication)\.com$' }
+    if ($google) { Write-Host "::error::Chromium asked Google: $($google -join ', ')"; exit 1 }
+    Write-Host "ok: no request to Google"
+}
 if ($probe -notmatch '"direction":"rtl"') { Write-Host "::error::not right to left: $probe"; exit 1 }
 if ($probe -notmatch '"width":[1-9]') { Write-Host "::error::the viewer has no width: $probe"; exit 1 }
 Write-Host "ok: $probe"
@@ -98,4 +158,11 @@ if ($find) {
         Write-Host "::error::the link menu or the panel width did not work: $keys"; exit 1
     }
     Write-Host "ok: $keys"
+}
+if ($Installed) {
+    # الإزالة: بلا أسئلة، ولا يبقى البرنامج
+    $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
+    if ($p.ExitCode -ne 0) { Write-Host "::error::uninstalling exited with $($p.ExitCode)"; exit 1 }
+    if (Test-Path $exe) { Write-Host "::error::still there after uninstalling: $exe"; exit 1 }
+    Write-Host "ok: installed, ran and uninstalled"
 }

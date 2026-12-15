@@ -71,7 +71,8 @@ jobs:
           path: out/*
 
   # تطبيق سطح المكتب (المرحلة 5، ADR-0009) على ويندوز نفسه: اختبارات، ثم فحص آلي يفتح README في
-  # Chromium المضمَّن بطريقتي الرسم، ثم مثبّت MSI.
+  # Chromium المضمَّن بطريقتي الرسم (والأول بسجلّ شبكته: لا طلب إلى Google)، ثم مثبّت MSI يُوقَّع إن
+  # وُجدت شهادة، ويُثبَّت ويُفحص البرنامج المثبَّت نفسه ثم يُزال (P5.6).
   desktop:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -107,7 +108,7 @@ jobs:
         run: ./gradlew --no-daemon -PskipWeb :desktop:test
 
       - name: Smoke, native window
-        run: ./tools/desktop-smoke.ps1 -Out out/desktop-readme-window.png
+        run: ./tools/desktop-smoke.ps1 -Out out/desktop-readme-window.png -NetLog out/netlog-window.json
 
       - name: Smoke, offscreen
         env:
@@ -115,9 +116,33 @@ jobs:
         run: ./tools/desktop-smoke.ps1 -Out out/desktop-readme-offscreen.png
 
       - name: Installer
+        run: ./gradlew --no-daemon -PskipWeb :desktop:packageMsi
+
+      # شهادة توقيع الشيفرة اختيارية، كمفتاح Google Play في البناء أعلاه: إن وُجدت الأسرار يُوقَّع المثبّت بها
+      # (docs/releases/README.md)، وإلا يبقى بلا توقيع فيحذّر منه SmartScreen عند أول تشغيل
+      - name: Sign the installer (optional)
+        env:
+          CERT_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        if: env.CERT_BASE64 != ''
         run: |
-          ./gradlew --no-daemon -PskipWeb :desktop:packageMsi
-          Copy-Item desktop/build/compose/binaries/main/msi/*.msi out/
+          $pfx = Join-Path $env:RUNNER_TEMP "sign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_BASE64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          $msi = (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi).FullName
+          & $signtool.FullName sign /f $pfx /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $msi
+          $code = $LASTEXITCODE
+          Remove-Item $pfx
+          if ($code -ne 0) { exit 1 }
+          & $signtool.FullName verify /pa $msi
+
+      - name: Smoke, installed
+        run: ./tools/desktop-smoke.ps1 -Installed (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi).FullName -Out out/desktop-readme-installed.png -NetLog out/netlog-installed.json
+
+      - name: Installer, named by version
+        run: |
+          $v = (Select-String -Path app/build.gradle.kts -Pattern 'versionName\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          Copy-Item (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi).FullName "out/docs-rtl-reader-$v.msi"
 
       - uses: actions/upload-artifact@v4
         if: always()

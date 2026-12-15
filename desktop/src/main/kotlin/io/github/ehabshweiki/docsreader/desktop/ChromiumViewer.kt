@@ -80,8 +80,11 @@ object Chromium {
      * بلا `--no-first-run` يعامل Chromium (من 152) كل ملف تخزين جديد كأول تشغيل: يخرج برمز 28
      * (EULA_REFUSED) حين يُرسم خارج الشاشة، ويعلق في التهيئة حين يُرسم في نافذة.
      * والبقية تمنع ما يطلبه Chromium من Google عند بدئه، كما ظهر في سجلّ شبكته (NetLog): التحديثات،
-     * وطلب الساعة (NetworkTimeServiceQuerying)، وتنزيل قاموس التدقيق الإملائي. ويبقى طلبان من خدمات
-     * Chrome المدمجة لا يمنعهما خيار: قائمة حسابات Google، وفحص أهلية «وضع الذكاء الاصطناعي» (ADR-0009).
+     * وطلب الساعة (NetworkTimeServiceQuerying)، وتنزيل قاموس التدقيق الإملائي. وفحص أهلية «وضع الذكاء
+     * الاصطناعي» تمنعه سياسات Chrome ([ChromiumPolicies]). وقائمة حسابات Google (ListAccounts) يطلبها
+     * Chromium عند بدئه ولو مُنع الدخول بالسياسة، فيوجّه `--gaia-url` عنوانها إلى اسم تحت `.invalid`
+     * المحجوز، ويجعل `--host-resolver-rules` البحث عن أسماء التطبيق هذه يفشل داخل Chromium نفسه، فلا
+     * يُسأل عنها خادم أسماء حين لا وسيط (P5.6).
      */
     val SWITCHES = listOf(
         "--no-first-run",
@@ -95,7 +98,12 @@ object Chromium {
         "--disable-field-trial-config",
         "--metrics-recording-only",
         "--disable-features=NetworkTimeServiceQuerying",
+        "--gaia-url=$GAIA",
+        "--host-resolver-rules=MAP *.docsreader.invalid ~NOTFOUND",
     )
+
+    /** عنوان حسابات Google الذي يراه Chromium: اسم محجوز (RFC 6761) لا يجيب عنه خادم. */
+    const val GAIA = "https://gaia.docsreader.invalid/"
 
     /**
      * هل يُرسم العارض خارج الشاشة (OSR) بدل نافذة أصلية؟ في لينكس نعم: النافذة الأصلية داخل
@@ -106,6 +114,10 @@ object Chromium {
 
     /** طريقة الرسم المختارة عند التهيئة. */
     var isOffscreen = false
+        private set
+
+    /** مكان سياسات Chrome الذي دُلّ عليه Chromium ([ChromiumPolicies])، أو null إن لم تُكتب. */
+    var policyId: String? = null
         private set
 
     /**
@@ -129,6 +141,9 @@ object Chromium {
         } else {
             settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_DISABLE
         }
+        // ما لا يمنعه خيار: سياسات Chrome في مكان خاص بالتطبيق (P5.6)
+        policyId = ChromiumPolicies.install(os, base)
+        policyId?.let { settings.chrome_policy_id = it }
         builder.addJcefArgs(*SWITCHES.toTypedArray())
         // لينكس بحساب root (حاويات الفحص): Chromium يرفض العمل بصندوق العزل
         if (os.lowercase().startsWith("linux") && System.getProperty("user.name") == "root") {

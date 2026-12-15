@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.6 Packaging of the desktop app
+
+- **The MSI** carries a Java runtime of the modules the app uses, installs for the user alone in
+  `%LOCALAPPDATA%\Programs\DocsRtlReader` without an administrator, apart from the data, and is attached to
+  the release beside the APKs (`docs-rtl-reader-<version>.msi`, in `sha256sums.txt`) from the next version.
+- **The embedded Chromium asks Google nothing at start**: Chrome policies (no browser sign-in, no default
+  search engine, no AI mode), and the accounts' request sent to a reserved name that no server answers.
+- The installer is signed in CI when a code-signing certificate is added as two secrets.
+
 ### P5.5 Keyboard and mouse on the desktop
 
 - **Shortcuts for every action**, listed by F1: Ctrl+L, Ctrl+P, Ctrl+Shift+F, Ctrl+H, Ctrl+S, Ctrl+, and

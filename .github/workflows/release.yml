@@ -91,13 +91,19 @@ jobs:
         with:
           name: docs-rtl-reader
           path: out
+      # مثبّت ويندوز (P5.6) من عمل desktop في build.yml: ملف MSI وحده من بين صور الفحص
+      - uses: actions/download-artifact@v4
+        with:
+          name: docs-rtl-reader-windows
+          path: windows
       - name: Notes and checksums
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           bash tools/release-check.sh "$VERSION" --skip-tag --body out/notes.md
+          cp "windows/docs-rtl-reader-$VERSION.msi" out/
           cd out
-          sha256sum *.apk | tee sha256sums.txt
+          sha256sum *.apk *.msi | tee sha256sums.txt
       - name: Delete the release being replaced
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.replace }}
         env:
@@ -113,5 +119,6 @@ jobs:
           body_path: out/notes.md
           files: |
             out/*.apk
+            out/*.msi
             out/sha256sums.txt
           fail_on_unmatched_files: true

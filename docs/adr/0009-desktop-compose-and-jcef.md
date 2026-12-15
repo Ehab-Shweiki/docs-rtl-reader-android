@@ -68,6 +68,11 @@ the way it is built open until the phase started:
    profile's Google accounts and a check of Chrome's AI mode
    ([report](../testing/reports/2026-12-14-p5.1.md#google)). Chrome policies set by the
    installer are to stop them (P5.6).
+
+   Done in P5.6, not by the installer but by the app at each start, in a place of its own
+   (`chrome_policy_id`): the policies stop the check of the AI mode; the accounts' request, which
+   no policy stopped, is sent to a reserved name by `--gaia-url`
+   ([report](../testing/reports/2026-12-15-p5.6.md#google)).
 6. **Checked by running the real app.** `--smoke <repository> <file> [image]` runs
    these steps in order:
    1. clones the repository into a temporary folder;
@@ -96,7 +101,7 @@ Windows user would meet it on the first start too.
 
 - **Size.** The install is large: the build machine's Chromium (the Linux natives jar
   is about 150 MB and unpacks to about 360 MB) plus a Java runtime. The packaging step (P5.6) trims the Java
-  modules; Chromium stays as it is.
+  modules (117 MB instead of 162 MB with JDK 21); Chromium stays as it is.
 - **Updates.** Chromium is updated by raising the jcefmaven version. Its security fixes
   follow Chromium's with JCEF's delay.
 - **One viewer.** A fix to the viewer reaches Android and the desktop together. The

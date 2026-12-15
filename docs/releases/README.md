@@ -2,8 +2,8 @@
 
 # Releases
 
-> How a version reaches the GitHub releases page with its APK, and the notes that
-> accompany it. One file per version in this folder.
+> How a version reaches the GitHub releases page with its APK and its Windows installer, and the
+> notes that accompany it. One file per version in this folder.
 
 ## Publish a release
 
@@ -25,13 +25,15 @@
    1. `tools/release-check.sh` refuses, before any build, a version that does not equal
       `versionName`, a `versionCode` that did not go up, missing notes or missing
       headings, and a tag that already exists;
-   2. builds as [build.yml](../../.github/workflows/build.yml) does (viewer tests, core tests, APKs);
+   2. builds as [build.yml](../../.github/workflows/build.yml) does (viewer tests, core tests, APKs; on
+      Windows the desktop's tests, its smoke runs and the MSI, installed and run once);
    3. creates the tag `v<version>` and the release, with the notes as its text and
-      `docs-rtl-reader-<version>.apk`, `docs-rtl-reader-<version>-debug.apk` and
-      `sha256sums.txt` attached.
+      `docs-rtl-reader-<version>.apk`, `docs-rtl-reader-<version>-debug.apk`,
+      `docs-rtl-reader-<version>.msi` (from P5.6) and `sha256sums.txt` attached.
 
 Every push also builds the APKs without publishing ([build.yml](../../.github/workflows/build.yml)):
-the run's page has the artifact `docs-rtl-reader` (release APK, debug APK, bundle), kept
+the run's page has the artifact `docs-rtl-reader` (release APK, debug APK, bundle) and the artifact
+`docs-rtl-reader-windows` (the MSI, with the smoke runs' pictures and Chromium's network logs), kept
 90 days, for trying a build before its version is released.
 
 A release is **never replaced**: a mistake gets the next version. The check runs the
@@ -47,6 +49,27 @@ again from that commit, so a failed build leaves the old release in place. Nothi
 by itself: `tools/release-needed.sh` still answers `false` while the tag exists, and
 *replace* is only an input of *Run workflow*. Tick *dry_run* with it to check and build
 without deleting anything.
+
+<a id="windows"></a>
+## The Windows installer
+
+`docs-rtl-reader-<version>.msi` installs the desktop app for the user alone, without an
+administrator, in `%LOCALAPPDATA%\Programs\DocsRtlReader`; the data stays in
+`%LOCALAPPDATA%\DocsRtlReader` and is kept when the program is uninstalled. Its upgrade id never
+changes, so the MSI of a later version replaces the installed one. Windows compares the first three
+numbers of the version, so the same version cannot be installed over itself: uninstall it first.
+
+The MSI is **not signed** unless the owner adds a code-signing certificate. Until then Windows'
+SmartScreen warns on its first run (*More info* → *Run anyway*). To sign it, add two secrets to the
+repository (*Settings* -> *Secrets and variables* -> *Actions*):
+
+- `WINDOWS_CERT_PFX_BASE64`: the certificate and its key, a `.pfx` file, in base64
+  (`[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx"))` in PowerShell);
+- `WINDOWS_CERT_PASSWORD`: its password.
+
+The `desktop` job then signs the MSI with `signtool` and a timestamp, and checks the signature,
+before it installs and runs it. The program inside the MSI (`DocsRtlReader.exe`) is not signed. A
+certificate must never be committed or given to a session.
 
 ## The notes file
 

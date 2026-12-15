@@ -95,13 +95,22 @@ compose.desktop {
                 .first { "versionName" in it }.substringAfter('"').substringBefore('"')
             description = "Docs RTL Reader"
             vendor = "Ehab Shweiki"
-            // كل وحدات Java: JGit (TLS، JMX) و JCEF؛ تُقلَّص في خطوة الحزمة (P5.6)
-            includeAllModules = true
+            // بيئة Java مقلَّصة (P5.6): ما يقترحه suggestRuntimeModules (jdeps)، وما يُحمَّل بالاسم فلا يراه jdeps:
+            // التواريخ بالعربية (jdk.localedata)، وترميزات ويندوز ومنها العربي (jdk.charsets)، وقارئ الشاشة
+            // (jdk.accessibility). ويضيف Compose من نفسه java.desktop وjava.logging وjdk.crypto.ec (TLS).
+            // يفحصها `SMOKE runtime` من التطبيق المبني نفسه (tools/desktop-smoke.ps1 -Installed)
+            modules(
+                "java.instrument", "java.management", "java.security.jgss", "java.sql", "jdk.unsupported",
+                "jdk.charsets", "jdk.localedata", "jdk.accessibility",
+            )
             windows {
                 menu = true
                 shortcut = true
                 perUserInstall = true
                 dirChooser = true
+                // البرنامج في %LOCALAPPDATA%\Programs\DocsRtlReader كبقية البرامج المثبَّتة للمستخدم وحده، لا في
+                // %LOCALAPPDATA%\DocsRtlReader حيث بياناته (DesktopDirs): فلا تختلط ملفاته بالمستودعات
+                installationPath = "Programs\\DocsRtlReader"
                 menuGroup = "Docs RTL Reader"
                 // ثابت لكل الإصدارات: به يعرف مثبّت ويندوز أن الإصدار الجديد تحديث للقديم
                 upgradeUuid = "6f3f0b0e-4e7a-4d61-9a0f-6c7f3c1d2a51"

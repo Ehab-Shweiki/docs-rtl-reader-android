@@ -30,6 +30,10 @@ import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.image.BufferedImage
 import java.io.File
+import java.io.FileDescriptor
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.io.PrintStream
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
@@ -47,7 +51,8 @@ import kotlin.system.exitProcess
  * ثم يعرض صفحة Issue (`SMOKE issue`)، ثم يفحص في الخلفية مستودعاً صغيراً تغيّر بعد استنساخه ويفتح ما تغيّر فيه
  * (`SMOKE background`)، ويضع أيقونة في منطقة الإشعارات ويُخبر منها حيث يدعمها النظام (`SMOKE tray`)، ثم ينقر
  * رابطاً بالزر الأيمن في العارض وينسخه من قائمته، ويضغط اختصارين والتركيز في العارض، ويحفظ عرض الشريط الجانبي
- * (`SMOKE keys`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
+ * (`SMOKE keys`). وفي أوله يُبلغ بسياسات Chrome (`SMOKE policies`) وببيئة Java التي يعمل عليها (`SMOKE runtime`)،
+ * ليُشغَّل من التطبيق المثبَّت نفسه أيضاً. يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
  * لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
  */
 object Smoke {
@@ -99,7 +104,21 @@ badges:c.querySelectorAll('.cm-badge').length,marked:c.querySelectorAll('.cm-has
     private const val DOTS = """(function(){var s=document.getElementById('change-strip');window.Bridge.postMessage(JSON.stringify({type:'probe-dots',
 dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-current').length:0}));})()"""
 
+    /** ملف تُنسخ إليه أسطر الفحص أيضاً: التطبيق المثبَّت في ويندوز نافذة بلا طرفية (tools/desktop-smoke.ps1). */
+    const val LOG = "DOCS_READER_SMOKE_LOG"
+
+    /** يكتب ما يُكتب إلى مجريين معاً. */
+    private class Tee(private val a: OutputStream, private val b: OutputStream) : OutputStream() {
+        override fun write(b0: Int) { a.write(b0); b.write(b0) }
+        override fun write(buf: ByteArray, off: Int, len: Int) { a.write(buf, off, len); b.write(buf, off, len) }
+        override fun flush() { a.flush(); b.flush() }
+    }
+
     fun run(args: List<String>, userBase: File): Int {
+        System.getenv(LOG)?.takeIf { it.isNotBlank() }?.let { log ->
+            val file = FileOutputStream(File(log), true)
+            System.setOut(PrintStream(Tee(FileOutputStream(FileDescriptor.out), file), true, Charsets.UTF_8))
+        }
         popupsAboveTheBrowser()
         if (args.size < 2) {
             System.err.println("usage: --smoke <git-url-or-dir> <path> [out.png]")
@@ -121,6 +140,9 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
         val started = System.currentTimeMillis()
         val cef = Chromium.init(userBase) { state, percent -> println("Chromium: $state ${if (percent >= 0) "${percent.toInt()}%" else ""}") }
         println("SMOKE chromium ready in ${System.currentTimeMillis() - started} ms")
+        // سياسات Chrome مكتوبة حيث دُلّ عليها Chromium، وبيئة Java التي يعمل عليها التطبيق تكفيه (P5.6)
+        println("SMOKE policies ${policiesCheck(userBase)}")
+        println("SMOKE runtime ${runtimeCheck()}")
         var code = 1
         // 0: الملف، 1: مقارنته بما قبل آخر commit غيّره، 2: كلمة منه بحثاً في النص، ثم سطرها مفتوحاً والبحث فيه جارٍ،
         // 4: تصديره ونسخه ملفاً محلياً، 5: الملف المحلي مرسوماً، 7: الملف ثانيةً تُكتب عليه ملاحظة
@@ -503,6 +525,46 @@ a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,cli
             Thread.sleep(100)
         }
         return false
+    }
+
+    /**
+     * أين دُلّ Chromium على السياسات، وكم منها يُقرأ هناك: من سجلّ ويندوز أو من ملف لينكس.
+     */
+    fun policiesCheck(base: File): String = runCatching {
+        val id = Chromium.policyId
+        val windows = System.getProperty("os.name").lowercase().startsWith("windows")
+        val read = when {
+            id == null -> 0
+            windows -> com.sun.jna.platform.win32.Advapi32Util.registryGetValues(com.sun.jna.platform.win32.WinReg.HKEY_CURRENT_USER, id)
+                .count { (k, v) -> ChromiumPolicies.VALUES[k]?.let { ChromiumPolicies.registryValue(it) } == v }
+            else -> File(id, "managed/${ChromiumPolicies.FILE_NAME}").takeIf { it.isFile }?.readText()
+                ?.let { t -> ChromiumPolicies.VALUES.keys.count { "\"$it\"" in t } } ?: 0
+        }
+        """{"set":${id != null},"windows":$windows,"values":$read,"expected":${ChromiumPolicies.VALUES.size}}"""
+    }.getOrElse { """{"error":"${it.javaClass.simpleName}"}""" }
+
+    /**
+     * بيئة Java المقلَّصة في المثبّت (P5.6) فيها ما يُحمَّل بالاسم فلا يراه jdeps: التواريخ بالعربية
+     * (jdk.localedata)، وترميز ويندوز العربي (jdk.charsets)، وTLS إلى GitHub (jdk.crypto.ec). [tls] يتصل
+     * بـ api.github.com: أي ردّ منه يعني أن المصافحة تمّت.
+     */
+    fun runtimeCheck(): String {
+        val modules = ModuleLayer.boot().modules().size
+        val date = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG)
+            .withLocale(java.util.Locale.forLanguageTag("ar")).format(java.time.LocalDate.of(2026, 1, 15))
+        val arabic = date.any { it in '\u0621'..'\u064A' }
+        val cp1256 = java.nio.charset.Charset.isSupported("windows-1256")
+        val tls = runCatching {
+            val c = java.net.URI("https://api.github.com/zen").toURL().openConnection() as javax.net.ssl.HttpsURLConnection
+            c.connectTimeout = 15_000
+            c.readTimeout = 15_000
+            c.setRequestProperty("User-Agent", "docs-rtl-reader-smoke")
+            try { c.responseCode } finally { c.disconnect() }
+        }
+        val runtime = System.getProperty("java.home").replace('\\', '/').substringAfterLast("/")
+        return """{"java":"${System.getProperty("java.version")}","home":"$runtime","modules":$modules,"arabicDates":$arabic,""" +
+            """"cp1256":$cp1256,"tls":${tls.isSuccess},"status":${tls.getOrNull() ?: 0}""" +
+            (tls.exceptionOrNull()?.let { ""","error":"${it.javaClass.simpleName}"""" } ?: "") + "}"
     }
 
     /**
