@@ -11,6 +11,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -19,6 +22,8 @@ import io.github.ehabshweiki.docsreader.AppViewModel
 import io.github.ehabshweiki.docsreader.core.CommitInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -271,3 +276,33 @@ fun fileIcon(name: String): ImageVector = when {
 }
 
 fun baseName(path: String): String = path.substringAfterLast('/')
+
+/**
+ * حالة قائمة الموضع المفتوح في التبويب (مجلد، سجلّ، نتائج بحث، مستودعات): تبدأ حيث تُركت قبل فتح ما
+ * بعده، فيعود الرجوع إليها حيث كانت (P4.27). [key] يفرّق قائمتين في موضع واحد (المجلد ونتائج البحث فيه)،
+ * و[restore] = false يبدأ القائمة من أولها (نتائج بحث جديدة).
+ */
+@Composable
+fun rememberEntryList(env: ScreenEnv, key: String = "", restore: Boolean = true): LazyListState {
+    val tab = env.tab
+    val entry = tab.current
+    val state = remember(tab.id, tab.index, entry.location, key) {
+        if (restore) LazyListState(entry.listIndex, entry.listOffset) else LazyListState()
+    }
+    LaunchedEffect(state) {
+        // قائمة تأتي عناصرها بعد ظهورها (تُقرأ من القرص أو من GitHub) لا تبلغ موضعها من أول رسم:
+        // يُنتظر وصول عناصرها، ثم يُعاد إليه. ولا يُكتب موضعها قبل ذلك كي لا يضيع المحفوظ
+        if (restore && entry.listIndex > 0) {
+            withTimeoutOrNull(RESTORE_WAIT_MS) { snapshotFlow { state.layoutInfo.totalItemsCount }.first { it > entry.listIndex } }
+            if (state.firstVisibleItemIndex != entry.listIndex && state.layoutInfo.totalItemsCount > entry.listIndex) {
+                state.scrollToItem(entry.listIndex, entry.listOffset)
+            }
+        }
+        snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+            .collect { (first, offset) -> env.vm.setList(tab.id, tab.index, first, offset) }
+    }
+    return state
+}
+
+/** أقصى ما يُنتظر لعناصر قائمة كي يُعاد إلى موضعها المحفوظ. */
+private const val RESTORE_WAIT_MS = 3_000L

@@ -157,4 +157,24 @@ class ModelTest {
         val old = json.decodeFromString(Location.serializer(), """{"type":"file","repoId":"r","path":"a.md"}""") as Location.File
         assertEquals(null, old.find)
     }
+
+    @Test
+    fun goingBackReturnsToWhereTheListAndThePageWere() {
+        val dir = Location.Dir("r", "docs")
+        val file = Location.File("r", "docs/a.md")
+        // في المجلد: القائمة عند عنصرها الأربعين، ثم يُفتح ملف ويُمرَّر فيه
+        var tab = Tab.new("t", dir).withList(40, 12).push(file).withScroll(900)
+        assertEquals(0, tab.current.listIndex)
+        tab = tab.back()!!
+        assertEquals(40, tab.current.listIndex)
+        assertEquals(12, tab.current.listOffset)
+        assertEquals(900, tab.forward()!!.current.scrollY)
+        // لا يتغيّر التبويب إن لم يتغيّر الموضع
+        assertTrue(tab.withList(40, 12) === tab)
+        // سجلّ محفوظ قبل P4.27 يُقرأ، وقوائمه من أولها
+        val json = Json { ignoreUnknownKeys = true; classDiscriminator = "type" }
+        val old = json.decodeFromString(HistoryEntry.serializer(), """{"location":{"type":"dir","repoId":"r","path":"docs"},"scrollY":5}""")
+        assertEquals(0 to 0, old.listIndex to old.listOffset)
+        assertEquals(5, old.scrollY)
+    }
 }

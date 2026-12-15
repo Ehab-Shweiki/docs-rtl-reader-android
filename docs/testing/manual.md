@@ -965,3 +965,19 @@ from it and uninstalls it ([report](reports/2026-12-15-p5.6.md)); a person insta
 | MT-485 | Clone a public repository by its `https` link; sign in to GitHub; clone a private one | All work from the installed program (TLS from its own Java runtime) | not run |
 | MT-486 | With the app opened once, `regedit` → `HKEY_CURRENT_USER\Software\DocsRtlReader\ChromiumPolicies` | Four values: `BrowserSignin` 0, `DefaultSearchProviderEnabled` 0, `AIModeSettings` 1, `NetworkPredictionOptions` 2 | not run |
 | MT-487 | Optional: Resource Monitor → *Network* (or a firewall's log) while the app starts and opens a file | No connection from the app's processes to an address of Google | not run |
+
+## Back returns to where the page and the list were (P4.27)
+
+On a phone, and the last case on the desktop ([report](reports/2026-12-15-p4.27.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-488 | In a folder with many files, scroll down, open a file near the bottom, then Back | The folder's list where it was, the file's row in view, not the top of the list | not run |
+| MT-489 | Open `samples/03-diagrams.md`, scroll far down, follow a link to another file, then Back | Once the diagrams are drawn, the same heading at the top as before the link | not run |
+| MT-490 | As MT-489, but scroll the page by hand at once while it is drawn | The page stays where the finger left it; it does not jump back | not run |
+| MT-491 | A file's history: scroll down, open a comparison from a version, Back; then a commit's changes and the issues of a repository the same way | Each list where it was, the same row in view | not run |
+| MT-492 | Search a folder by name, then by text; scroll the results, open one, Back | The results with the same query, where they were | not run |
+| MT-493 | The home screen with many repositories: scroll, open one, Back | The list where it was | not run |
+| MT-494 | After Back, Forward; then another tab and back to this one | The file at its place after Forward; each tab's list and page where they were | not run |
+| MT-495 | Scroll a folder's list, open a file, close the app from the recent apps, open it, Back | The folder's list where it was before the app was closed | not run |
+| MT-496 | Desktop: scroll the sidebar's files in a long folder, open a sub-folder, go up; open a file with diagrams, scroll, follow a link, Alt+← | The folder's files where they were; the file at its place once its diagrams are drawn | not run |

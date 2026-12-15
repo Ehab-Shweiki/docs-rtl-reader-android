@@ -354,10 +354,38 @@ function highlightLines(line: number, lineEnd?: number): void {
   target?.scrollIntoView({ block: 'center' });
 }
 
+/**
+ * موضع يُعاد إليه بعد اكتمال رسم الصفحة: المعادلات والمخططات والصور تُرسم بعد العرض فيطول ما قبل الموضع،
+ * فيُعاد التمرير إليه كلما تغيّر طول الصفحة، حتى يلمس المستخدم الصفحة أو تمضي مدة (P4.27).
+ */
+let pendingY: number | undefined;
+let pendingUntil = 0;
+const PENDING_MS = 8000;
+
+function keepPending(): void {
+  if (pendingY === undefined) return;
+  if (Date.now() > pendingUntil) {
+    pendingY = undefined;
+    return;
+  }
+  if (Math.abs(window.scrollY - pendingY) > 1) window.scrollTo(0, pendingY);
+}
+
+function dropPending(): void {
+  pendingY = undefined;
+}
+
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(keepPending).observe(content);
+for (const e of ['touchstart', 'wheel', 'keydown', 'mousedown']) window.addEventListener(e, dropPending, { passive: true, capture: true });
+
 function restorePosition(req: OpenRequest): void {
   suppressScrollReport = true;
-  if (typeof req.scrollY === 'number' && req.scrollY > 0) window.scrollTo(0, req.scrollY);
-  else if (req.anchor) scrollToAnchor(req.anchor);
+  pendingY = undefined;
+  if (typeof req.scrollY === 'number' && req.scrollY > 0) {
+    window.scrollTo(0, req.scrollY);
+    pendingY = req.scrollY;
+    pendingUntil = Date.now() + PENDING_MS;
+  } else if (req.anchor) scrollToAnchor(req.anchor);
   else if (typeof req.line === 'number') highlightLines(req.line, req.lineEnd);
   else window.scrollTo(0, 0);
   setTimeout(() => (suppressScrollReport = false), 150);

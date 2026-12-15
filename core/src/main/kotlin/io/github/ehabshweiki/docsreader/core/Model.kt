@@ -128,8 +128,17 @@ sealed interface Location {
     ) : Location
 }
 
+/**
+ * موضع في سجلّ تبويب، ومعه أين كان المستخدم فيه: تمرير العارض ([scrollY])، أو أول ما يظهر من قائمة
+ * الموضع (مجلد، سجلّ، نتائج بحث) وإزاحته ([listIndex]، [listOffset]). يعود إليه الرجوع حيث تُرك (P4.27).
+ */
 @Serializable
-data class HistoryEntry(val location: Location, val scrollY: Int = 0)
+data class HistoryEntry(
+    val location: Location,
+    val scrollY: Int = 0,
+    val listIndex: Int = 0,
+    val listOffset: Int = 0,
+)
 
 @Serializable
 data class Tab(val id: String, val entries: List<HistoryEntry>, val index: Int = entries.lastIndex) {
@@ -154,6 +163,11 @@ data class Tab(val id: String, val entries: List<HistoryEntry>, val index: Int =
 
     fun withScroll(y: Int): Tab =
         if (current.scrollY == y) this else copy(entries = entries.toMutableList().also { it[index] = current.copy(scrollY = y) })
+
+    /** أول عنصر ظاهر من قائمة الموضع الحالي وإزاحته، ليعود إليهما الرجوع. */
+    fun withList(first: Int, offset: Int): Tab =
+        if (current.listIndex == first && current.listOffset == offset) this
+        else copy(entries = entries.toMutableList().also { it[index] = current.copy(listIndex = first, listOffset = offset) })
 
     companion object {
         const val MAX_ENTRIES = 100

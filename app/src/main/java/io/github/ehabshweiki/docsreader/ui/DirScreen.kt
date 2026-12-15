@@ -495,6 +495,8 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                         if (textMode) texts?.found?.hits?.firstOrNull()?.let(openHit)
                         else names?.rows?.firstOrNull()?.let(openFound)
                     },
+                    // نتائج بحث فُتحت منها نتيجة تعود حيث كانت؛ وبحث جديد يبدأ من أولها
+                    state = rememberEntryList(env, "search", restore = loc.search != null),
                 ) {
                     if (textMode) {
                         items(texts?.found?.hits.orEmpty(), key = { "${it.path}:${it.line}" }) { h -> TextHitItem(h, openHit, hitMenu) }
@@ -511,7 +513,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             d.rows.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(stringResource(if (s.fileFilter != FileFilterMode.ALL) R.string.filter_none else R.string.empty_dir))
             }
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+            else -> LazyColumn(state = rememberEntryList(env), contentPadding = PaddingValues(bottom = 48.dp)) {
                 items(d.rows, key = { (if (it.ghost) "g:" else if (it.local) "l:" else "") + it.path }) { e ->
                     DirRowItem(e, loc.mark, s.showLineCounts, null, openRow, rowMenu, picked = isPicked(e), onDelete = { deleteLocal = it })
                 }

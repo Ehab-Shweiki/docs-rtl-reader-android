@@ -153,7 +153,7 @@ fun IssuesScreen(env: ScreenEnv, loc: Location.Issues) {
                     },
                 ),
             )
-            else -> LazyColumn(Modifier.fillMaxSize()) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = rememberEntryList(env)) {
                 items(items, key = { it.number }) { item ->
                     ItemRow(item) { vm.navigate(Location.Issue(repo.id, item.number)) }
                     HorizontalDivider()

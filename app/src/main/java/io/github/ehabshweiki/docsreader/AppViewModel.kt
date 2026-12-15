@@ -243,6 +243,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** موضع التمرير لكل تبويب: يُحدَّث كثيراً، فيُحفظ خارج الحالة ويُدمج عند التنقل أو الحفظ. */
     private val scrolls = ConcurrentHashMap<String, Int>()
 
+    /** موضع قائمة الموضع المفتوح في كل تبويب، ورقم الموضع في السجلّ الذي كُتب له (P4.27). */
+    private data class ListPos(val entry: Int, val first: Int, val offset: Int)
+    private val lists = ConcurrentHashMap<String, ListPos>()
+
     init {
         // استنساخ لم يكتمل (أُغلق التطبيق أثناءه) لا يُستأنف: نحذفه ليُضاف من جديد
         val unfinished = _state.value.repos.filter { it.lastFetchedAt == null }
@@ -311,14 +315,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun withScrolls(s: AppState): AppState {
-        if (scrolls.isEmpty()) return s
-        return s.copy(workspace = s.workspace.copy(tabs = s.workspace.tabs.map { t -> scrolls[t.id]?.let { t.withScroll(it) } ?: t }))
+        if (scrolls.isEmpty() && lists.isEmpty()) return s
+        return s.copy(workspace = s.workspace.copy(tabs = s.workspace.tabs.map { t -> withList(scrolls[t.id]?.let { t.withScroll(it) } ?: t) }))
     }
 
-    /** يدمج موضع التمرير المؤقت لتبويب في سجلّه قبل التنقل منه. */
+    /** موضع القائمة المؤقت إن كُتب للموضع الحالي من السجلّ، لا لموضع غادره التبويب. */
+    private fun withList(t: Tab): Tab = lists[t.id]?.takeIf { it.entry == t.index }?.let { t.withList(it.first, it.offset) } ?: t
+
+    /** يدمج موضع التمرير المؤقت لتبويب (العارض أو القائمة) في سجلّه قبل التنقل منه. */
     private fun flushScroll(tabId: String) {
-        val y = scrolls.remove(tabId) ?: return
-        _state.update { it.copy(workspace = it.workspace.update(tabId) { t -> t.withScroll(y) }) }
+        val y = scrolls.remove(tabId)
+        val list = lists.remove(tabId)
+        if (y == null && list == null) return
+        _state.update {
+            it.copy(workspace = it.workspace.update(tabId) { t ->
+                val scrolled = y?.let(t::withScroll) ?: t
+                if (list != null && list.entry == t.index) scrolled.withList(list.first, list.offset) else scrolled
+            })
+        }
     }
 
     fun saveNow() {
@@ -402,6 +416,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeTab(id: String) {
         scrolls.remove(id)
+        lists.remove(id)
         _state.update {
             var ws = it.workspace.close(id)
             if (ws.tabs.isEmpty()) ws = ws.open(Tab.new(newId(), Location.Home))
@@ -411,6 +426,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setScroll(tabId: String, y: Int) {
         scrolls[tabId] = y
+    }
+
+    /** أول عنصر ظاهر من قائمة الموضع [entry] في التبويب وإزاحته: يُحفظ في السجلّ عند التنقل منه. */
+    fun setList(tabId: String, entry: Int, first: Int, offset: Int) {
+        lists[tabId] = ListPos(entry, first, offset)
     }
 
     // ───────── الروابط من العارض ─────────

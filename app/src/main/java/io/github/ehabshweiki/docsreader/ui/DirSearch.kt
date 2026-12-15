@@ -2,6 +2,8 @@
 
 package io.github.ehabshweiki.docsreader.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -130,6 +132,7 @@ internal fun DirSearchPane(
     notes: List<String>,
     empty: String?,
     onOpenFirst: () -> Unit,
+    state: LazyListState = rememberLazyListState(),
     list: LazyListScope.() -> Unit,
 ) {
     val focus = remember { FocusRequester() }
@@ -210,7 +213,7 @@ internal fun DirSearchPane(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
-                LazyColumn(contentPadding = PaddingValues(bottom = 48.dp), content = list)
+                LazyColumn(state = state, contentPadding = PaddingValues(bottom = 48.dp), content = list)
             }
         }
     }

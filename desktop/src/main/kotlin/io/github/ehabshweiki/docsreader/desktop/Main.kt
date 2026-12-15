@@ -1,5 +1,6 @@
 package io.github.ehabshweiki.docsreader.desktop
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
@@ -647,7 +648,14 @@ private fun Sidebar(model: DesktopModel, focus: AppFocus, onOpenAccount: () -> U
                 return@Column
             }
             val ctrl = ctrlPressed()
-            LazyColumn(Modifier.fillMaxWidth().weight(0.65f)) {
+            // لكل مجلد موضع قائمته: الرجوع إلى مجلد سابق يعود حيث كانت (P4.27)
+            val listKey = model.listKey
+            val listState = remember(listKey) { model.listPosition(listKey).let { (first, offset) -> LazyListState(first, offset) } }
+            LaunchedEffect(listState) {
+                snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                    .collect { (first, offset) -> model.keepListPosition(listKey, first, offset) }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(0.65f), state = listState) {
                 items(model.localEntries.filter { it.isDir }, key = { "ld:" + it.path }) { e -> LocalEntryRow(model, e) }
                 items(model.entries, key = { it.path }) { e ->
                     val shown = model.shownPath == e.path && (model.location as? Location.File)?.local != true

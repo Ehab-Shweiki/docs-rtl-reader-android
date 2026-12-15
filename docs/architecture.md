@@ -92,6 +92,14 @@ renders it and reports `rendered` with the detected direction.
 exists in that revision, then pushes a new location on the tab. A long press shows a menu
 instead (`linkMenu`): open, open in a new tab, compare the open file with it, copy. Back pops it and restores the scroll position.
 
+**Back to where it was.** Each `HistoryEntry` keeps the viewer's `scrollY` and its list's first row
+shown and offset (`listIndex`, `listOffset`). The viewer posts `scroll`; a list's position is recorded
+by `rememberEntryList` (Android) as it scrolls. Both are kept outside the state while they change and
+written into the entry before the tab leaves it, and saved with the tabs. A list read in the
+background is moved to its row once the rows arrive. The viewer scrolls to `scrollY` and again each
+time the page grows (formulas and diagrams drawn after the text), until the user touches, scrolls or
+presses a key (P4.27).
+
 **Compare.** A `Diff` location names two revisions (and two paths, for renames, or for two
 different files the user chose: `files`, built by `FileCompare` in `core`; either side can be a
 local file, at `~local`). The

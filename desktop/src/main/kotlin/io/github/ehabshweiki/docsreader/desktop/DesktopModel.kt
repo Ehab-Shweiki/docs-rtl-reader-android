@@ -216,6 +216,18 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         private set
     var entries by mutableStateOf<List<TreeEntry>>(emptyList())
         private set
+
+    /** موضع قائمة كل مجلد فُتح (مستودعه ومساره): الرجوع إليه يعود حيث كانت قائمته (P4.27). */
+    private val listPositions = HashMap<String, Pair<Int, Int>>()
+
+    /** مفتاح قائمة المجلد المعروض في الشريط الجانبي. */
+    val listKey: String get() = "$selectedId:$dir"
+
+    fun listPosition(key: String): Pair<Int, Int> = listPositions[key] ?: (0 to 0)
+
+    fun keepListPosition(key: String, first: Int, offset: Int) {
+        listPositions[key] = first to offset
+    }
     /** الملفات والمجلدات المحلية في المجلد المفتوح، مما ليس في git باسمه ([LocalFiles]). */
     var localEntries by mutableStateOf<List<LocalEntry>>(emptyList())
         private set

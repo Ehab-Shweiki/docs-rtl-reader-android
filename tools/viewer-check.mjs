@@ -1477,6 +1477,37 @@ await check('an issue or pull request page is drawn from the text it is given, n
   await shot('10-issue-page');
 });
 
+await check('back to a page with diagrams returns to where it was, after the diagrams that are drawn late grow it', async () => {
+  const doc = { kind: 'markdown', path: 'samples/03-diagrams.md' };
+  const drawn = () => page.waitForFunction(() => {
+    const all = document.querySelectorAll('.mermaid-block').length;
+    return all > 0 && all === document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error, .mermaid-failed').length;
+  }, null, { timeout: 30000 });
+  await open(doc);
+  await drawn();
+  const was = await page.evaluate(() => {
+    const hs = Array.from(document.querySelectorAll('#content h2'));
+    const h = hs[Math.floor(hs.length * 0.7)];
+    window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY);
+    return { y: Math.round(window.scrollY), heading: h.textContent };
+  });
+  assert.ok(was.y > 2000, `far down: ${was.y}`);
+  await open({ kind: 'markdown', path: 'docs/guide.md' });
+  await open({ ...doc, scrollY: was.y });
+  // قبل رسم المخططات تكون الصفحة أقصر، فيُعاد الموضع كلما طالت
+  await drawn();
+  await page.waitForTimeout(500);
+  const now = await page.evaluate(() => {
+    const top = Array.from(document.querySelectorAll('#content h2')).find((h) => Math.abs(h.getBoundingClientRect().top) < 30);
+    return { y: Math.round(window.scrollY), heading: top?.textContent };
+  });
+  assert.deepEqual(now, was);
+  // تمرير المستخدم يوقف الإعادة
+  await page.mouse.wheel(0, -400);
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => window.scrollY) < was.y - 200, 'the user scrolls freely');
+});
+
 assert.deepEqual(errors, [], 'page errors');
 console.log(`${passed} checks passed`);
 await browser.close();

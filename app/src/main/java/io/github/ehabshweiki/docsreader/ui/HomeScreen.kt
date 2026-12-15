@@ -165,6 +165,7 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
             }
         } else {
             LazyColumn(
+                state = rememberEntryList(env),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

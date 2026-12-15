@@ -104,7 +104,7 @@ fun CommentsScreen(env: ScreenEnv) {
                 }
             }
         }
-        LazyColumn {
+        LazyColumn(state = rememberEntryList(env)) {
             for (group in groups) {
                 val repo = group.repo
                 val comments = group.mine

@@ -228,7 +228,7 @@ private fun HistoryView(
         val refIndex = reference?.let { r -> list.indexOfFirst { it.commit.id == r.commit.id } }?.takeIf { it >= 0 } ?: 0
         val ownOn = s.showLineCounts && s.historyCounts != HistoryCounts.CUMULATIVE
         val cumulativeOn = s.showLineCounts && s.historyCounts != HistoryCounts.COMMIT
-        LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+        LazyColumn(state = rememberEntryList(env), contentPadding = PaddingValues(bottom = 48.dp)) {
             itemsIndexed(list, key = { _, fc -> fc.commit.id }) { i, fc ->
                 val previous = list.getOrNull(i + 1)
                 val ref = list.getOrNull(refIndex)
@@ -398,7 +398,7 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
             baseLabel = loc.fromRev?.let { shortSha(it) } ?: context.getString(R.string.commit_root),
             deleted = c.newPath == null,
         )
-        LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+        LazyColumn(state = rememberEntryList(env), contentPadding = PaddingValues(bottom = 48.dp)) {
             if (!s.changesAsTree) {
                 itemsIndexed(list, key = { _, c -> c.path + c.kind }) { _, c ->
                     ChangeItem(c, 0, showDir = true, counts = s.showLineCounts, target = target(c), vm = vm)

@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.27 Back returns to where the page and the list were
+
+- **Back finds a list where it was**: a folder, its search results, a file's history, a commit's
+  changes, the issues and pull requests, the comments and the home screen, with the same row in view;
+  Forward and another tab too, and after the app is closed and opened.
+- **A file with formulas or diagrams returns to its place** after they are drawn, unless the user
+  scrolls first.
+- On the desktop the sidebar's files keep their position for each folder.
+
 ### P5.6 Packaging of the desktop app
 
 - **The MSI** carries a Java runtime of the modules the app uses, installs for the user alone in
