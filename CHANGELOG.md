@@ -9,7 +9,7 @@ in progress are grouped by [step](docs/roadmap/README.md).
 ### P5.6 Packaging of the desktop app
 
 - **The MSI** carries a Java runtime of the modules the app uses, installs for the user alone in
-  `%LOCALAPPDATA%\Programs\DocsRtlReader` without an administrator, apart from the data, and is attached to
+  `%LOCALAPPDATA%\Docs RTL Reader` without an administrator, apart from the data, and is attached to
   the release beside the APKs (`docs-rtl-reader-<version>.msi`, in `sha256sums.txt`) from the next version.
 - **The embedded Chromium asks Google nothing at start**: Chrome policies (no browser sign-in, no default
   search engine, no AI mode, no connection ahead), and the accounts' request and Google's base address sent

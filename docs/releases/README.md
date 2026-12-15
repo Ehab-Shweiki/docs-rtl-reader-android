@@ -54,7 +54,7 @@ without deleting anything.
 ## The Windows installer
 
 `docs-rtl-reader-<version>.msi` installs the desktop app for the user alone, without an
-administrator, in `%LOCALAPPDATA%\Programs\DocsRtlReader`; the data stays in
+administrator, in `%LOCALAPPDATA%\Docs RTL Reader`; the data stays in
 `%LOCALAPPDATA%\DocsRtlReader` and is kept when the program is uninstalled. Its upgrade id never
 changes, so the MSI of a later version replaces the installed one. Windows compares the first three
 numbers of the version, so the same version cannot be installed over itself: uninstall it first.

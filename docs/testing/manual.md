@@ -957,7 +957,7 @@ from it and uninstalls it ([report](reports/2026-12-15-p5.6.md)); a person insta
 
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
-| MT-480 | Open the MSI | Windows may warn that it does not know the publisher (SmartScreen: the MSI is not signed): *More info* → *Run anyway*. The installer asks no administrator's consent, offers the folder `%LOCALAPPDATA%\Programs\DocsRtlReader`, and finishes | not run |
+| MT-480 | Open the MSI | Windows may warn that it does not know the publisher (SmartScreen: the MSI is not signed): *More info* → *Run anyway*. The installer asks no administrator's consent, offers the folder `%LOCALAPPDATA%\Docs RTL Reader`, and finishes | not run |
 | MT-481 | Start menu → *Docs RTL Reader*; also the shortcut on the desktop | The app starts; the first start takes some seconds to unpack Chromium; the window is right to left | not run |
 | MT-482 | Settings → Apps → Installed apps | *DocsRtlReader* with its version; *Uninstall* removes the program and its shortcuts, and leaves the data in `%LOCALAPPDATA%\DocsRtlReader` (the repositories and the account are there after installing again) | not run |
 | MT-483 | Install the MSI of a later version over the installed one | One entry in the list, with the new version; the repositories, the tabs and the account are kept | not run (needs two versions) |
