@@ -7,6 +7,7 @@ import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.CompareSide
 import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.ExportLabels
+import io.github.ehabshweiki.docsreader.core.FileChange
 import io.github.ehabshweiki.docsreader.core.FileCommit
 import io.github.ehabshweiki.docsreader.core.FileCompare
 import io.github.ehabshweiki.docsreader.core.FileHistory
@@ -40,6 +41,7 @@ import io.github.ehabshweiki.docsreader.core.StateStore
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TreeEntry
 import io.github.ehabshweiki.docsreader.core.TreeFile
+import io.github.ehabshweiki.docsreader.core.UpdateRecord
 import io.github.ehabshweiki.docsreader.core.ViewerSpec
 import io.github.ehabshweiki.docsreader.core.PathFound
 import io.github.ehabshweiki.docsreader.core.PathHit
@@ -53,6 +55,8 @@ import io.github.ehabshweiki.docsreader.core.Workspace
 import io.github.ehabshweiki.docsreader.core.normalizeRepoUrl
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -100,6 +104,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     /** التعليقات: تُكتب على الجهاز، وتُرسل إلى GitHub، ونقاشاته تُقرأ منه (P5.3، الجزء الثاني). */
     val comments = DesktopComments(this)
+
+    /** التحديث في الخلفية: فحص في موعده ما دام التطبيق يعمل، وإشعار بما تغيّر (P5.4). */
+    val background = DesktopBackground(this)
 
     /**
      * طلب إلى GitHub بالحساب: رمز رُفض قبل موعده يُجدَّد ويُعاد الطلب مرة. null إن لم يكن دخول. لا يُستدعى من
@@ -306,26 +313,16 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      */
     suspend fun update() {
         val entry = selected ?: return
-        val repo = repoForId(entry.id) ?: return
         if (progress != null) return
         progress = "يُحدَّث ${entry.name}…"
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val updates = session.withGit(entry.url, endpoints, session.token()) { creds ->
-                    repo.fetch(credentials = creds, monitor = Progress { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${entry.name}: $p" } })
-                }
-                repo.updateRecord(updates, entry.branch, entry.lastUpdate, System.currentTimeMillis(), unseen = false)
-            }
-        }
+        val result = fetchRecord(entry.id, unseen = false) { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${entry.name}: $p" } }
         progress = null
         result.onSuccess { record ->
-            val now = System.currentTimeMillis()
-            update { s -> s.copy(repos = s.repos.map { if (it.id == entry.id) it.copy(lastFetchedAt = now, lastUpdate = record ?: it.lastUpdate) else it }) }
             if (record == null) {
                 message = "${entry.name}: المستودع محدَّث."
                 return@onSuccess
             }
-            message = "${entry.name}: تغيّر ${record.changedFiles} ملفاً."
+            message = "${entry.name}: تغيّر ${fileCount(record.changedFiles)}."
             if (selectedId != entry.id) return@onSuccess
             load()
             readChecked = null
@@ -337,6 +334,83 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             comments.resume()
             comments.read(entry.id)
         }
+    }
+
+    /** قفل لكل مستودع: لا يُجلب مستودع واحد مرتين معاً (باليد وفي الخلفية). */
+    private val fetchLocks = ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * يجلب المستودع ويسجّل ما جاء به في الحالة ([RepoEntry.lastUpdate])؛ يعيد السجلّ، أو null إن لم يأتِ
+     * بجديد. [unseen]: جاء في الخلفية، فيبقى «جديداً» حتى يُفتح المستودع، والفحص التالي يضيف إليه
+     * ([io.github.ehabshweiki.docsreader.core.updateStart]). يُستدعى من خيط الواجهة.
+     */
+    suspend fun fetchRecord(id: String, unseen: Boolean, onProgress: ((String) -> Unit)? = null): Result<UpdateRecord?> {
+        val repo = repoForId(id) ?: return Result.failure(IllegalStateException("نسخة المستودع غير موجودة على هذا الجهاز."))
+        return fetchLocks.getOrPut(id) { Mutex() }.withLock {
+            val entry = state.repo(id) ?: return@withLock Result.success(null)
+            val updates = withContext(Dispatchers.IO) {
+                runCatching {
+                    session.withGit(entry.url, endpoints, session.token()) { creds ->
+                        repo.fetch(credentials = creds, monitor = onProgress?.let { f -> Progress(f) })
+                    }
+                }
+            }.getOrElse { return@withLock Result.failure(it) }
+            // الحالة الآن، لا كما كانت قبل الجلب: ربما فُتح المستودع أو حُذف في الأثناء
+            val latest = state.repo(id) ?: return@withLock Result.success(null)
+            val record = withContext(Dispatchers.IO) {
+                runCatching { repo.updateRecord(updates, latest.branch, latest.lastUpdate, System.currentTimeMillis(), unseen) }
+            }.getOrElse { return@withLock Result.failure(it) }
+            val now = System.currentTimeMillis()
+            update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(lastFetchedAt = now, lastUpdate = record ?: it.lastUpdate) else it }) }
+            // جاء في الخلفية جديد للمستودع المفتوح: قائمة مجلده من الفرع الجديد، والمعروض باقٍ كما هو حتى يُفتح
+            if (unseen && record != null && selectedId == id) load()
+            Result.success(record)
+        }
+    }
+
+    /** المستودع فُتح: ما جاء في الخلفية لم يعد «جديداً»، كما في أندرويد. */
+    fun markSeen(id: String) {
+        if (state.repo(id)?.lastUpdate?.unseen != true) return
+        update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(lastUpdate = it.lastUpdate?.copy(unseen = false)) else it }) }
+    }
+
+    // ───── ما تغيّر في آخر تحديث ─────
+
+    /** ملفات آخر تحديث لمستودع: بين ما كان قبله ([from]) وما جاء به ([to]). */
+    data class UpdateFiles(val repoId: String, val record: UpdateRecord, val files: List<FileChange>) {
+        val from: String? get() = record.fromRev
+        val to: String get() = record.toRev
+    }
+
+    /** ما تغيّر في آخر تحديث للمستودع، حين تُعرض قائمته في الشريط الجانبي. */
+    var updateFiles by mutableStateOf<UpdateFiles?>(null)
+        private set
+
+    /** آخر تحديث للمستودع إن جاء بملفات على فرعه الحالي، كزر «تغيّر N ملفاً» في أندرويد. */
+    fun lastUpdateOf(entry: RepoEntry): UpdateRecord? = entry.lastUpdate?.takeIf { it.changedFiles > 0 && it.branch == entry.branch }
+
+    /** يعرض في الشريط الجانبي ملفات آخر تحديث للمستودع، ويعدّه مرئياً. */
+    suspend fun openUpdate(id: String) {
+        val entry = state.repo(id) ?: return
+        val record = lastUpdateOf(entry) ?: return
+        val repo = repoForId(id) ?: return
+        val files = withContext(Dispatchers.IO) { runCatching { repo.changedFiles(record.fromRev, record.toRev, withStats = true) } }
+            .getOrElse {
+                message = "تعذّرت قراءة ما تغيّر: ${it.message ?: it.javaClass.simpleName}"
+                return
+            }
+        if (selectedId != id) select(id)
+        updateFiles = UpdateFiles(id, record, files)
+        github.pane = DesktopGitHub.Pane.UPDATE
+        markSeen(id)
+    }
+
+    /** ملف من ملفات التحديث مقارنةً بما كان قبله. */
+    fun openUpdateFile(change: FileChange, newTab: Boolean = false) {
+        val u = updateFiles ?: return
+        val label = u.from?.let { "قبل التحديث (${it.take(7)})" } ?: "لا أصل"
+        val diff = FileCompare.ofChange(u.repoId, change, u.from, u.to, label)
+        if (newTab) openInNewTab(diff) else navigate(diff)
     }
 
     /** يحذف المستودع من القائمة ومن القرص. */
@@ -351,6 +425,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         // ملاحظاته وتعليقاته تُحذف معه، كما في أندرويد
         if (notes.any { it.repoId == id }) saveNotes(notes.filterNot { it.repoId == id })
         comments.forget(id)
+        if (updateFiles?.repoId == id) updateFiles = null
         if (selectedId == id) {
             selectedId = null
             entries = emptyList()

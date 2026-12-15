@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.AddComment
+import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -78,7 +79,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Notification
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.isTraySupported
+import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.ehabshweiki.docsreader.core.EntryKind
@@ -87,6 +92,7 @@ import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.SentIndex
 import io.github.ehabshweiki.docsreader.core.NoteSelection
 import io.github.ehabshweiki.docsreader.core.ThemeMode
+import io.github.ehabshweiki.docsreader.core.UpdateRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,15 +125,72 @@ fun main(args: Array<String>) {
     application {
         val model = remember { DesktopModel(base) }
         val viewer = remember { ChromiumViewer(cef, model) }
+        val scope = rememberCoroutineScope()
+        val tray = rememberTrayState()
+        val icon = rememberAppIcon()
+        var visible by remember { mutableStateOf(true) }
+        // أُخبر بالبقاء في منطقة الإشعارات مرة في كل تشغيل
+        var toldTray by remember { mutableStateOf(false) }
+        val background = model.state.settings.background
+        // التحديث في الخلفية: إغلاق النافذة يُبقي التطبيق في منطقة الإشعارات ليفحص في موعده
+        val inTray = background.enabled && isTraySupported
+        val quit = {
+            viewer.close()
+            Chromium.dispose()
+            exitApplication()
+        }
+        val show = {
+            visible = true
+            scope.launch { model.background.openNotice() }
+        }
+        if (inTray || !visible) {
+            Tray(
+                icon = icon,
+                state = tray,
+                tooltip = APP_TITLE,
+                // نقرة مزدوجة على الأيقونة، أو نقرة على الإشعار: النافذة، وما تغيّر
+                onAction = { show() },
+                menu = {
+                    Item("فتح النافذة", onClick = { visible = true })
+                    Item("التحديث الآن", enabled = !model.background.checking, onClick = {
+                        scope.launch { model.background.check(force = true)?.let { tray.sendNotification(Notification(DesktopBackground.title(it), DesktopBackground.text(it))) } }
+                    })
+                    Separator()
+                    Item("خروج", onClick = quit)
+                },
+            )
+        }
+        // الفحص في موعده ما دام التطبيق يعمل؛ يبدأ من جديد إذا تغيّر الإعداد
+        LaunchedEffect(background) {
+            model.background.run(background) { notice ->
+                if (inTray) tray.sendNotification(Notification(DesktopBackground.title(notice), DesktopBackground.text(notice)))
+                model.say(DesktopBackground.title(notice), "عرض") { scope.launch { model.background.openNotice() } }
+            }
+        }
         Window(
             onCloseRequest = {
-                viewer.close()
-                Chromium.dispose()
-                exitApplication()
+                if (inTray) {
+                    visible = false
+                    if (!toldTray) {
+                        toldTray = true
+                        tray.sendNotification(Notification(APP_TITLE, "باقٍ في منطقة الإشعارات ليفحص المستودعات في موعدها. «خروج» من قائمة أيقونته يغلقه."))
+                    }
+                } else {
+                    quit()
+                }
             },
+            visible = visible,
             title = APP_TITLE,
+            icon = icon,
             state = rememberWindowState(size = DpSize(1280.dp, 840.dp)),
         ) {
+            // النافذة تعود من منطقة الإشعارات أمام غيرها
+            LaunchedEffect(visible) {
+                if (visible) {
+                    window.toFront()
+                    window.requestFocus()
+                }
+            }
             DesktopApp(model, viewer)
         }
     }
@@ -439,7 +502,10 @@ private fun Sidebar(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Mo
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background)
-                        .clickable { model.select(r.id) }
+                        .clickable {
+                            model.select(r.id)
+                            model.markSeen(r.id)
+                        }
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -460,6 +526,16 @@ private fun Sidebar(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Mo
                             style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(r.branch)),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        // جاءه في الخلفية جديد لم يُفتح بعد
+                        r.lastUpdate?.takeIf { it.unseen && it.changedFiles > 0 }?.let { u ->
+                            Text(
+                                "جديد: تغيّر " + fileCount(u.changedFiles),
+                                maxLines = 1,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                     if (selected) {
                         IconButton(onClick = { scope.launch { model.update() } }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, "تحديث (F5)") }
@@ -486,6 +562,10 @@ private fun Sidebar(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Mo
                     CommentsPane(model, onOpenAccount, Modifier.fillMaxWidth().weight(0.65f))
                     return@Column
                 }
+                DesktopGitHub.Pane.UPDATE -> {
+                    UpdateFilesPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
                 DesktopGitHub.Pane.FILES -> {}
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -506,6 +586,10 @@ private fun Sidebar(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Mo
                 }
             }
             SearchBox(model)
+            // ما تغيّر في آخر تحديث، كزرّه أعلى جذر المستودع في أندرويد
+            model.lastUpdateOf(entry)?.takeIf { model.query.isBlank() && (model.dir.isEmpty() || model.treeMode) }?.let { u ->
+                UpdateRow(u) { scope.launch { model.openUpdate(entry.id) } }
+            }
             if (model.query.isNotBlank()) {
                 SearchResults(model, Modifier.fillMaxWidth().weight(0.65f))
                 return@Column
@@ -538,6 +622,29 @@ private fun Sidebar(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Mo
                 }
                 items(model.localEntries.filter { !it.isDir }, key = { "lf:" + it.path }) { e -> LocalEntryRow(model, e) }
             }
+        }
+    }
+}
+
+/** «تغيّر N في آخر تحديث» وتاريخه وأعداد سطوره؛ بخط عريض إن جاء في الخلفية ولم يُفتح بعد. */
+@Composable
+private fun UpdateRow(u: UpdateRecord, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.NewReleases, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            (if (u.unseen) "جديد: " else "") + "تغيّر ${fileCount(u.changedFiles)} في آخر تحديث · " + ltr(formatTime(u.at / 1000)),
+            Modifier.weight(1f),
+            maxLines = 2,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = if (u.unseen) FontWeight.Bold else FontWeight.Normal,
+        )
+        if (u.added != null && u.removed != null) {
+            Text(ltr("+${u.added} −${u.removed}"), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

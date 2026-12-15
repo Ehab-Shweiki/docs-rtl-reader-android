@@ -49,6 +49,8 @@ class DesktopGitHub(private val model: DesktopModel) {
 
     /** ما يُعرض في الشريط الجانبي لهذا المستودع: الملفات لمستودع خارج GitHub، وقائمة الـ Pull Requests إن لم تبقَ ملفات مفتوحة. */
     fun paneFor(entry: RepoEntry): Pane = when {
+        // ما تغيّر في آخر تحديث، لأي مستودع، ما دامت قائمته له
+        pane == Pane.UPDATE -> if (model.updateFiles?.repoId == entry.id) Pane.UPDATE else Pane.FILES
         // تعليقات المستودع تُكتب وتُعرض لأي مستودع؛ إرسالها لمستودعات GitHub وحدها
         pane == Pane.COMMENTS -> Pane.COMMENTS
         !onGitHub(entry) -> Pane.FILES
@@ -186,8 +188,8 @@ class DesktopGitHub(private val model: DesktopModel) {
 
     // ───── الـ Issues والـ Pull Requests ─────
 
-    /** ما يُعرض في الشريط الجانبي: ملفات المستودع، أو قائمة من GitHub، أو ملفات Pull Request. */
-    enum class Pane { FILES, ISSUES, PULLS, CHANGES, COMMENTS }
+    /** ما في الشريط الجانبي: الملفات، أو الـ Issues، أو الـ PRs، أو ملفات PR، أو التعليقات، أو ما تغيّر في آخر تحديث. */
+    enum class Pane { FILES, ISSUES, PULLS, CHANGES, COMMENTS, UPDATE }
 
     var pane by mutableStateOf(Pane.FILES)
 

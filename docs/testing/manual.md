@@ -900,3 +900,24 @@ real GitHub they are **not run**.
 | MT-448 | *تعديل* on an unsent comment, change its body, *حفظ*; ⋮ → *حذف*, then *تراجع*; *حذف* on a sent one | *عُدّل التعليق.*; *حُذف التعليق.* and the undo brings it back; for a sent one *أُزيل من هذا الجهاز، وهو باقٍ على GitHub.* | not run |
 | MT-449 | A comment on a repository not on GitHub (added from a link to another host, or a local folder's file) | The pane's note says it stays on this computer; no *إرسال*; the sidebar shows *التعليقات (n)* and a note that only GitHub's repositories send | not run |
 | MT-450 | Close the app with an unsent and a sent comment, and open it again | Both kept with their state; one left in the queue is sent at start when signed in | not run |
+
+## The desktop app: updates in the background (P5.4)
+
+On Windows, from the MSI of the `desktop` job, with a repository of the owner's that can be changed on
+GitHub. The check, what it tells and the list it opens were checked by the smoke run and by JVM tests
+([report](reports/2026-12-15-p5.4.md)); the notification area and Windows' notifications with a person are
+**not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-451 | ⚙ → *التحديث في الخلفية* on | The choices *ساعة*, *3 ساعات*, *6 ساعات*, *12 ساعة*, *يوم*; the note says the app stays in the notification area when its window is closed, and *خروج* in its icon's menu quits it | not run |
+| MT-452 | Close the window (✕) | The window hides; an icon (an open book, white on blue) stays in the notification area; a Windows notification says it stays there, once per run | not run |
+| MT-453 | Right click the icon: *فتح النافذة*; again: *خروج* | The window comes back in front, as it was; *خروج* quits the app, and no process of it stays in the Task Manager | not run |
+| MT-454 | Push a commit to a repository of the app on GitHub; wait for the check (a minute after the start, then each interval), or *التحديث الآن* in the icon's menu | A Windows notification: *تغيّر N في <name>* and *منذ آخر مرة فُتح · +a −r*; with two repositories changed, *مستودعات فيها تغييرات جديدة: 2* and a line for each | not run |
+| MT-455 | Click the notification, or double click the icon | The window comes forward; the sidebar shows *ما تغيّر في آخر تحديث* for that repository: its files with their kind and line counts | not run |
+| MT-456 | Click a file in that list; Ctrl+click another | It opens as a comparison, *مقارنة مع: قبل التحديث (abc1234)*; the other in a new tab | not run |
+| MT-457 | Before opening it, look at the list of repositories and at the repository's root; then click the repository | *جديد: تغيّر N* under its branch and a bold row *جديد: تغيّر N في آخر تحديث* at its root; after the click both lose *جديد* | not run |
+| MT-458 | Two pushes, each caught by a check, before the repository is opened | The list holds the files of both: what changed since it was last opened | not run |
+| MT-459 | The window open on the repository when a check finds news | The message bar says the same, with *عرض*; the folder's list shows the new files; the file shown stays as it was until opened again | not run |
+| MT-460 | The network off during a check, then on | No notification and no error; the next check fetches | not run |
+| MT-461 | *التحديث في الخلفية* off, then close the window | The app quits; no icon stays | not run |

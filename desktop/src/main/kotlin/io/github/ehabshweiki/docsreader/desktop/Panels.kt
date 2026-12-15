@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Add
@@ -54,6 +55,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.isTraySupported
+import io.github.ehabshweiki.docsreader.core.BackgroundUpdates
 import io.github.ehabshweiki.docsreader.core.DiffLayout
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.SearchOptions
@@ -302,7 +305,7 @@ fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSett
         confirmButton = { TextButton(onClick = onClose) { Text("تم") } },
         title = { Text("الإعدادات") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Choice("السمة", settings.theme, listOf(ThemeMode.SYSTEM to "النظام", ThemeMode.LIGHT to "فاتحة", ThemeMode.DARK to "داكنة")) { v -> onChange { it.copy(theme = v) } }
                 Choice("اتجاه النص الافتراضي", settings.defaultDirection, listOf(TextDirection.AUTO to "تلقائي", TextDirection.RTL to "من اليمين", TextDirection.LTR to "من اليسار")) { v -> onChange { it.copy(defaultDirection = v) } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -317,6 +320,25 @@ fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSett
                 Choice("الجداول العريضة", settings.tableFit, listOf(TableFit.SCREEN to "بعرض الصفحة", TableFit.FACTOR to "×${settings.tableFactor}", TableFit.OFF to "تمرير أفقي")) { v -> onChange { it.copy(tableFit = v) } }
                 Choice("شكل المقارنة", settings.diffLayout, listOf(DiffLayout.AUTO to "تلقائي", DiffLayout.INLINE to "موحّد", DiffLayout.SIDE_BY_SIDE to "جنباً إلى جنب")) { v -> onChange { it.copy(diffLayout = v) } }
                 Choice("تفصيل المقارنة", settings.granularity, listOf("word" to "إبراز الكلمات", "block" to "أشرطة الهامش فقط")) { v -> onChange { it.copy(granularity = v) } }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                // التحديث في الخلفية (P5.4): الإعداد نفسه الذي في أندرويد، بلا خيار الشبكة غير المحسوبة
+                val bg = settings.background
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("التحديث في الخلفية", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Switch(bg.enabled, { on -> onChange { it.copy(background = it.background.copy(enabled = on)) } })
+                }
+                if (bg.enabled) {
+                    Choice("كل", bg.everyHours, BackgroundUpdates.HOURS.map { it to DesktopBackground.hoursLabel(it) }) { h -> onChange { it.copy(background = it.background.copy(everyHours = h)) } }
+                }
+                Text(
+                    if (isTraySupported) {
+                        "يُفحص كل مستودع في موعده ما دام التطبيق يعمل، ويُخبَر بما تغيّر بإشعار من ويندوز. وإغلاق النافذة يُبقي التطبيق في منطقة الإشعارات (بجانب الساعة)؛ و«خروج» من قائمة أيقونته يغلقه."
+                    } else {
+                        "يُفحص كل مستودع في موعده ما دامت النافذة مفتوحة، ويُخبَر بما تغيّر برسالة فيها."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
     )

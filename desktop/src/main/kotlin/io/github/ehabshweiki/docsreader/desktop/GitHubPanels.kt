@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ehabshweiki.docsreader.core.ChangeKind
+import io.github.ehabshweiki.docsreader.core.FileChange
 import io.github.ehabshweiki.docsreader.core.GitHubItem
 import io.github.ehabshweiki.docsreader.core.ItemState
 import io.github.ehabshweiki.docsreader.core.Location
@@ -232,7 +233,7 @@ fun PaneChips(model: DesktopModel) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(selected = pane == DesktopGitHub.Pane.FILES, onClick = { gh.pane = DesktopGitHub.Pane.FILES }, label = { Text("الملفات") })
+        FilterChip(selected = pane == DesktopGitHub.Pane.FILES || pane == DesktopGitHub.Pane.UPDATE, onClick = { gh.pane = DesktopGitHub.Pane.FILES }, label = { Text("الملفات") })
         if (onGitHub) {
             FilterChip(selected = pane == DesktopGitHub.Pane.ISSUES, onClick = { gh.pane = DesktopGitHub.Pane.ISSUES; scope.launch { gh.loadList() } }, label = { Text("Issues") })
             FilterChip(selected = pane == DesktopGitHub.Pane.PULLS || pane == DesktopGitHub.Pane.CHANGES, onClick = { gh.pane = DesktopGitHub.Pane.PULLS; scope.launch { gh.loadList() } }, label = { Text("PRs") })
@@ -372,30 +373,59 @@ fun PullFilesPane(model: DesktopModel, modifier: Modifier) {
             }
         }
         val shown = (model.location as? Location.Diff)?.takeIf { it.rev == p.to }?.path
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(p.files, key = { it.path }) { f ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(if (f.path == shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
-                        .clickable { gh.openPullFile(f, newTab = ctrl()) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val (mark, color) = when (f.kind) {
-                        ChangeKind.ADDED, ChangeKind.COPIED -> "+" to Color(0xFF1A7F37)
-                        ChangeKind.DELETED -> "−" to Color(0xFFCF222E)
-                        ChangeKind.RENAMED -> "→" to Color(0xFF0969DA)
-                        ChangeKind.MODIFIED -> "~" to Color(0xFF0969DA)
-                    }
-                    Text(mark, color = color, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
-                    // المسار بجانب علامته (يمين اللوحة) ولو كان لاتينياً، والأعداد في طرفها الآخر
-                    Text(f.path, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Right, style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(f.path)))
-                    if (f.added != null || f.removed != null) {
-                        Text("+${f.added ?: 0} −${f.removed ?: 0}", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        ChangedFilesList(p.files, shown) { f -> gh.openPullFile(f, newTab = ctrl()) }
+    }
+}
+
+/** ملفات تغيّرت بين نسختين: علامة نوع التغيير، والمسار، وأعداد السطور؛ نقرة تفتح الملف مقارنةً. */
+@Composable
+fun ChangedFilesList(files: List<FileChange>, shown: String?, onOpen: (FileChange) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(files, key = { it.path }) { f ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(if (f.path == shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
+                    .clickable { onOpen(f) }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val (mark, color) = when (f.kind) {
+                    ChangeKind.ADDED, ChangeKind.COPIED -> "+" to Color(0xFF1A7F37)
+                    ChangeKind.DELETED -> "−" to Color(0xFFCF222E)
+                    ChangeKind.RENAMED -> "→" to Color(0xFF0969DA)
+                    ChangeKind.MODIFIED -> "~" to Color(0xFF0969DA)
+                }
+                Text(mark, color = color, fontWeight = FontWeight.Bold, modifier = Modifier.width(16.dp))
+                // المسار بجانب علامته (يمين اللوحة) ولو كان لاتينياً، والأعداد في طرفها الآخر
+                Text(f.path, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Right, style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(f.path)))
+                if (f.added != null || f.removed != null) {
+                    Text("+${f.added ?: 0} −${f.removed ?: 0}", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+    }
+}
+
+/** ما تغيّر في آخر تحديث للمستودع، في الشريط الجانبي: نقرة تفتح الملف مقارنةً بما كان قبل التحديث. */
+@Composable
+fun UpdateFilesPane(model: DesktopModel, modifier: Modifier) {
+    val u = model.updateFiles ?: return
+    val ctrl = ctrlPressed()
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { model.github.pane = DesktopGitHub.Pane.FILES }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "الملفات") }
+            Column(Modifier.weight(1f)) {
+                Text("ما تغيّر في آخر تحديث", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                val range = ltr("${u.from?.take(7) ?: "…"} → ${u.to.take(7)}")
+                Text(
+                    fileCount(u.files.size) + " · " + ltr(formatTime(u.record.at / 1000)) + " · " + range,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        val shown = (model.location as? Location.Diff)?.takeIf { it.rev == u.to && it.repoId == u.repoId }?.path
+        ChangedFilesList(u.files, shown) { f -> model.openUpdateFile(f, newTab = ctrl()) }
     }
 }
 

@@ -82,4 +82,13 @@ if ($find) {
         Write-Host "::error::the issue page was not drawn: $issue"; exit 1
     }
     Write-Host "ok: $issue"
+    # التحديث في الخلفية: أُخبر بملفين تغيّرا، وبقيا «جديداً» حتى فُتحت قائمتهما، ولا إشعار ثانٍ بلا جديد
+    $background = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE background \{' } | Select-Object -Last 1
+    if (-not $background -or $background -notmatch '"notice":true' -or $background -notmatch '"files":2' -or $background -notmatch '"unseen":true' -or $background -notmatch '"listed":2' -or $background -notmatch '"pane":true' -or $background -notmatch '"seen":true' -or $background -notmatch '"again":false') {
+        Write-Host "::error::the background check did not tell what changed: $background"; exit 1
+    }
+    Write-Host "ok: $background"
+    # أيقونة منطقة الإشعارات: تُذكر ولا تُشترط (جلسة CI قد لا تعرض منطقة الإشعارات)
+    $tray = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE tray \{' } | Select-Object -Last 1
+    Write-Host "tray: $tray"
 }

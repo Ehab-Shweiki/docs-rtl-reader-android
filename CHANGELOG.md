@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.4 Updates in the background on the desktop
+
+- **Updates in the background on the desktop**: ⚙ → *التحديث في الخلفية*, every hour to every day;
+  a Windows notification of what changed since each repository was last opened.
+- With the check on, closing the window keeps the app **in the notification area**; its icon's menu
+  opens the window, updates now, or quits.
+- **What changed in the last update** is listed in the sidebar, each file opened as a comparison; a
+  repository with news not yet opened is marked *جديد*.
+- The app has its own icon for the window and the notification area.
+
 ### P5.3 GitHub on the desktop, second part: comments
 
 - **Comments on the desktop**: *تعليق* in the viewer's bar, then a click on a paragraph or a line;

@@ -170,7 +170,7 @@ class DesktopModelTest {
         write("README.md", "# أهلاً\n\nسطر ثالث.\n")
         commit("four")
         runBlocking { m.update() }
-        assertEquals("src: تغيّر 1 ملفاً.", m.message)
+        assertEquals("src: تغيّر ملف واحد.", m.message)
         assertEquals(1, m.revision)
         assertEquals(commits[3], m.selected!!.lastUpdate!!.toRev)
         // إعادة الرسم بعد التحديث: الملف من رأس الفرع الجديد، وقد قُرئ في two

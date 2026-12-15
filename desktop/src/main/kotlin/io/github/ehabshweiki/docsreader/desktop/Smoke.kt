@@ -7,6 +7,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.ehabshweiki.docsreader.core.BackgroundUpdates
+import io.github.ehabshweiki.docsreader.core.RepoChange
+import io.github.ehabshweiki.docsreader.core.UpdateNotice
+import io.github.ehabshweiki.docsreader.core.UpdateRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -14,8 +18,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.lib.PersonIdent
 import java.awt.Rectangle
 import java.awt.Robot
+import java.awt.SystemTray
+import java.awt.TrayIcon
+import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
@@ -31,7 +40,8 @@ import kotlin.system.exitProcess
  * ويصدّر المعروض صفحةً (`SMOKE export`)، وينسخ الملف ملفاً محلياً بجانبه ويعرضه ويُظهر الشجرة (`SMOKE local`
  * و`SMOKE tree`)، ثم يعود إلى الملف ويظلّل فيه كلمة ويكتب عليها ملاحظة سريعة ويحفظها، وينتظر أن يرسمها العارض
  * على عبارتها (`SMOKE notes`)، ثم يكتب تعليقاً على فقرة منه بوضع التعليق ويحفظه وينقر شارته (`SMOKE comments`)،
- * ثم يعرض صفحة Issue (`SMOKE issue`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
+ * ثم يعرض صفحة Issue (`SMOKE issue`)، ثم يفحص في الخلفية مستودعاً صغيراً تغيّر بعد استنساخه ويفتح ما تغيّر فيه
+ * (`SMOKE background`)، ويضع أيقونة في منطقة الإشعارات ويُخبر منها حيث يدعمها النظام (`SMOKE tray`). يخرج: 0 إن رُسم كل ذلك، و1 إن فشل أو تأخّر.
  * لا يمسّ بيانات المستخدم إلا ملفات Chromium المفكوكة.
  */
 object Smoke {
@@ -206,6 +216,12 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
                                 thread {
                                     Thread.sleep(400)
                                     shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-issue." + out.extension)) } }
+                                    // التحديث في الخلفية: مستودع صغير يتغيّر بعد استنساخه، فيُفحص ويُخبَر بما تغيّر وتُفتح قائمته
+                                    println("SMOKE background ${backgroundCheck(model, temp)}")
+                                    Thread.sleep(600)
+                                    shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-update." + out.extension)) } }
+                                    // أيقونة منطقة الإشعارات وإشعارها، حيث يدعمها النظام
+                                    println("SMOKE tray ${trayCheck()}")
                                     SwingUtilities.invokeLater { exitApplication() }
                                 }
                             } else if (phase == 0) {
@@ -397,6 +413,72 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
         comments = 0,
         labels = listOf("docs"),
     )
+
+    /**
+     * مستودع صغير يُنشأ ويُستنسخ ثم يتغيّر فيه ملفان، والفحص في الخلفية مفعَّل وقد حان وقته: يبلّغ هل أُخبر
+     * بالتغيير، وكم ملفاً، وهل بقي «جديداً»، وهل فتح الإشعار قائمته، وهل سكت الفحص التالي إذ لا جديد.
+     */
+    fun backgroundCheck(model: DesktopModel, temp: File): String = runCatching {
+        val dir = File(temp, "background-origin")
+        Git.init().setDirectory(dir).setInitialBranch("main").call().use { g ->
+            fun commit(message: String) {
+                g.add().addFilepattern(".").call()
+                val who = PersonIdent("smoke", "smoke@example.invalid")
+                g.commit().setMessage(message).setAuthor(who).setCommitter(who).call()
+            }
+            File(dir, "README.md").writeText("# تحديث\n\nسطر أول.\n")
+            commit("one")
+            val url = "file://" + dir.absoluteFile.invariantSeparatorsPath.let { if (it.startsWith("/")) it else "/$it" }
+            val id = runBlocking(Dispatchers.Main) {
+                model.add(url)
+                model.selectedId
+            } ?: return "{\"error\":\"not added\"}"
+            File(dir, "README.md").writeText("# تحديث\n\nسطر أول معدّل.\n")
+            File(dir, "docs").mkdirs()
+            File(dir, "docs/new.md").writeText("جديد\n")
+            commit("two")
+            runBlocking(Dispatchers.Main) {
+                fun due() = model.updateState { s ->
+                    s.copy(
+                        settings = s.settings.copy(background = BackgroundUpdates(enabled = true, everyHours = 1)),
+                        repos = s.repos.map { if (it.id == id) it.copy(lastFetchedAt = System.currentTimeMillis() - 2 * BackgroundUpdates.HOUR) else it },
+                    )
+                }
+                due()
+                val notice = model.background.check()
+                val unseen = model.state.repo(id)?.lastUpdate?.unseen == true
+                model.background.openNotice()
+                val listed = model.updateFiles?.files?.size ?: 0
+                val pane = model.selected?.let { model.github.paneFor(it) } == DesktopGitHub.Pane.UPDATE
+                due()
+                val again = model.background.check()
+                "{\"notice\":${notice?.single?.repoId == id},\"files\":${notice?.files ?: 0},\"unseen\":$unseen,\"listed\":$listed,\"pane\":$pane," +
+                    "\"seen\":${model.state.repo(id)?.lastUpdate?.unseen == false},\"again\":${again != null}}"
+            }
+        }
+    }.getOrElse { "{\"error\":\"${it.javaClass.simpleName}\"}" }
+
+    /** أيقونة في منطقة الإشعارات وإشعار منها، كما يفعل التطبيق؛ حيث لا يدعمها النظام يُبلَّغ بذلك وحده. */
+    fun trayCheck(): String {
+        if (!SystemTray.isSupported()) return "{\"supported\":false}"
+        val shown = runCatching {
+            val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB).apply {
+                createGraphics().run {
+                    color = java.awt.Color(0x0B57D0)
+                    fillRoundRect(0, 0, 32, 32, 8, 8)
+                    dispose()
+                }
+            }
+            val icon = TrayIcon(image, APP_TITLE).apply { isImageAutoSize = true }
+            val tray = SystemTray.getSystemTray()
+            tray.add(icon)
+            val n = UpdateNotice(listOf(RepoChange("smoke", "smoke", UpdateRecord("main", null, "0", 0L, 2, 3, 1, unseen = true))))
+            icon.displayMessage(DesktopBackground.title(n), DesktopBackground.text(n), TrayIcon.MessageType.INFO)
+            Thread.sleep(800)
+            tray.remove(icon)
+        }
+        return "{\"supported\":true,\"shown\":${shown.isSuccess}}"
+    }
 
     /** يحفظ رمزاً تجريبياً ثم يقرؤه، ويبلّغ هل ظهر نصه في الملف وهل التشفير تشفير ويندوز. */
     fun vaultCheck(file: File): String {
