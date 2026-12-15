@@ -53,7 +53,18 @@ class FakeGitHub(
     val denied = ConcurrentHashMap<String, Set<String>>()
 
     /** Pull Request مفتوح: فرعه [head] وهدفه [base]، في المستودع [repo] (owner/name). */
-    class Pull(val repo: String, val number: Int, val head: String, val base: String, val body: String = "")
+    class Pull(
+        val repo: String,
+        val number: Int,
+        val head: String,
+        val base: String,
+        val body: String = "",
+        val title: String = "Pull $number",
+        /** open أو closed، و[merged] لما دُمج منه. */
+        val state: String = "open",
+        val merged: Boolean = false,
+        val login: String = "ana",
+    )
 
     /** ما أنشأه التطبيق: review أو commit أو issue، مع ما أُرسل فيه. */
     class Created(val kind: String, val repo: String, val body: JsonObject, val url: String) {
@@ -81,6 +92,35 @@ class FakeGitHub(
     /** الـ Issues (ما أنشأه التطبيق وما يضيفه الاختبار)، والتعليقات عليها وعلى محادثات الـ Pull Requests (_repo و_issue). */
     val issues = CopyOnWriteArrayList<JsonObject>()
     val issueComments = CopyOnWriteArrayList<JsonObject>()
+
+    /** مراجعات الـ Pull Requests «على GitHub» (_repo و_pull). */
+    val reviews = CopyOnWriteArrayList<JsonObject>()
+
+    /** يضيف مراجعة على Pull Request كأن شخصاً كتبها: حكمها [state] (APPROVED…) ونصها. */
+    fun addReview(repo: String, number: Int, state: String, body: String = "", login: String = "rev", at: String = "2026-01-04T03:04:05Z"): Long {
+        val id = ids.incrementAndGet()
+        reviews += buildJsonObject {
+            put("_repo", repo); put("_pull", "$number"); put("id", id); put("body", body); put("state", state)
+            put("html_url", "http://fake/$repo/pull/$number#pullrequestreview-$id")
+            putJsonObject("user") { put("login", login) }
+            put("submitted_at", at)
+        }
+        return id
+    }
+
+    /** يضيف تعليق مراجعة على سطر كأن شخصاً كتبه، أو رداً عليه ([replyTo]). */
+    fun addReviewComment(repo: String, number: Int, path: String, line: Int, body: String, login: String = "rev", replyTo: Long? = null, at: String = "2026-01-05T03:04:05Z"): Long {
+        val id = ids.incrementAndGet()
+        reviewComments += buildJsonObject {
+            put("_repo", repo); put("_pull", "$number"); put("id", id); put("body", body)
+            put("path", path); put("line", line); put("original_line", line)
+            replyTo?.let { put("in_reply_to_id", it) }
+            put("html_url", "http://fake/$repo/pull/$number#discussion_r$id")
+            putJsonObject("user") { put("login", login) }
+            put("created_at", at)
+        }
+        return id
+    }
 
     /** يضيف Issue «على GitHub» كأن شخصاً كتبه، ويعيد معرّفه العام. */
     fun addIssue(repo: String, number: Int, title: String, body: String, login: String = "ana", closed: Boolean = false, at: String = "2026-01-02T03:04:05Z"): Long {
@@ -434,6 +474,7 @@ class FakeGitHub(
         val user = token?.let(::userOf)
             ?: return ex.reply(401, """{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}""")
         REPO_API.matchEntire(path.removePrefix("/api"))?.let { return repoApi(ex, token, user, it.groupValues[1], it.groupValues[2]) }
+        if (ex.requestMethod == "GET" && path == "/api/search/issues") return search(ex, token, user)
         if (accountApi(ex, token, user, path.removePrefix("/api"))) return
         when ("${ex.requestMethod} ${path.removePrefix("/api")}") {
             "GET /user" -> {
@@ -525,13 +566,41 @@ class FakeGitHub(
             val own = issues.filter { it.text("_repo") == repo }.map { o -> JsonObject(o + ("comments" to JsonPrimitive(count((o["number"] as JsonPrimitive).int)))) }
             val prs = pulls.filter { it.repo == repo }.map { p ->
                 buildJsonObject {
-                    put("id", 900000L + p.number); put("number", p.number); put("title", "Pull ${p.number}"); put("body", p.body); put("state", "open")
+                    put("id", 900000L + p.number); put("number", p.number); put("title", p.title); put("body", p.body); put("state", p.state)
                     put("html_url", "$web/pull/${p.number}"); put("comments", count(p.number)); put("created_at", "2026-01-01T00:00:00Z")
                     putJsonObject("user") { put("login", "ana") }
                     putJsonObject("pull_request") { put("url", "$web/pull/${p.number}") }
                 }
             }
-            return list((own + prs).sortedByDescending { (it["number"] as JsonPrimitive).int })
+            // كما يفعل GitHub: المفتوحة وحدها ما لم يُطلب غيرها
+            val state = query(ex)["state"] ?: "open"
+            return list((own + prs).filter { state == "all" || it.text("state") == state }.sortedByDescending { (it["number"] as JsonPrimitive).int })
+        }
+        ISSUE.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            val number = m.groupValues[1].toInt()
+            pulls.firstOrNull { it.repo == repo && it.number == number }?.let { p ->
+                if (!allowed("pull_requests", "read")) return
+                return ex.reply(200, JsonObject(pullJson(dir, web, p) + ("pull_request" to buildJsonObject { put("url", "$web/pull/${p.number}"); if (p.merged) put("merged_at", "2026-01-06T00:00:00Z") })).toString())
+            }
+            if (repo in issuesDisabled) return ex.reply(410, """{"message":"Issues are disabled for this repo"}""")
+            if (!allowed("issues", "read")) return
+            val o = issues.firstOrNull { it.text("_repo") == repo && it.text("number") == "$number" } ?: return ex.reply(404, NOT_FOUND)
+            val count = issueComments.count { it.text("_repo") == repo && it.text("_issue") == "$number" }
+            return ex.reply(200, JsonObject(o.filterKeys { !it.startsWith("_") } + ("comments" to JsonPrimitive(count))).toString())
+        }
+        PULL.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            if (!allowed("pull_requests", "read")) return
+            val p = pulls.firstOrNull { it.repo == repo && it.number == m.groupValues[1].toInt() } ?: return ex.reply(404, NOT_FOUND)
+            val stat = git(dir, "diff", "--numstat", "${p.base}...${p.head}").second.lines().filter { it.isNotBlank() }
+            return ex.reply(200, JsonObject(pullJson(dir, web, p) + mapOf(
+                "changed_files" to JsonPrimitive(stat.size),
+                "additions" to JsonPrimitive(stat.sumOf { it.split('\t')[0].toIntOrNull() ?: 0 }),
+                "deletions" to JsonPrimitive(stat.sumOf { it.split('\t')[1].toIntOrNull() ?: 0 }),
+            )).toString())
+        }
+        PULL_REVIEWS.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            if (!allowed("pull_requests", "read")) return
+            return list(reviews.filter { it.text("_repo") == repo && it.text("_pull") == m.groupValues[1] })
         }
         ISSUE_COMMENTS.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
             val number = m.groupValues[1].toInt()
@@ -691,19 +760,9 @@ class FakeGitHub(
             "GET pulls" -> {
                 if (!allowed("pull_requests", "read")) return
                 val head = query(ex)["head"]?.substringAfter(':')
-                val list = pulls.filter { it.repo == repo && (head == null || it.head == head) }
-                ex.reply(
-                    200,
-                    JsonArray(list.map { p ->
-                        buildJsonObject {
-                            put("number", p.number)
-                            put("html_url", "$web/pull/${p.number}")
-                            put("state", "open")
-                            putJsonObject("head") { put("ref", p.head); put("sha", git(dir, "rev-parse", p.head).second.trim()) }
-                            putJsonObject("base") { put("ref", p.base) }
-                        }
-                    }).toString(),
-                )
+                val state = query(ex)["state"] ?: "open"
+                val chosen = pulls.filter { it.repo == repo && (head == null || it.head == head) && (state == "all" || it.state == state) }
+                list(chosen.map { pullJson(dir, web, it) })
             }
             "POST issues" -> {
                 if (repo in issuesDisabled) return ex.reply(410, """{"message":"Issues are disabled for this repo","documentation_url":"https://docs.github.com/v3/issues/"}""")
@@ -724,6 +783,56 @@ class FakeGitHub(
         .associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
 
     /** يشغّل git في مستودع، ويعيد رمز الخروج وما كتبه. */
+    /** Pull Request كما تعيده قائمة الـ Pull Requests وصفحته. */
+    private fun pullJson(dir: File, web: String, p: Pull): JsonObject = buildJsonObject {
+        put("id", 900000L + p.number)
+        put("number", p.number)
+        put("title", p.title)
+        put("body", p.body)
+        put("html_url", "$web/pull/${p.number}")
+        put("state", p.state)
+        put("draft", false)
+        if (p.merged) put("merged_at", "2026-01-06T00:00:00Z")
+        put("created_at", "2026-01-01T00:00:00Z")
+        put("updated_at", "2026-01-02T00:00:00Z")
+        putJsonObject("user") { put("login", p.login) }
+        put("comments", issueComments.count { it.text("_repo") == p.repo && it.text("_issue") == "${p.number}" })
+        putJsonObject("head") {
+            put("ref", p.head); put("sha", git(dir, "rev-parse", p.head).second.trim())
+            putJsonObject("repo") { put("full_name", p.repo) }
+        }
+        putJsonObject("base") {
+            put("ref", p.base); put("sha", git(dir, "rev-parse", p.base).second.trim())
+            putJsonObject("repo") { put("full_name", p.repo) }
+        }
+    }
+
+    /** البحث في الـ Issues والـ Pull Requests (repo: وis:pr أو is:issue وis:open أو is:closed، ثم كلمات في العنوان أو النص). */
+    private fun search(ex: HttpExchange, token: String, user: User) {
+        val words = query(ex)["q"].orEmpty().split(' ').filter { it.isNotBlank() }
+        val repo = words.firstOrNull { it.startsWith("repo:") }?.removePrefix("repo:") ?: return ex.reply(422, """{"message":"Validation Failed"}""")
+        if (!reaches(token, user, repo)) return ex.reply(422, """{"message":"Validation Failed"}""")
+        val pullsOnly = "is:pr" in words
+        val state = if ("is:closed" in words) "closed" else "open"
+        val text = words.filter { ':' !in it }.map { it.lowercase() }
+        val host = ex.requestHeaders.getFirst("Host")
+        val dir = File(reposRoot, "$repo.git")
+        val found = if (pullsOnly) {
+            pulls.filter { it.repo == repo && it.state == state }.map { p ->
+                JsonObject(pullJson(dir, "http://$host/$repo", p) + ("pull_request" to buildJsonObject { put("url", "x"); if (p.merged) put("merged_at", "2026-01-06T00:00:00Z") }))
+            }
+        } else {
+            issues.filter { it.text("_repo") == repo && it.text("state") == state }.map { JsonObject(it.filterKeys { k -> !k.startsWith("_") }) }
+        }.filter { o -> text.all { w -> (o.text("title").orEmpty() + " " + o.text("body").orEmpty()).lowercase().contains(w) } }
+        val per = query(ex)["per_page"]?.toIntOrNull() ?: 30
+        val page = query(ex)["page"]?.toIntOrNull() ?: 1
+        ex.reply(200, buildJsonObject {
+            put("total_count", found.size)
+            put("incomplete_results", false)
+            put("items", JsonArray(found.drop((page - 1) * per).take(per)))
+        }.toString())
+    }
+
     private fun git(dir: File, vararg args: String): Pair<Int, String> {
         val pb = ProcessBuilder(listOf("git", "-C", dir.absolutePath) + args)
         pb.environment().keys.filter { it.startsWith("GIT_") }.forEach { pb.environment().remove(it) }
@@ -817,6 +926,8 @@ class FakeGitHub(
         const val APP_SLUG = "fake-app"
         private val REPO_API = Regex("""^/repos/([^/]+/[^/]+)/(.+)$""")
         private val PULL_COMMENTS = Regex("""^pulls/(\d+)/comments$""")
+        private val PULL = Regex("""^pulls/(\d+)$""")
+        private val ISSUE = Regex("""^issues/(\d+)$""")
         private val PULL_REVIEWS = Regex("""^pulls/(\d+)/reviews$""")
         private val PULL_REVIEW_COMMENTS = Regex("""^pulls/(\d+)/reviews/(\d+)/comments$""")
         private val PULL_REPLIES = Regex("""^pulls/(\d+)/comments/(\d+)/replies$""")

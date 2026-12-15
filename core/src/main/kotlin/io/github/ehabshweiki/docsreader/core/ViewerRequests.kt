@@ -69,6 +69,51 @@ object ViewerRequests {
     }
 
     /**
+     * صفحة ليست ملفاً في المستودع (Issue أو Pull Request كتبته [ItemDocs]) يعرضها العارض بنصها [text]. روابطها
+     * وصورها النسبية تُقرأ من رأس الفرع.
+     * @param path اسم الصفحة (لا ملف بهذا الاسم): يميّز موضعها المحفوظ وبحثها عن غيرها.
+     * @param version ما يتغيّر حين تتغيّر الصفحة (وقت تحديثها مثلاً): لا يُعاد العرض بالمفتاح نفسه.
+     */
+    fun document(
+        state: AppState,
+        repo: GitRepo,
+        entry: RepoEntry,
+        path: String,
+        text: String,
+        version: String,
+        scrollY: Int,
+        labels: JsonObject,
+        rawBase: String,
+        dark: Boolean = false,
+    ): ViewerSpec? {
+        val s = state.settings
+        val commit = repo.resolveCommit(entry.branch)?.name ?: return null
+        val dir = s.defaultDirection
+        val json = buildJsonObject {
+            put("rawBase", rawBase)
+            put("granularity", s.granularity)
+            put("style", buildJsonObject {
+                put("fontSize", s.fontSize)
+                put("lineHeight", s.lineHeight.toDouble())
+                put("wrap", s.wrapCode)
+                put("theme", if (dark) "dark" else "light")
+                put("tableFit", s.tableFit.name.lowercase())
+                put("tableFactor", s.tableFactor.toDouble())
+                put("diffLayout", s.diffLayout.viewerValue)
+            })
+            put("labels", labels)
+            put("scrollY", scrollY)
+            put("repo", entry.remote?.let { r -> buildJsonObject { put("host", r.host); put("owner", r.owner); put("name", r.name) } } ?: JsonObject(emptyMap()))
+            put("kind", "markdown")
+            put("path", path)
+            put("rev", commit)
+            put("direction", dir.name.lowercase())
+            put("text", text)
+        }
+        return ViewerSpec("${entry.id}|$path|$version|${text.length}|$dir|${viewKey(s)}|$dark", json, FileKind.MARKDOWN, commit, null)
+    }
+
+    /**
      * @param labels نصوص العارض بلغة الواجهة ([LABEL_KEYS]).
      * @param rawBase أصل ملفات المستودع كما تخدمه المنصة (صور الملف وروابطه).
      * @param local الملفات المحلية للمستودع، لملف فُتح بـ `local` أو لمقارنة إحدى جهتيها محلية.

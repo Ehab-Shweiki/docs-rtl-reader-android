@@ -8,6 +8,7 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| this commit | 2026-12-15 | P4.26 | 114 pass (not changed); viewer check 64 pass (1 new) | 200 pass (8 new); desktop 29 pass (not changed) | not run (the emulator was not used) | MT-412 - MT-422 **not run** | [P4.26](2026-12-15-p4.26.md) |
 | `cf72ef1` | 2026-12-15 | P4.25 | 114 pass (3 new); viewer check 63 pass (4 new); the desktop smoke moves to the first change and reads its dots | not changed | not run (the emulator was not used) | MT-406 - MT-411 **not run** | [P4.25](2026-12-15-p4.25.md) |
 | `9408db4` | 2026-12-15 | P4.24 | 111 pass (4 new); viewer check 59 pass; the owner's README comparison and 56 comparisons of this repository's documents in Node | not changed | not run (the emulator was not used) | MT-401 - MT-405 **not run** | [P4.24](2026-12-15-p4.24.md) |
 | `2cb615b` | 2026-12-15 | P5.2 (fourth part) | not changed | 192 pass (3 new); desktop 29 pass (3 new); the desktop app run under Xvfb: a word highlighted, a note written on it, saved and drawn; on Windows, in both drawing modes, a note was written on a highlighted word and drawn on it (state `same`, 1 mark, 1 badge) | not run (the emulator was not used) | MT-391 - MT-400 **not run**: the app was not run on Windows by hand | [P5.2 fourth part](2026-12-15-p5.2-notes.md) |

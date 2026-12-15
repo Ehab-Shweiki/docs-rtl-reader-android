@@ -2,6 +2,12 @@
 
 package io.github.ehabshweiki.docsreader.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.automirrored.filled.CallMerge
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import io.github.ehabshweiki.docsreader.core.GitHubLinks
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -355,6 +361,11 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 onBranch = if (loc.rev == null) ({ branchDialog = true }) else null,
                 onAddLocal = if (showLocal) ({ pickLocal.launch(arrayOf("*/*")) }) else null,
                 onStorage = { storageDialog = true },
+                github = if (vm.onGitHub(repo)) GitHubEntry(
+                    onIssues = { vm.navigate(Location.Issues(repo.id)) },
+                    onPulls = { vm.navigate(Location.Issues(repo.id, pulls = true)) },
+                    onWeb = { repo.remote?.let { vm.openUrl(GitHubLinks.repo(vm.gitHubWeb, it)) } },
+                ) else null,
             )
         },
     ) {
@@ -363,6 +374,29 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         Breadcrumbs(repo.name, loc.path, onOpen = { path -> vm.navigate(loc.copy(path = path)) }, onCopy = vm::copyToClipboard)
         HorizontalDivider()
         picking?.let { p -> ComparePickBar(baseName(p.path), onCancel = vm::cancelComparePick) }
+        if (loc.path.isEmpty() && loc.rev == null && !searching && vm.onGitHub(repo)) {
+            // المستودع على GitHub: الـ Issues والـ Pull Requests في التطبيق، وصفحته في المتصفح
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AssistChip(
+                    onClick = { vm.navigate(Location.Issues(repo.id)) },
+                    label = { Text(stringResource(R.string.gh_issues)) },
+                    leadingIcon = { Icon(Icons.Outlined.BugReport, null, Modifier.size(18.dp)) },
+                )
+                AssistChip(
+                    onClick = { vm.navigate(Location.Issues(repo.id, pulls = true)) },
+                    label = { Text(stringResource(R.string.gh_pulls)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallMerge, null, Modifier.size(18.dp)) },
+                )
+                AssistChip(
+                    onClick = { repo.remote?.let { vm.openUrl(GitHubLinks.repo(vm.gitHubWeb, it)) } },
+                    label = { Text(stringResource(R.string.gh_on_github)) },
+                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp)) },
+                )
+            }
+        }
         if (loc.path.isEmpty() && loc.rev == null && !searching) {
             repo.lastUpdate?.takeIf { it.changedFiles > 0 && it.branch == repo.branch }?.let { u ->
                 TextButton(
@@ -789,16 +823,44 @@ private fun Crumb(text: String, current: Boolean, onClick: () -> Unit, onLongCli
     }
 }
 
+/** ما يفتحه المستودع على GitHub من قائمته: الـ Issues والـ Pull Requests في التطبيق، وصفحته في المتصفح. */
+private class GitHubEntry(val onIssues: () -> Unit, val onPulls: () -> Unit, val onWeb: () -> Unit)
+
 /**
- * قائمة المستودع في شاشة الملفات (⋮): شجرة الملفات الجانبية، وتبديل الفرع (على رأس الفرع فقط)، وإضافة ملفات محلية إلى المجلد
- * المفتوح (على رأس الفرع، لا في مقارنة)، ومكان الحفظ على الجهاز.
+ * قائمة المستودع في شاشة الملفات (⋮): الـ Issues والـ Pull Requests إن كان على GitHub، وشجرة الملفات الجانبية، وتبديل الفرع
+ * (على رأس الفرع فقط)، وإضافة ملفات محلية إلى المجلد المفتوح (على رأس الفرع، لا في مقارنة)، ومكان الحفظ على الجهاز.
  */
 @Composable
-private fun RepoMenu(treeShown: Boolean, onTree: () -> Unit, onBranch: (() -> Unit)?, onAddLocal: (() -> Unit)?, onStorage: () -> Unit) {
+private fun RepoMenu(
+    treeShown: Boolean,
+    onTree: () -> Unit,
+    onBranch: (() -> Unit)?,
+    onAddLocal: (() -> Unit)?,
+    onStorage: () -> Unit,
+    github: GitHubEntry? = null,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (github != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.gh_issues)) },
+                    leadingIcon = { Icon(Icons.Outlined.BugReport, null) },
+                    onClick = { open = false; github.onIssues() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.gh_pulls)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallMerge, null) },
+                    onClick = { open = false; github.onPulls() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.open_on_github)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
+                    onClick = { open = false; github.onWeb() },
+                )
+                HorizontalDivider()
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(if (treeShown) R.string.hide_files_tree else R.string.show_files_tree)) },
                 leadingIcon = { Icon(Icons.Outlined.AccountTree, null) },

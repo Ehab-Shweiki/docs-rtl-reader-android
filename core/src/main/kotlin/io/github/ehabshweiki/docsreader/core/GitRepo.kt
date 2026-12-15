@@ -146,6 +146,34 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
         }.sortedBy { it.name }
     }
 
+    /**
+     * ما يقارَن في Pull Request: يجلب فرعه كما ينشره GitHub لكل Pull Request (`refs/pull/<n>/head`، ولو كان
+     * من مستودع آخر)، ويعيد أصل المقارنة (نقطة التفرّع من [base]، كما يحسبها GitHub) وآخر commit فيه.
+     * @param base فرع الهدف أو آخر commit فيه؛ إن لم يُعرف محلياً كان الأصل الفرعَ الافتراضي.
+     * @return null إن لم يوجد المرجع على الخادم.
+     */
+    fun fetchPull(number: Int, base: List<String>, credentials: GitCredentials? = null): Pair<ObjectId, ObjectId>? {
+        val ref = "refs/pull/$number/head"
+        Git.wrap(repository).use { git ->
+            val cmd = git.fetch().setRemote("origin").setRefSpecs(RefSpec("+$ref:$ref"))
+            credentials?.let { cmd.setCredentialsProvider(it.provider()) }
+            cmd.call()
+        }
+        val head = repository.exactRef(ref)?.objectId ?: return null
+        val target = base.firstNotNullOfOrNull { resolveCommit(it) } ?: defaultBranch()?.let { resolveCommit(it) } ?: return null
+        return (mergeBase(target, head) ?: target) to head
+    }
+
+    /** أقرب commit مشترك بين [a] و[b]، أو null إن لم يُعرف (سجلّ سطحي مثلاً). */
+    fun mergeBase(a: ObjectId, b: ObjectId): ObjectId? = RevWalk(repository).use { rw ->
+        runCatching {
+            rw.revFilter = org.eclipse.jgit.revwalk.filter.RevFilter.MERGE_BASE
+            rw.markStart(rw.parseCommit(a))
+            rw.markStart(rw.parseCommit(b))
+            rw.next()?.copy()
+        }.getOrNull()
+    }
+
     private fun fetchSpecs(): List<RefSpec> {
         val configured = repository.config.getStringList("remote", "origin", "fetch")
         val specs = configured.map { RefSpec(it) }.filter { it.destination?.startsWith(Constants.R_HEADS) == true }

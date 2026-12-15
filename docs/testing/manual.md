@@ -831,3 +831,24 @@ in the app on a phone they are **not run**.
 | MT-409 | Scroll by hand to the middle of the file, then tap ↓ | The first change below the top of the view, not the one after the last stop | not run |
 | MT-410 | Compare a code file (a `.kt` with lines changed in two places) and tap ↓ | One stop for each group of changed lines | not run |
 | MT-411 | On the desktop: F7 and Shift+F7 in a comparison | Next and previous change, as ↓ and ↑ beside the counter | not run |
+
+## The repository on GitHub, its issues and pull requests (P4.26)
+
+A repository on GitHub with open and closed issues and pull requests, one of them from a fork and one
+with a review (this repository, or `Ehab-Shweiki/markdown-rtl-diff`, whose pull request #2 is open).
+The calls, the page and its links were checked against a fake GitHub and in Chromium
+([report](reports/2026-12-15-p4.26.md)); in the app on a phone they are **not run**.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-412 | Open the repository at its root | Under the path, the chips *Issues*, *Pull requests* and *GitHub* ↗; the ⋮ holds the same three. A repository not on GitHub shows none of them | not run |
+| MT-413 | Signed out, on a public repository: *Issues* | The open issues, newest update first: state, number, author, *updated …*, 💬 and labels; *Load more* after 30 | not run |
+| MT-414 | Tap *Pull requests*, then *Closed*, then search a word and press Search; then Back | Each choice replaces the list (merged ones marked *Merged*); the search finds by the word; Back returns to the repository, not to each filter | not run |
+| MT-415 | Tap an issue written in Arabic | Its page in the viewer: title, state, number, author, date, labels; the description right to left; the comments under it in order; `#N` opens that issue in the app, a link to a file of the repository opens the file | not run |
+| MT-416 | Open a pull request with a review | `head → base` and the number of files above; the review with its verdict (approved, changes requested); a review comment with `path:line` that opens the file at that line; its replies quoted under it | not run |
+| MT-417 | In that pull request: *Files changed (N)* | A progress bar while its branch is fetched, then the list of its changed files, the same as GitHub's *Files changed*; a tap opens a file as a comparison | not run |
+| MT-418 | The same on a pull request from a fork | Its files open the same way | not run |
+| MT-419 | *Reply* signed out, then signed in: write a reply and *Send* | Signed out: a message with *Sign in*. Signed in: *Reply sent*, the page read again with the reply at its end; github.com shows it | not run |
+| MT-420 | In a file, a long press on a link to an issue of the same repository, then a tap on it | The menu offers *Open*, *Open in a new tab*, *Open in browser*, *Copy link*; a tap opens its page in the app; a link to another repository opens the browser | not run |
+| MT-421 | Signed out, a private repository's *Issues*; then many lists in a row | *Not found, or the repository is private: …*; if GitHub's limit without an account is reached, a message saying signing in raises it | not run |
+| MT-422 | ⋮ → *Open on GitHub* on a list and on a page; ↻ | The browser opens the same list (with its filter) or the same page; ↻ reads it again | not run |

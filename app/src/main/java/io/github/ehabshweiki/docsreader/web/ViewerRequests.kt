@@ -62,4 +62,18 @@ object ViewerRequests {
         local: LocalFiles? = null,
     ): ViewerSpec? = CoreRequests.build(state, repo, entry, location, scrollY, labels, ViewerWebView.rawBase(entry.id), dark, local)
         ?.let { ViewerSpec(it.key, JSONObject(it.json.toString()), it.kind, it.commit, it.blob) }
+
+    /** صفحة يكتبها التطبيق (Issue أو Pull Request) يعرضها العارض بنصها؛ يُستدعى خارج الخيط الرئيسي. */
+    fun document(
+        state: AppState,
+        repo: GitRepo,
+        entry: RepoEntry,
+        path: String,
+        text: String,
+        version: String,
+        scrollY: Int,
+        labels: JsonObject,
+        dark: Boolean = false,
+    ): ViewerSpec? = CoreRequests.document(state, repo, entry, path, text, version, scrollY, labels, ViewerWebView.rawBase(entry.id), dark)
+        ?.let { ViewerSpec(it.key, JSONObject(it.json.toString()), it.kind, it.commit, it.blob) }
 }

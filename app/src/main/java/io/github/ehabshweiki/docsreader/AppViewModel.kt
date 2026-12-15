@@ -34,6 +34,9 @@ import io.github.ehabshweiki.docsreader.core.GitHubEndpoints
 import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
 import io.github.ehabshweiki.docsreader.core.GitHubException
 import io.github.ehabshweiki.docsreader.core.GitRepo
+import io.github.ehabshweiki.docsreader.core.GitHubItem
+import io.github.ehabshweiki.docsreader.core.GitHubLinks
+import io.github.ehabshweiki.docsreader.core.ItemEntry
 import io.github.ehabshweiki.docsreader.core.withGit
 import io.github.ehabshweiki.docsreader.core.LocalFiles
 import io.github.ehabshweiki.docsreader.core.Location
@@ -125,6 +128,24 @@ sealed interface AccountRepos {
 
 /** قائمة رابط ضُغط عليه مطوّلاً في العارض: موضع في المستودع ([location])، أو عنوان خارجي ([url]). */
 data class LinkMenu(val tabId: String, val location: Location? = null, val url: String? = null)
+
+/** قائمة Issues أو Pull Requests كما قُرئت: عناصرها، وآخر صفحة قُرئت، وهل بعدها صفحة. */
+data class ItemsView(
+    val items: List<GitHubItem> = emptyList(),
+    val page: Int = 0,
+    val more: Boolean = false,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+/** Issue أو Pull Request كما قُرئ مع محادثته، ووقت قراءته (يتغيّر فيُعاد عرضه). */
+data class ItemView(
+    val item: GitHubItem? = null,
+    val entries: List<ItemEntry> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    val readAt: Long = 0,
+)
 
 /** رسالة قصيرة أسفل الشاشة، مع إجراء اختياري. */
 data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
@@ -399,7 +420,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (target.optString("kind")) {
             "external" -> {
                 val url = target.getString("url")
-                if (longPress) _linkMenu.value = LinkMenu(tabId, url = url) else _external.tryEmit(url)
+                // Issue أو Pull Request في المستودع نفسه: صفحته في التطبيق
+                val item = itemLink(tabId, url)
+                when {
+                    longPress -> _linkMenu.value = LinkMenu(tabId, location = item, url = url)
+                    item != null -> if (_state.value.workspace.activeTab?.id == tabId) navigate(item)
+                    else -> _external.tryEmit(url)
+                }
             }
             "repo" -> viewModelScope.launch {
                 val tab = _state.value.workspace.tabs.firstOrNull { it.id == tabId } ?: return@launch
@@ -452,6 +479,145 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeLinkMenu() {
         _linkMenu.value = null
+    }
+
+    // ───────── الـ Issues والـ Pull Requests ─────────
+
+    private val _itemLists = MutableStateFlow<Map<Location.Issues, ItemsView>>(emptyMap())
+    val itemLists: StateFlow<Map<Location.Issues, ItemsView>> = _itemLists
+
+    private val _items = MutableStateFlow<Map<String, ItemView>>(emptyMap())
+    val items: StateFlow<Map<String, ItemView>> = _items
+
+    fun itemKey(repoId: String, number: Int) = "$repoId#$number"
+
+    /** المستودع على GitHub (أو على الخادم الوهمي في نسخة الاختبار): له Issues وPull Requests. */
+    fun onGitHub(entry: RepoEntry): Boolean = entry.remote != null && GitCredentials.forUrl(entry.url, "-", endpoints) != null
+
+    /** أساس صفحات GitHub في المتصفح. */
+    val gitHubWeb: String get() = endpoints.loginBase
+
+    /** يطلب من GitHub بحساب المستخدم إن دخل، وإلا بلا رمز (المستودعات العامة، بحدّ أدنى من الطلبات). */
+    private fun <T> withGitHubOrPublic(block: (GitHubApi) -> T): Result<T> =
+        withGitHub(block) ?: runCatching { block(GitHubApi("", endpoints)) }
+
+    private fun itemsError(e: Throwable?): String {
+        val g = e as? GitHubException
+        val signedIn = _state.value.account != null
+        return when {
+            g == null -> str(R.string.error_generic, e?.message ?: e?.javaClass?.simpleName.orEmpty())
+            g.status == 410 -> str(R.string.gh_issues_disabled)
+            g.kind == GitHubErrorKind.NETWORK -> str(R.string.error_network)
+            g.kind == GitHubErrorKind.RATE_LIMITED -> str(if (signedIn) R.string.error_rate_limited else R.string.gh_limited_sign_in)
+            g.kind == GitHubErrorKind.NOT_FOUND || g.kind == GitHubErrorKind.FORBIDDEN || g.kind == GitHubErrorKind.UNAUTHORIZED ->
+                str(if (signedIn) R.string.gh_no_access else R.string.gh_sign_in_to_read)
+            else -> str(R.string.error_generic, g.message.orEmpty())
+        }
+    }
+
+    /** يقرأ أول صفحة من القائمة (أو التالية بـ [more]). ما قُرئ يبقى حتى يُطلب من جديد ([force]). */
+    fun loadItems(loc: Location.Issues, more: Boolean = false, force: Boolean = false) {
+        val entry = repoEntry(loc.repoId) ?: return
+        val remote = entry.remote ?: return
+        val now = _itemLists.value[loc]
+        if (now?.loading == true) return
+        if (!more && !force && now != null && now.error == null) return
+        val page = if (more) (now?.page ?: 0) + 1 else 1
+        _itemLists.update { it + (loc to (if (more) now ?: ItemsView() else ItemsView()).copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { withGitHubOrPublic { it.items(remote, loc.pulls, loc.closed, loc.query, page) } }
+            _itemLists.update { all ->
+                val before = if (more) all[loc] ?: ItemsView() else ItemsView()
+                all + (loc to result.fold(
+                    { p -> ItemsView((before.items + p.items).distinctBy { it.number }, page, p.more) },
+                    { e -> before.copy(loading = false, error = itemsError(e)) },
+                ))
+            }
+        }
+    }
+
+    /** يقرأ Issue أو Pull Request ومحادثته. */
+    fun loadItem(repoId: String, number: Int, force: Boolean = false) {
+        val entry = repoEntry(repoId) ?: return
+        val remote = entry.remote ?: return
+        val key = itemKey(repoId, number)
+        val now = _items.value[key]
+        if (now?.loading == true) return
+        if (!force && now?.item != null && now.error == null) return
+        _items.update { it + (key to (now ?: ItemView()).copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                withGitHubOrPublic { api -> api.item(remote, number).let { item -> item to api.conversation(remote, item) } }
+            }
+            _items.update { all ->
+                val before = all[key] ?: ItemView()
+                all + (key to result.fold(
+                    { (item, entries) -> ItemView(item, entries, readAt = System.currentTimeMillis()) },
+                    { e -> before.copy(loading = false, error = itemsError(e)) },
+                ))
+            }
+        }
+    }
+
+    /** يكتب تعليقاً في محادثة Issue أو Pull Request بحساب المستخدم، ثم يقرؤها من جديد. [done] بالنجاح أو الفشل. */
+    fun replyToItem(repoId: String, number: Int, body: String, done: (Boolean) -> Unit) {
+        val entry = repoEntry(repoId) ?: return
+        val remote = entry.remote ?: return
+        if (_state.value.account == null) {
+            message(str(R.string.gh_sign_in_to_reply), str(R.string.sign_in)) { navigate(Location.Settings) }
+            done(false)
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { withGitHub { it.createIssueComment(remote, number, body.trim()) } }
+            when {
+                result == null -> done(false)
+                result.isSuccess -> {
+                    done(true)
+                    message(str(R.string.gh_reply_sent))
+                    loadItem(repoId, number, force = true)
+                }
+                else -> {
+                    done(false)
+                    message(itemsError(result.exceptionOrNull()))
+                }
+            }
+        }
+    }
+
+    /**
+     * ملفات Pull Request مقارنةً في التطبيق: يجلب فرعه (`refs/pull/<n>/head`، ولو من مستودع آخر) ثم يفتح
+     * الملفات المتغيرة بين نقطة تفرّعه وآخر commit فيه، كما يعرضها GitHub.
+     */
+    fun openPullFiles(repoId: String, item: GitHubItem) {
+        val entry = repoEntry(repoId) ?: return
+        if (_operations.value.containsKey(repoId)) return
+        val reporter = ProgressReporter { p -> updateOp(repoId) { it.copy(progress = p) } }
+        _operations.update { it + (repoId to Operation(OpKind.FETCH, reporter = reporter)) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val repo = repos.get(repoId) ?: error("repository not found")
+                    repos.exclusive(repoId) {
+                        withGit(entry.url) { repo.fetchPull(item.number, listOfNotNull(item.baseSha, item.base), it) }
+                    }
+                }
+            }
+            _operations.update { it - repoId }
+            result.onSuccess { range ->
+                if (range == null) message(str(R.string.gh_pull_not_found, item.number))
+                else navigate(Location.Changes(repoId, range.first.name, range.second.name, "#${item.number} ${item.title}"))
+            }.onFailure { e -> if (!reporter.cancelled) reportGitFailure(e, entry.url) }
+        }
+    }
+
+    /** رابط إلى Issue أو Pull Request في المستودع المعروض نفسه: يُفتح في التطبيق. */
+    private fun itemLink(tabId: String, url: String): Location.Issue? {
+        val tab = _state.value.workspace.tabs.firstOrNull { it.id == tabId } ?: return null
+        val entry = tab.location.repoId?.let(::repoEntry) ?: return null
+        if (!onGitHub(entry)) return null
+        val number = GitHubLinks.item(url, entry.remote) ?: return null
+        return Location.Issue(entry.id, number)
     }
 
     // ───────── مقارنة ملفين ─────────

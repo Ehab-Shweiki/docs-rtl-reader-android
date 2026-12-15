@@ -1017,7 +1017,7 @@ private fun LinkMenuSheet(env: ScreenEnv, m: LinkMenu, current: CompareSide?) {
                 items += item(stringResource(R.string.open_in_new_tab)) { vm.navigate(l, newTab = true, background = true) }
                 val other = CompareSide.of(l)
                 if (current != null && other != null) items += item(stringResource(R.string.compare_open_with_link)) { vm.compareFiles(current, other) }
-                items += item(stringResource(R.string.copy_path)) { vm.copyToClipboard(title) }
+                if (m.url == null) items += item(stringResource(R.string.copy_path)) { vm.copyToClipboard(title) }
             }
             m.url?.let { url ->
                 items += item(stringResource(R.string.open_in_browser)) { vm.openUrl(url) }

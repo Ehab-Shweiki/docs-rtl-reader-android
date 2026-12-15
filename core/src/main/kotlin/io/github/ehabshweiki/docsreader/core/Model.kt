@@ -102,6 +102,21 @@ sealed interface Location {
     @SerialName("log")
     data class Log(override val repoId: String, val rev: String? = null) : Location
 
+    /** الـ Issues أو الـ Pull Requests لمستودع على GitHub: المفتوحة أو المغلقة، وكلمات بحث فيها. */
+    @Serializable
+    @SerialName("issues")
+    data class Issues(
+        override val repoId: String,
+        val pulls: Boolean = false,
+        val closed: Boolean = false,
+        val query: String = "",
+    ) : Location
+
+    /** Issue أو Pull Request برقمه (GitHub يرقّمهما معاً): نصه ومحادثته في العارض. */
+    @Serializable
+    @SerialName("issue")
+    data class Issue(override val repoId: String, val number: Int) : Location
+
     /** الملفات التي تغيّرت بين نسختين (تحديث، أو commit واحد). */
     @Serializable
     @SerialName("changes")

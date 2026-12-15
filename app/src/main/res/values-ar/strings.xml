@@ -410,4 +410,45 @@
     <string name="note_add_phrase">أضف العبارة المحدّدة</string>
     <string name="note_more_hint">ظلّل عبارة أخرى لتضيفها إلى هذه الملاحظة</string>
     <string name="note_remove_phrase">أزل هذه العبارة</string>
+
+    <!-- GitHub: الـ Issues والـ Pull Requests (P4.26) -->
+    <string name="gh_issues">الـ Issues</string>
+    <string name="gh_pulls">الـ Pull Requests</string>
+    <string name="gh_on_github">GitHub</string>
+    <string name="gh_web_link">الرابط</string>
+    <string name="gh_title">العنوان</string>
+    <string name="gh_refresh">تحديث</string>
+    <string name="gh_state_open">مفتوح</string>
+    <string name="gh_state_closed">مغلق</string>
+    <string name="gh_state_merged">مدموج</string>
+    <string name="gh_state_draft">مسودة</string>
+    <string name="gh_search_issues">بحث في الـ Issues</string>
+    <string name="gh_search_pulls">بحث في الـ Pull Requests</string>
+    <string name="gh_none_found">لا شيء يطابق هذا البحث.</string>
+    <string name="gh_no_open_issues">لا Issues مفتوحة.</string>
+    <string name="gh_no_closed_issues">لا Issues مغلقة.</string>
+    <string name="gh_no_open_pulls">لا Pull Requests مفتوحة.</string>
+    <string name="gh_no_closed_pulls">لا Pull Requests مغلقة.</string>
+    <string name="gh_load_more">عرض المزيد</string>
+    <string name="gh_updated">حُدّث %1$s</string>
+    <string name="gh_no_description">لا وصف.</string>
+    <string name="gh_review_approved">موافقة</string>
+    <string name="gh_review_changes">طلب تغييرات</string>
+    <string name="gh_review_commented">مراجعة</string>
+    <string name="gh_review_dismissed">مراجعة مُلغاة</string>
+    <string name="gh_files_word">ملفات</string>
+    <string name="gh_no_comments">لا تعليقات بعد.</string>
+    <string name="gh_files_changed_open">فتح الملفات المتغيرة</string>
+    <string name="gh_files_changed_count">الملفات المتغيرة (%1$d)</string>
+    <string name="gh_from_fork">من نسخة مستقلة (fork)</string>
+    <string name="gh_write_reply">كتابة رد</string>
+    <string name="gh_reply_to">رد على %1$s</string>
+    <string name="gh_reply_hint">نص الرد (Markdown)</string>
+    <string name="gh_reply_sent">أُرسل الرد.</string>
+    <string name="gh_sign_in_to_reply">كتابة الرد تحتاج تسجيل الدخول إلى GitHub.</string>
+    <string name="gh_sign_in_to_read">غير موجود، أو المستودع خاص: قراءته تحتاج تسجيل الدخول إلى GitHub.</string>
+    <string name="gh_no_access">حساب GitHub لا يملك قراءة الـ Issues في هذا المستودع.</string>
+    <string name="gh_limited_sign_in">GitHub يحدّ الطلبات بلا حساب؛ تسجيل الدخول يرفع هذا الحد.</string>
+    <string name="gh_issues_disabled">الـ Issues معطّلة في هذا المستودع.</string>
+    <string name="gh_pull_not_found">تعذّر جلب الـ Pull Request رقم %1$d من GitHub.</string>
 </resources>

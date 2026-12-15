@@ -98,6 +98,8 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
             is Location.History -> HistoryScreen(env, loc)
             is Location.Log -> LogScreen(env, loc)
             is Location.Changes -> ChangesScreen(env, loc)
+            is Location.Issues -> IssuesScreen(env, loc)
+            is Location.Issue -> IssueScreen(env, loc)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { data ->
             // يُزاح الشريط جانباً (يميناً أو يساراً) ليختفي
@@ -137,6 +139,8 @@ fun locationTitle(state: AppState, loc: Location): Pair<String, String?> {
         is Location.History -> "${stringResource(R.string.history)}: ${baseName(loc.path).ifEmpty { repo?.name.orEmpty() }}" to repo?.name
         is Location.Log -> stringResource(R.string.commits) to repo?.name
         is Location.Changes -> (loc.title ?: stringResource(R.string.view_changes)) to repo?.name
+        is Location.Issues -> stringResource(if (loc.pulls) R.string.gh_pulls else R.string.gh_issues) to repo?.name
+        is Location.Issue -> "#${loc.number}" to repo?.name
     }
 }
 

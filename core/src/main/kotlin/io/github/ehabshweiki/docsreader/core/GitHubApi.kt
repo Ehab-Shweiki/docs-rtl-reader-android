@@ -392,6 +392,135 @@ class GitHubApi(
     fun createIssueComment(repo: RemoteIdentity, number: Int, body: String): Posted =
         posted(call("POST", "${repo.apiPath}/issues/$number/comments", buildJsonObject { put("body", body) }), number)
 
+    // ───────── الـ Issues والـ Pull Requests: قوائمها وصفحاتها داخل التطبيق ─────────
+
+    /**
+     * صفحة من الـ Issues أو الـ Pull Requests، المفتوحة أو المغلقة، الأحدث تحديثاً أولاً. بكلمات بحث تُسأل
+     * واجهة البحث في GitHub عن المستودع نفسه، وإلا تُقرأ القائمة نفسها.
+     */
+    fun items(repo: RemoteIdentity, pulls: Boolean, closed: Boolean, words: String = "", page: Int = 1): ItemPage {
+        val state = if (closed) "closed" else "open"
+        if (words.isNotBlank()) {
+            val q = URLEncoder.encode(GitHubLinks.searchQuery(repo, pulls, closed, words), "UTF-8")
+            val o = call("GET", "/search/issues?q=$q&sort=updated&order=desc&per_page=$ITEMS_PER_PAGE&page=$page").json() as? JsonObject
+                ?: return ItemPage(emptyList(), false)
+            val list = (o["items"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::issueItem) }
+            val total = o.int("total_count") ?: list.size
+            return ItemPage(list, page * ITEMS_PER_PAGE < total && list.isNotEmpty())
+        }
+        val path = if (pulls) "${repo.apiPath}/pulls" else "${repo.apiPath}/issues"
+        val raw = (call("GET", "$path?state=$state&sort=updated&direction=desc&per_page=$ITEMS_PER_PAGE&page=$page").json() as? JsonArray)
+            .orEmpty().mapNotNull { it as? JsonObject }
+        // قائمة الـ Issues تعيد الـ Pull Requests معها (بالمفتاح pull_request): تُستبعد
+        val list = if (pulls) raw.mapNotNull(::pullItem) else raw.filter { it["pull_request"] == null }.mapNotNull(::issueItem)
+        return ItemPage(list, raw.size >= ITEMS_PER_PAGE)
+    }
+
+    /** Issue أو Pull Request برقمه (GitHub يرقّمهما معاً): للـ Pull Request فرعاه وأعداد ما غيّره. */
+    fun item(repo: RemoteIdentity, number: Int): GitHubItem {
+        val o = call("GET", "${repo.apiPath}/issues/$number").json() as? JsonObject
+            ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not an issue")
+        val issue = issueItem(o) ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not an issue")
+        if (!issue.pull) return issue
+        val p = call("GET", "${repo.apiPath}/pulls/$number").json() as? JsonObject ?: return issue
+        // تسميات الـ Pull Request وعدد تعليقات محادثته من صفحته كـ Issue
+        return pullItem(p)?.copy(labels = issue.labels, comments = issue.comments) ?: issue
+    }
+
+    /** محادثة [item]: تعليقاتها العامة، وللـ Pull Request مراجعاته وتعليقاتها على السطور. */
+    fun conversation(repo: RemoteIdentity, item: GitHubItem): List<ItemEntry> {
+        val comments = issueComments(repo, item.number).map { ItemEntry(TalkKind.COMMENT, it.id, it.author, it.body, it.createdAt, it.url) }
+        if (!item.pull) return comments
+        val reviews = pages("${repo.apiPath}/pulls/${item.number}/reviews").mapNotNull { o ->
+            ItemEntry(
+                kind = TalkKind.REVIEW,
+                id = o.long("id") ?: return@mapNotNull null,
+                author = (o["user"] as? JsonObject)?.string("login").orEmpty(),
+                body = o.string("body").orEmpty(),
+                at = o.string("submitted_at")?.let(::parseTime) ?: 0,
+                url = o.string("html_url").orEmpty(),
+                reviewState = o.string("state"),
+            )
+        }
+        val lines = pages("${repo.apiPath}/pulls/${item.number}/comments").mapNotNull { o ->
+            ItemEntry(
+                kind = TalkKind.REVIEW_COMMENT,
+                id = o.long("id") ?: return@mapNotNull null,
+                author = (o["user"] as? JsonObject)?.string("login").orEmpty(),
+                body = o.string("body").orEmpty(),
+                at = o.string("created_at")?.let(::parseTime) ?: 0,
+                url = o.string("html_url").orEmpty(),
+                path = o.string("path"),
+                line = o.int("line") ?: o.int("original_line"),
+                replyTo = o.long("in_reply_to_id"),
+            )
+        }
+        return comments + reviews + lines
+    }
+
+    private fun labels(o: JsonObject): List<String> =
+        (o["labels"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.string("name") ?: (it as? JsonPrimitive)?.contentOrNull }
+
+    /** عنصر من قائمة الـ Issues أو من البحث (والـ Pull Request فيهما بالمفتاح pull_request). */
+    private fun issueItem(o: JsonObject): GitHubItem? {
+        val number = o.int("number") ?: return null
+        val pr = o["pull_request"] as? JsonObject
+        val merged = pr?.string("merged_at") != null
+        return GitHubItem(
+            number = number,
+            pull = pr != null,
+            title = o.string("title").orEmpty(),
+            body = o.string("body").orEmpty(),
+            author = (o["user"] as? JsonObject)?.string("login").orEmpty(),
+            createdAt = o.string("created_at")?.let(::parseTime) ?: 0,
+            updatedAt = o.string("updated_at")?.let(::parseTime) ?: o.string("created_at")?.let(::parseTime) ?: 0,
+            url = o.string("html_url").orEmpty(),
+            state = when {
+                merged -> ItemState.MERGED
+                o.string("state") == "closed" -> ItemState.CLOSED
+                else -> ItemState.OPEN
+            },
+            draft = o.string("draft") == "true",
+            comments = o.int("comments") ?: 0,
+            labels = labels(o),
+        )
+    }
+
+    /** Pull Request من قائمة الـ Pull Requests أو من صفحته. */
+    private fun pullItem(o: JsonObject): GitHubItem? {
+        val number = o.int("number") ?: return null
+        val head = o["head"] as? JsonObject
+        val base = o["base"] as? JsonObject
+        fun repoName(side: JsonObject?) = ((side?.get("repo") as? JsonObject)?.string("full_name"))?.lowercase(Locale.ROOT)
+        return GitHubItem(
+            number = number,
+            pull = true,
+            title = o.string("title").orEmpty(),
+            body = o.string("body").orEmpty(),
+            author = (o["user"] as? JsonObject)?.string("login").orEmpty(),
+            createdAt = o.string("created_at")?.let(::parseTime) ?: 0,
+            updatedAt = o.string("updated_at")?.let(::parseTime) ?: o.string("created_at")?.let(::parseTime) ?: 0,
+            url = o.string("html_url").orEmpty(),
+            state = when {
+                o.string("merged_at") != null -> ItemState.MERGED
+                o.string("state") == "closed" -> ItemState.CLOSED
+                else -> ItemState.OPEN
+            },
+            draft = o.string("draft") == "true",
+            comments = o.int("comments") ?: 0,
+            labels = labels(o),
+            head = head?.string("ref"),
+            base = base?.string("ref"),
+            headSha = head?.string("sha"),
+            baseSha = base?.string("sha"),
+            // مستودع الفرع حُذف (null) أو غير مستودع الهدف
+            fromFork = head != null && repoName(head) != repoName(base),
+            changedFiles = o.int("changed_files"),
+            additions = o.int("additions"),
+            deletions = o.int("deletions"),
+        )
+    }
+
     /** التعليقات على commit. */
     fun commitComments(repo: RemoteIdentity, sha: String): List<RawCommitComment> =
         pages("${repo.apiPath}/commits/$sha/comments").mapNotNull { rawCommitComment(it) }
@@ -476,7 +605,8 @@ class GitHubApi(
     private fun call(method: String, path: String, body: JsonElement? = null): HttpResponse {
         var url = endpoints.apiBase + path
         val headers = buildMap {
-            put("Authorization", "Bearer $token")
+            // بلا رمز (لا حساب): واجهة GitHub العامة تجيب عن المستودعات العامة بحدّ أدنى من الطلبات
+            if (token.isNotBlank()) put("Authorization", "Bearer $token")
             put("Accept", "application/vnd.github+json")
             put("X-GitHub-Api-Version", API_VERSION)
             put("User-Agent", USER_AGENT)
@@ -539,6 +669,7 @@ class GitHubApi(
         private const val MAX_FILE_PAGES = 10
         private const val LIST_PER_PAGE = 100
         private const val MAX_LIST_PAGES = 10
+        private const val ITEMS_PER_PAGE = 30
 
         /** وقت بصيغة ISO 8601 كما يكتبه GitHub (2026-12-06T10:00:00Z). */
         internal fun parseTime(text: String): Long? = runCatching { java.time.OffsetDateTime.parse(text.trim()).toInstant().toEpochMilli() }.getOrNull()

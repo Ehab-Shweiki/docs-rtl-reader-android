@@ -54,6 +54,8 @@ export interface OpenRequest {
   /** بحث يُجرى فور العرض (فُتح الملف من نتيجة البحث في الملفات): يُختار تطابقه في السطر [line] أو بعده. */
   find?: FindQuery;
   labels: Record<string, string>;
+  /** نص الصفحة حين لا تكون ملفاً في المستودع (Issue أو Pull Request): يُعرض بدل قراءة [path]. */
+  text?: string;
 }
 
 /** قناة التطبيق: WebMessageListener (postMessage) المقيّدة بأصل الصفحة، أو JavascriptInterface (post) احتياطاً. */
@@ -253,7 +255,7 @@ async function render(req: OpenRequest, el: HTMLElement = content, split: boolea
 
   if (req.kind === 'markdown' || req.kind === 'mdDiff') {
     const [text, base] = await Promise.all([
-      fetchText(req.rev, req.path),
+      req.text !== undefined ? Promise.resolve(req.text) : fetchText(req.rev, req.path),
       req.kind === 'mdDiff' ? fetchText(req.baseRev, req.basePath ?? req.path) : Promise.resolve(undefined),
     ]);
     if (text === undefined && req.kind === 'markdown') return missing(content);

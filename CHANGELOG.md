@@ -6,6 +6,20 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.26 The repository on GitHub, its issues and pull requests, in the app
+
+- At the root of a repository on GitHub, and in its ⋮: **Issues**, **Pull requests** and
+  **GitHub** (the repository's page in the browser).
+- The lists are in the app: open or closed, searched by words, 30 at a time with *Load more*,
+  each row with its state, number, author, last update, comments and labels.
+- An issue or a pull request opens as a page in the viewer, right to left when its text is: the
+  description, then the conversation in order, with a review's verdict and a review comment's
+  file and line. `#12` and links to the same repository's issues open their page in the app.
+- A pull request's **changed files** open as comparisons, after its branch is fetched (also from a
+  fork).
+- **Reply** under the page, sent with the account.
+- A public repository is read without signing in.
+
 ### P4.25 Moving between changes lands on the change itself
 
 - The arrows of a comparison stop at **each changed word or sentence**, each added or removed

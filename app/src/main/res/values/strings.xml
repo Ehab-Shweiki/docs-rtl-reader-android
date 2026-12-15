@@ -410,4 +410,45 @@
     <string name="note_add_phrase">Add the selected phrase</string>
     <string name="note_more_hint">Highlight another phrase to add it to this note</string>
     <string name="note_remove_phrase">Remove this phrase</string>
+
+    <!-- GitHub: الـ Issues والـ Pull Requests (P4.26) -->
+    <string name="gh_issues">Issues</string>
+    <string name="gh_pulls">Pull requests</string>
+    <string name="gh_on_github">GitHub</string>
+    <string name="gh_web_link">Link</string>
+    <string name="gh_title">Title</string>
+    <string name="gh_refresh">Refresh</string>
+    <string name="gh_state_open">Open</string>
+    <string name="gh_state_closed">Closed</string>
+    <string name="gh_state_merged">Merged</string>
+    <string name="gh_state_draft">Draft</string>
+    <string name="gh_search_issues">Search issues</string>
+    <string name="gh_search_pulls">Search pull requests</string>
+    <string name="gh_none_found">Nothing matches this search.</string>
+    <string name="gh_no_open_issues">No open issues.</string>
+    <string name="gh_no_closed_issues">No closed issues.</string>
+    <string name="gh_no_open_pulls">No open pull requests.</string>
+    <string name="gh_no_closed_pulls">No closed pull requests.</string>
+    <string name="gh_load_more">Load more</string>
+    <string name="gh_updated">updated %1$s</string>
+    <string name="gh_no_description">No description.</string>
+    <string name="gh_review_approved">approved</string>
+    <string name="gh_review_changes">requested changes</string>
+    <string name="gh_review_commented">reviewed</string>
+    <string name="gh_review_dismissed">review dismissed</string>
+    <string name="gh_files_word">files</string>
+    <string name="gh_no_comments">No comments yet.</string>
+    <string name="gh_files_changed_open">Open the changed files</string>
+    <string name="gh_files_changed_count">Files changed (%1$d)</string>
+    <string name="gh_from_fork">from a fork</string>
+    <string name="gh_write_reply">Write a reply</string>
+    <string name="gh_reply_to">Reply to %1$s</string>
+    <string name="gh_reply_hint">Your reply (Markdown)</string>
+    <string name="gh_reply_sent">Reply sent.</string>
+    <string name="gh_sign_in_to_reply">Sign in to GitHub to reply.</string>
+    <string name="gh_sign_in_to_read">Not found, or the repository is private: sign in to GitHub to read it.</string>
+    <string name="gh_no_access">Your GitHub account cannot read this repository\'s issues.</string>
+    <string name="gh_limited_sign_in">GitHub limits requests without an account. Sign in to read more.</string>
+    <string name="gh_issues_disabled">Issues are turned off for this repository.</string>
+    <string name="gh_pull_not_found">Could not fetch pull request #%1$d from GitHub.</string>
 </resources>

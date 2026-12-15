@@ -1451,6 +1451,32 @@ await check('a code comparison stops at each group of changed lines', async () =
   assert.ok((await flashed()).every((f) => f.startsWith('tr:')));
 });
 
+await check('an issue or pull request page is drawn from the text it is given, not read from the repository; its links open in the app', async () => {
+  const text = [
+    '# إصلاح العنوان \\#3', '',
+    '**مفتوح** · #12 · @ana · 2026-12-15 · `docs`', '',
+    'انظر [#5](https://github.com/team/handbook/issues/5) والسطر [هنا](https://github.com/team/handbook/blob/abc123/docs/guide.md#L6).', '',
+    '---', '',
+    '**@bob** · 2026-12-15 · ✅ موافقة', '',
+    'Looks good to me.', '',
+  ].join('\n');
+  await open({ kind: 'markdown', path: '#12', text, repo: { host: 'github.com', owner: 'team', name: 'handbook' } });
+  assert.equal(await page.locator('#content h1').textContent(), 'إصلاح العنوان #3');
+  assert.equal(await page.locator('#content').getAttribute('dir'), 'rtl');
+  // فقرة بالإنجليزية تبقى من اليسار داخل الصفحة العربية
+  assert.equal(await page.getByText('Looks good to me.').evaluate((e) => getComputedStyle(e).direction), 'ltr');
+  await clear();
+  await page.getByText('#5', { exact: true }).tap();
+  assert.deepEqual((await last('link')).target, { kind: 'external', url: 'https://github.com/team/handbook/issues/5' });
+  await clear();
+  await page.getByText('هنا', { exact: true }).tap();
+  const t2 = (await last('link')).target;
+  assert.equal(t2.kind, 'repo');
+  assert.equal(t2.path, 'docs/guide.md');
+  assert.equal(t2.line, 6);
+  await shot('10-issue-page');
+});
+
 assert.deepEqual(errors, [], 'page errors');
 console.log(`${passed} checks passed`);
 await browser.close();
