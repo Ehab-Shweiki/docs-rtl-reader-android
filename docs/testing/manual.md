@@ -1093,3 +1093,16 @@ On a phone in Arabic, and the last case on the desktop ([report](reports/2026-12
 | MT-543 | Export and save again; tap *فتح* on the message | The same | not run |
 | MT-544 | Update a repository that has new commits; tap the message *تغيّر … ملفاً في …* itself, then its button *الملفات المتغيّرة* | The tap on the message does nothing; the button opens the changed files | not run |
 | MT-545 | Desktop: *تصدير* → save; click the message bar | The page opens in the system's browser; the bar closes | not run |
+
+## Comparison colours, the menu's icons, fewer display settings (P4.37)
+
+On a phone, in English unless said, and the last case on the desktop ([report](reports/2026-12-16-p4.37.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-546 | Dark theme. Compare two versions of a file where a paragraph's inline code changed and a table was added | No black box inside the green: the code shows a light tint over the green, a changed word inside code is green to its edges, the added table's header row is green | not run |
+| MT-547 | Open a file; ⋮ | Every item's icon is at the far left, before its text; *Comparison layout* and *Notes shown* have their arrow at the far right | not run |
+| MT-548 | The same with the phone in Arabic | Every icon is at the far left, after the text; the arrow is beside the icon | not run |
+| MT-549 | Settings → Display | Text (size, line height, theme, direction, wrap, tables), Comparison (layout, inline way, strike), Notes (shown); no history counts, commit numbers, added/removed lines, side lists, diff details nor changes as a tree | not run |
+| MT-550 | A repository → a commit → its changed files; tap the tree button, then the list button; leave and open another commit | The list becomes a tree and back; the last choice is kept; the filter's ⋮ has *Expand all* and *Collapse all* only for the tree | not run |
+| MT-551 | Desktop: الإعدادات → العرض; then compare two versions | No *تفصيل المقارنة* nor *شجرة الملفات بجانب الملف*; the comparison marks the changed words | not run |

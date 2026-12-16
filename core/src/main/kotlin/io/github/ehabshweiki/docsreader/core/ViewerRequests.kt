@@ -105,7 +105,7 @@ object ViewerRequests {
         val dir = s.defaultDirection
         val json = buildJsonObject {
             put("rawBase", rawBase)
-            put("granularity", s.granularity)
+            put("granularity", "word")
             put("style", style(s, dark))
             put("labels", labels)
             put("scrollY", scrollY)
@@ -139,7 +139,7 @@ object ViewerRequests {
         val s = state.settings
         fun JsonObjectBuilder.common() {
             put("rawBase", rawBase)
-            put("granularity", s.granularity)
+            put("granularity", "word")
             put("style", style(s, dark))
             put("labels", labels)
             put("scrollY", scrollY)

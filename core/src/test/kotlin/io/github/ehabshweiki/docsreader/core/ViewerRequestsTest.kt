@@ -104,6 +104,15 @@ class ViewerRequestsTest {
     }
 
     @Test
+    fun aComparisonAlwaysMarksTheChangedWordsThereIsNoLongerAChoice() {
+        // P4.37: أُزيل خيار «أشرطة الهامش فقط»، فالمقارنة تُبرز الكلمات دائماً، والإعداد المحفوظ القديم يُتجاهل
+        assertEquals("word", build(Location.Diff("r1", "README.md", c2, baseRev = c1))!!.json.str("granularity"))
+        assertEquals("word", build(Location.File("r1", "README.md"))!!.json.str("granularity"))
+        val saved = File(tmp, "state.json").apply { writeText("""{"settings":{"granularity":"block","fontSize":19}}""") }
+        assertEquals(19, StateStore(saved).load().settings.fontSize)
+    }
+
+    @Test
     fun theKindFollowsTheFileAndTheSourceOfMarkdownIsCode() {
         assertEquals("code", build(Location.File("r1", "src/App.kt"))!!.json.str("kind"))
         assertEquals("image", build(Location.File("r1", "img/a.png"))!!.json.str("kind"))

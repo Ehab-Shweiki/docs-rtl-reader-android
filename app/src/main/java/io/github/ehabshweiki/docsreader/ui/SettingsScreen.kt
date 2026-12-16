@@ -154,8 +154,9 @@ private val SETTINGS_TABS = mapOf(
 )
 
 /**
- * تبويب العرض: النص، ثم المقارنة (ومنها خط الشطب على المحذوف)، ثم القوائم واللوحات. ما كان منها في قوائم
- * ⋮ (أعداد السجلّ، الملاحظات المعروضة، اللوحات الجانبية) يبقى هناك أيضاً، والقيمة واحدة.
+ * تبويب العرض: النص، ثم المقارنة (ومنها خط الشطب على المحذوف)، ثم الملاحظات المعروضة (وهي في ⋮ العارض
+ * أيضاً، والقيمة واحدة). ما يُختار أثناء التصفح وحده لا يتكرر هنا (P4.37): أعداد السجلّ وأرقامه، والسطور
+ * المضافة والمحذوفة، والقوائم الجانبية، وقائمة التغييرات أو شجرتها؛ والمقارنة تُبرز الكلمات دائماً.
  */
 @Composable
 private fun DisplaySettings(s: ViewSettings, update: ((ViewSettings) -> ViewSettings) -> Unit) {
@@ -183,21 +184,14 @@ private fun DisplaySettings(s: ViewSettings, update: ((ViewSettings) -> ViewSett
     Section(R.string.display_compare)
     Choice(R.string.diff_layout, s.diffLayout, DIFF_LAYOUTS, hint = R.string.diff_layout_hint) { v -> update { it.copy(diffLayout = v) } }
     Choice(R.string.diff_inline, s.diffInline, DIFF_INLINES, hint = R.string.diff_inline_hint) { v -> update { it.copy(diffInline = v) } }
-    Choice(R.string.diff_detail, s.granularity, listOf("word" to R.string.highlight_words, "block" to R.string.margin_bars_only)) { v -> update { it.copy(granularity = v) } }
     Switched(R.string.strike_removed, s.strikeRemoved, hint = R.string.strike_removed_hint) { c -> update { it.copy(strikeRemoved = c) } }
-    Switched(R.string.side_panel_setting, s.sidePanel) { c -> update { it.copy(sidePanel = c) } }
 
     HorizontalDivider()
-    Section(R.string.display_lists)
-    Switched(R.string.show_line_counts, s.showLineCounts) { c -> update { it.copy(showLineCounts = c) } }
-    Choice(R.string.history_counts_title, s.historyCounts, HISTORY_COUNTS) { v -> update { it.copy(historyCounts = v) } }
-    Switched(R.string.history_numbers, s.showCommitNumbers) { c -> update { it.copy(showCommitNumbers = c) } }
-    Switched(R.string.changes_as_tree_setting, s.changesAsTree) { c -> update { it.copy(changesAsTree = c) } }
-    Switched(R.string.tree_panel_setting, s.treePanel) { c -> update { it.copy(treePanel = c) } }
+    Section(R.string.display_notes)
     Choice(R.string.notes_shown, s.noteFilter, NOTE_FILTERS_SHORT) { v -> update { it.copy(noteFilter = v) } }
 }
 
-/** أعداد السطور في السجلّ: في الإعدادات وفي ⋮ السجلّ. */
+/** أعداد السطور في السجلّ، في ⋮ السجلّ. */
 internal val HISTORY_COUNTS = listOf(
     HistoryCounts.BOTH to R.string.history_counts_both,
     HistoryCounts.COMMIT to R.string.history_counts_commit,

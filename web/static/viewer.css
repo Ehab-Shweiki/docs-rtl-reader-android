@@ -7,6 +7,9 @@
   --border: #d1d9e0;
   --link: #0969da;
   --code-bg: #f6f8fa;
+  /* خلفية شفافة للكود ورؤوس الجداول: يظهر تحتها لون الإضافة أو الحذف في المقارنة */
+  --code-tint: rgba(175, 184, 193, 0.2);
+  --code-inline: rgba(175, 184, 193, 0.3);
   --quote: #d1d9e0;
   --diff-added-bg: rgba(46, 160, 67, 0.18);
   --diff-removed-bg: rgba(248, 81, 73, 0.16);
@@ -32,6 +35,8 @@
   --border: #3d444d;
   --link: #4493f8;
   --code-bg: #151b23;
+  --code-tint: rgba(101, 108, 118, 0.12);
+  --code-inline: rgba(110, 118, 129, 0.3);
   --quote: #3d444d;
   --diff-added-bg: rgba(46, 160, 67, 0.2);
   --diff-removed-bg: rgba(248, 81, 73, 0.18);
@@ -81,13 +86,16 @@ body {
 .markdown-body blockquote { margin-inline: 0; padding: 0 1em; border-inline-start: 4px solid var(--quote); color: var(--muted); }
 .markdown-body table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
 .markdown-body th, .markdown-body td { border: 1px solid var(--border); padding: 6px 12px; text-align: start; }
-.markdown-body th { font-weight: 600; background: var(--code-bg); }
+.markdown-body th { font-weight: 600; background: var(--code-tint); }
 
 /* الشيفرة تبقى دائماً من اليسار إلى اليمين */
 .markdown-body code, .markdown-body pre, .code { font-family: ui-monospace, "Cascadia Mono", "Roboto Mono", "Droid Sans Mono", monospace; }
 .markdown-body code, .markdown-body pre { font-size: 0.86em; }
-.markdown-body :not(pre) > code { padding: 0.15em 0.35em; border-radius: 4px; background: var(--code-bg); unicode-bidi: isolate; direction: ltr; }
-.markdown-body pre { direction: ltr; text-align: left; padding: 12px 14px; overflow: auto; border-radius: 6px; background: var(--code-bg); line-height: 1.45; }
+.markdown-body :not(pre) > code { padding: 0.15em 0.35em; border-radius: 4px; background: var(--code-inline); unicode-bidi: isolate; direction: ltr; }
+.markdown-body pre { direction: ltr; text-align: left; padding: 12px 14px; overflow: auto; border-radius: 6px; background: var(--code-tint); line-height: 1.45; }
+/* الكود داخل كلمة مضافة أو محذوفة، أو فيه كلمة منهما، يأخذ لونها كاملاً، لا حافة بلون الكود حولها */
+.markdown-body ins.diff-ins code, .markdown-body del.diff-del code,
+.markdown-body code:has(> ins.diff-ins), .markdown-body code:has(> del.diff-del) { background: none; padding-inline: 0.1em; }
 .front-matter { font-size: 0.85em; color: var(--muted); }
 .front-matter pre { margin-top: 6px; }
 

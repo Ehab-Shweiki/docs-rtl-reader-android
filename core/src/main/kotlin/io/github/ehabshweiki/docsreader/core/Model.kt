@@ -293,8 +293,6 @@ data class ViewSettings(
     val fontSize: Int = 16,
     val lineHeight: Float = 1.7f,
     val wrapCode: Boolean = false,
-    /** word: إبراز الكلمات، block: أشرطة الهامش فقط */
-    val granularity: String = "word",
     val defaultDirection: TextDirection = TextDirection.AUTO,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** إظهار أعداد السطور المضافة والمحذوفة بجانب الملفات والتحديثات. */

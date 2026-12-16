@@ -354,7 +354,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             IconButton(onClick = {
                 vm.navigate(if (loc.path.isEmpty()) Location.Log(repo.id, loc.rev) else Location.History(repo.id, loc.path, loc.rev))
             }) { Icon(Icons.Filled.History, stringResource(R.string.history)) }
-            FilesOptions(env, withViewToggle = false, withCounts = loc.mark)
+            FilesOptions(env, withCounts = loc.mark)
             RepoMenu(
                 treeShown = treeOn,
                 onTree = ::toggleTree,

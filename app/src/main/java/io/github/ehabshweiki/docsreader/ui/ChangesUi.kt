@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.UnfoldLess
@@ -83,13 +89,12 @@ fun totals(changes: Collection<FileChange>): Pair<Int, Int>? {
 }
 
 /**
- * زر الخيارات في شاشات الملفات: التصفية، وإظهار أعداد السطور، وقائمة/شجرة للتغييرات.
- * الخيارات محفوظة في الإعدادات فتبقى بين الشاشات.
+ * زر الخيارات في شاشات الملفات: التصفية، وإظهار أعداد السطور، وفتح الشجرة وطيّها. قائمة التغييرات أو
+ * شجرتها تُختار من زرّين فوقها ([ListOrTree]). الخيارات محفوظة في الإعدادات فتبقى بين الشاشات.
  */
 @Composable
 fun RowScope.FilesOptions(
     env: ScreenEnv,
-    withViewToggle: Boolean,
     withCounts: Boolean,
     /** في عرض الشجرة: فتح كل المجلدات وطيّها. */
     onExpandAll: (() -> Unit)? = null,
@@ -102,12 +107,6 @@ fun RowScope.FilesOptions(
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.FilterList, stringResource(R.string.file_options)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (withViewToggle) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(if (s.changesAsTree) R.string.show_as_list else R.string.show_as_tree)) },
-                    onClick = { open = false; vm.updateSettings { it.copy(changesAsTree = !it.changesAsTree) } },
-                )
-            }
             if (onExpandAll != null && onCollapseAll != null && s.changesAsTree) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.expand_all)) }, onClick = { open = false; onExpandAll() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.collapse_all)) }, onClick = { open = false; onCollapseAll() })
@@ -119,7 +118,7 @@ fun RowScope.FilesOptions(
                     onClick = { open = false; vm.updateSettings { it.copy(showLineCounts = !it.showLineCounts) } },
                 )
             }
-            if (withViewToggle || withCounts || onExpandAll != null) HorizontalDivider()
+            if (withCounts || (onExpandAll != null && s.changesAsTree)) HorizontalDivider()
             val modes = listOf(
                 FileFilterMode.ALL to R.string.filter_all,
                 FileFilterMode.MARKDOWN to R.string.filter_markdown,
@@ -246,6 +245,26 @@ fun ChangedFilesPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * قائمة الملفات المتغيّرة أو شجرتها، بزرّين ظاهرين فوقها حيث تُعرض (P4.37)؛ الاختيار محفوظ فيبقى بين
+ * الشاشات.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListOrTree(asTree: Boolean, onChange: (Boolean) -> Unit) {
+    val ways = listOf(false to (Icons.AutoMirrored.Filled.List to R.string.show_as_list), true to (Icons.Outlined.AccountTree to R.string.show_as_tree))
+    SingleChoiceSegmentedButtonRow {
+        ways.forEachIndexed { i, (tree, look) ->
+            SegmentedButton(
+                selected = asTree == tree,
+                onClick = { onChange(tree) },
+                shape = SegmentedButtonDefaults.itemShape(i, ways.size),
+                icon = {},
+            ) { Icon(look.first, stringResource(look.second), Modifier.size(18.dp)) }
         }
     }
 }

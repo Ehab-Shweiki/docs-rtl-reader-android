@@ -128,8 +128,6 @@
     <string name="prev_change">التغيير السابق</string>
     <string name="next_change">التغيير التالي</string>
     <string name="no_changes">لا تغييرات</string>
-    <string name="highlight_words">إبراز الكلمات</string>
-    <string name="margin_bars_only">أشرطة الهامش فقط</string>
     <string name="copy_path">نسخ المسار</string>
     <string name="search_names">بحث بالاسم</string>
     <string name="search_in">البحث في</string>
@@ -194,7 +192,6 @@
     <string name="table_fit_factor">الشاشة ×</string>
     <string name="table_factor">عرض الجدول: %1$s × الشاشة</string>
     <string name="tables_hint">تُضيَّق الأعمدة الطويلة أولاً. والضغط المطوّل على رأس عمود يغيّر عرضه.</string>
-    <string name="diff_detail">دقة المقارنة</string>
     <string name="default_direction">اتجاه النص الافتراضي</string>
     <string name="theme">السمة</string>
     <string name="theme_system">النظام</string>
@@ -466,13 +463,9 @@
     <string name="settings_general">عام</string>
     <string name="display_text">النص</string>
     <string name="display_compare">المقارنة</string>
-    <string name="display_lists">القوائم واللوحات</string>
+    <string name="display_notes">الملاحظات</string>
     <string name="strike_removed">خط الشطب على المحذوف</string>
     <string name="strike_removed_hint">إن أُطفئ ظهر المحذوف بلونه الأحمر وحده، فيسهل قراءته.</string>
-    <string name="side_panel_setting">قائمة الملفات بجانب المقارنة</string>
-    <string name="tree_panel_setting">شجرة الملفات بجانب الملف</string>
-    <string name="changes_as_tree_setting">الملفات المتغيّرة شجرةً</string>
-    <string name="history_counts_title">أعداد السطور في السجلّ</string>
     <string name="notes_current_short">الحالية</string>
     <string name="notes_previous_short">السابقة</string>
     <!-- موقع المستودع: GitHub أو GitLab أو غيرهما (P4.33) -->

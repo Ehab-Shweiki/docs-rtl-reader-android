@@ -32,6 +32,8 @@
   device cases are written and marked *not run*, and the viewer is checked in a browser.
 - **Viewer and app polish asked during phase 5** is a P4.x step, recorded in
   [phase 4](roadmap/phase-4-polish.md), and built before the next phase-5 step.
+- **The owner reads the Android app in English** (the labels the owner quotes are the English ones):
+  "left" and "right" in a request are the physical sides, in English as in Arabic.
 - **The Windows app is tried once** (owner, 2026-12-15): P5.3 - P5.6 are built and checked
   in CI before the owner runs it, the sign-in to GitHub included.
 

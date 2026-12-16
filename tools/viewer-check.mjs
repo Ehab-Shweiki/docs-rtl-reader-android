@@ -1713,6 +1713,47 @@ await check('the removed text is struck through unless the setting asks for its 
   assert.equal(await page.evaluate(() => document.body.classList.contains('no-strike')), false, 'back to struck when the setting is not sent');
 });
 
+await check('in the dark theme code and table headers inside a change take its colour, with no dark box in the middle', async () => {
+  // جدول مضاف كله، وكود داخل السطر في فقرة مضافة وفي كلمة مضافة
+  FILES['old/docs/code.md'] = ['# كود', '', 'شغّل `npm test` الآن.', ''].join('\n');
+  FILES['docs/code.md'] = ['# كود', '', 'شغّل `npm run build` ثم `npm test` الآن.', '', 'فقرة مضافة فيها `inline code` وحده.', '',
+    '| العمود | القيمة |', '|---|---|', '| أ | 1 |', ''].join('\n');
+  await open({ kind: 'mdDiff', path: 'docs/code.md', baseRev: 'old', basePath: 'docs/code.md', style: { ...diffStyle('inline'), theme: 'dark' } });
+  const seen = await page.evaluate(() => {
+    // اللون الظاهر فعلاً: الخلفيات الشفافة مركّبة فوق بعضها حتى الصفحة
+    const parse = (c) => (c.match(/[\d.]+/g) ?? []).map(Number);
+    const shown = (el) => {
+      const layers = [];
+      for (let e = el; e; e = e.parentElement) {
+        const [r, g, b, a = 1] = parse(getComputedStyle(e).backgroundColor);
+        if (a > 0) layers.push([r, g, b, a]);
+        if (a === 1) break;
+      }
+      let rgb = [0, 0, 0];
+      for (const [r, g, b, a] of layers.reverse()) rgb = [r * a + rgb[0] * (1 - a), g * a + rgb[1] * (1 - a), b * a + rgb[2] * (1 - a)];
+      return rgb.map(Math.round);
+    };
+    // لا يكون أدكن من الكتلة المضافة حوله، ويبقى الأخضر غالباً على لونه
+    const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const block = (el) => el.closest('.diff-added');
+    const greenish = (el) => { const c = shown(el); return lum(c) >= lum(shown(block(el))) - 1 && c[1] > c[0] + 12; };
+    const inIns = document.querySelector('#content ins.diff-ins code') ?? document.querySelector('#content code:has(> ins.diff-ins)');
+    const inAdded = document.querySelector('#content .diff-block.diff-added p code');
+    const th = document.querySelector('#content .diff-block.diff-added th');
+    return {
+      inIns: inIns && { bg: getComputedStyle(inIns).backgroundColor, green: greenish(inIns) },
+      inAdded: inAdded && greenish(inAdded),
+      th: th && greenish(th),
+    };
+  });
+  assert.ok(seen.inIns, 'a word of code was added');
+  assert.equal(seen.inIns.bg, 'rgba(0, 0, 0, 0)', 'code with an added word has no box of its own around it');
+  assert.ok(seen.inIns.green, 'and shows the green of the word');
+  assert.equal(seen.inAdded, true, 'code in an added paragraph is not darker than it, and keeps its green');
+  assert.equal(seen.th, true, 'the header of an added table is not darker than it, and keeps its green');
+  await shot('9-dark-code-in-change');
+});
+
 await check('back to a page with diagrams returns to where it was, after the diagrams that are drawn late grow it', async () => {
   const doc = { kind: 'markdown', path: 'samples/03-diagrams.md' };
   const drawn = () => page.waitForFunction(() => {

@@ -53,7 +53,7 @@ import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.ehabshweiki.docsreader.core.NoteFilter
@@ -1291,30 +1291,47 @@ private fun share(context: Context, url: String) {
 /** صفحات قائمة ⋮ للملف: الرئيسية، وشكل المقارنة، والملاحظات المعروضة (P4.34). */
 private enum class MenuPage { MAIN, LAYOUT, NOTES }
 
-/** عنصر في قائمة ⋮ للملف: رمزه في آخر السطر، أي أقصى اليسار في الواجهة العربية (P4.34). */
+/**
+ * عنصر في قائمة ⋮ للملف: رمزه في أقصى يسار السطر بأي لغة (P4.34، P4.37)؛ في الواجهة العربية هو
+ * آخر السطر، وفي الإنجليزية أوله.
+ */
 @Composable
 private fun FileMenuItem(text: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(text) }, trailingIcon = { Icon(icon, null) }, enabled = enabled, onClick = onClick)
+    val left: @Composable () -> Unit = { Icon(icon, null) }
+    if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+        DropdownMenuItem(text = { Text(text) }, trailingIcon = left, enabled = enabled, onClick = onClick)
+    } else {
+        DropdownMenuItem(text = { Text(text) }, leadingIcon = left, enabled = enabled, onClick = onClick)
+    }
 }
 
-/** عنصر يفتح صفحة فرعية من القائمة: عنوانه وتحته القيمة المختارة، ورمزه ثم سهم الدخول. */
+/**
+ * عنصر يفتح صفحة فرعية من القائمة: عنوانه وتحته القيمة المختارة، ورمزه في أقصى اليسار كما في
+ * [FileMenuItem]، وسهم الدخول بجانبه في العربية أو في آخر السطر في الإنجليزية.
+ */
 @Composable
 private fun SubMenuItem(title: String, value: String, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = {
-            Column {
-                Text(title)
-                Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        trailingIcon = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(18.dp))
-                Icon(icon, null)
-            }
-        },
-        onClick = onClick,
-    )
+    val text: @Composable () -> Unit = {
+        Column {
+            Text(title)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    val enter: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) }
+    if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+        DropdownMenuItem(
+            text = text,
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    enter()
+                    Icon(icon, null)
+                }
+            },
+            onClick = onClick,
+        )
+    } else {
+        DropdownMenuItem(text = text, leadingIcon = { Icon(icon, null) }, trailingIcon = enter, onClick = onClick)
+    }
 }
 
 /** رأس الصفحة الفرعية: الرجوع إلى القائمة الرئيسية، وعنوانها. */

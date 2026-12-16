@@ -6,6 +6,19 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.37 Comparison colours, the menu's icons on the left, fewer display settings
+
+- **No dark box inside a change.** Inline code, code blocks and table headers have translucent
+  backgrounds, so the green or red of a change shows through; code inside or around a changed word
+  takes the word's colour.
+- **The icons of an open file's ⋮ are at the far left** in English as in Arabic.
+- **Settings → Display** keeps the text, the comparison's layout, inline way and strike, and the
+  notes shown. The history's counts and numbers, the added and removed lines, the lists beside a
+  file and a comparison are chosen where they are used; **list or tree** is two buttons above a
+  commit's changed files.
+- **A comparison always marks the changed words**; the choice of margin bars alone is removed.
+- Desktop: the settings lose the comparison's detail and the tree beside a file.
+
 ## [0.3.2] - 2026-12-16
 
 Published by the release workflow when the commit that raised `versionName` reached the

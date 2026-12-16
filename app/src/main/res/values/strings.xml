@@ -128,8 +128,6 @@
     <string name="prev_change">Previous change</string>
     <string name="next_change">Next change</string>
     <string name="no_changes">No changes</string>
-    <string name="highlight_words">Highlight words</string>
-    <string name="margin_bars_only">Margin bars only</string>
     <string name="copy_path">Copy path</string>
     <string name="search_names">Search by name</string>
     <string name="search_in">Searching in</string>
@@ -194,7 +192,6 @@
     <string name="table_fit_factor">Screen ×</string>
     <string name="table_factor">Table width: %1$s × the screen</string>
     <string name="tables_hint">Long columns are made narrower first. A long press on a column header changes its width.</string>
-    <string name="diff_detail">Diff detail</string>
     <string name="default_direction">Default text direction</string>
     <string name="theme">Theme</string>
     <string name="theme_system">System</string>
@@ -466,13 +463,9 @@
     <string name="settings_general">General</string>
     <string name="display_text">Text</string>
     <string name="display_compare">Comparison</string>
-    <string name="display_lists">Lists and panels</string>
+    <string name="display_notes">Notes</string>
     <string name="strike_removed">Strike through removed text</string>
     <string name="strike_removed_hint">Off: removed text shows in its red colour alone, easier to read.</string>
-    <string name="side_panel_setting">Files list beside a comparison</string>
-    <string name="tree_panel_setting">Files tree beside a file</string>
-    <string name="changes_as_tree_setting">Changed files as a tree</string>
-    <string name="history_counts_title">Line counts in history</string>
     <string name="notes_current_short">Current</string>
     <string name="notes_previous_short">Previous</string>
     <!-- موقع المستودع: GitHub أو GitLab أو غيرهما (P4.33) -->

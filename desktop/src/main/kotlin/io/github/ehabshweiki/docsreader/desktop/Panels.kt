@@ -362,13 +362,12 @@ private var settingsTab by mutableStateOf(0)
 
 /**
  * إعدادات العرض نفسها التي في أندرويد ([ViewSettings])، ويُعاد رسم المعروض بها فوراً. في تبويبين كأندرويد
- * (P4.32): العرض (النص والمقارنة واللوحات)، وعام (التحديث في الخلفية والاختصارات). الحساب في نافذته من الشريط.
+ * (P4.32): العرض (النص والمقارنة والملاحظات)، وعام (التحديث في الخلفية والاختصارات). الحساب في نافذته من الشريط.
  */
 @Composable
 fun SettingsDialog(
     settings: ViewSettings,
     onChange: ((ViewSettings) -> ViewSettings) -> Unit,
-    onTreePanel: (Boolean) -> Unit,
     onShortcuts: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -385,7 +384,7 @@ fun SettingsDialog(
                 }
                 androidx.compose.runtime.key(settingsTab) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
-                        if (settingsTab == 0) DisplaySettings(settings, onChange, onTreePanel) else GeneralSettings(settings, onChange, onShortcuts)
+                        if (settingsTab == 0) DisplaySettings(settings, onChange) else GeneralSettings(settings, onChange, onShortcuts)
                     }
                 }
             }
@@ -393,9 +392,12 @@ fun SettingsDialog(
     )
 }
 
-/** تبويب العرض: النص، ثم المقارنة (ومنها خط الشطب على المحذوف)، ثم اللوحات والملاحظات. */
+/**
+ * تبويب العرض: النص، ثم المقارنة (ومنها خط الشطب على المحذوف)، ثم الملاحظات. ما يُختار أثناء التصفح (شجرة
+ * الملفات بمفتاح بجانب اسم المجلد) لا يتكرر هنا، والمقارنة تُبرز الكلمات دائماً (P4.37).
+ */
 @Composable
-private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit, onTreePanel: (Boolean) -> Unit) {
+private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit) {
     SectionTitle("النص")
     Choice("السمة", settings.theme, listOf(ThemeMode.SYSTEM to "النظام", ThemeMode.LIGHT to "فاتحة", ThemeMode.DARK to "داكنة")) { v -> onChange { it.copy(theme = v) } }
     Choice("اتجاه النص الافتراضي", settings.defaultDirection, listOf(TextDirection.AUTO to "تلقائي", TextDirection.RTL to "من اليمين", TextDirection.LTR to "من اليسار")) { v -> onChange { it.copy(defaultDirection = v) } }
@@ -415,11 +417,9 @@ private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) ->
     SectionTitle("المقارنة")
     Choice("شكل المقارنة", settings.diffLayout, DIFF_LAYOUTS) { v -> onChange { it.copy(diffLayout = v) } }
     Choice("المقارنة الموحّدة", settings.diffInline, DIFF_INLINES) { v -> onChange { it.copy(diffInline = v) } }
-    Choice("تفصيل المقارنة", settings.granularity, listOf("word" to "إبراز الكلمات", "block" to "أشرطة الهامش فقط")) { v -> onChange { it.copy(granularity = v) } }
     Switched("خط الشطب على المحذوف", settings.strikeRemoved, "إن أُطفئ ظهر المحذوف بلونه الأحمر وحده، فيسهل قراءته.") { c -> onChange { it.copy(strikeRemoved = c) } }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    SectionTitle("اللوحات والملاحظات")
-    Switched("شجرة الملفات بجانب الملف", settings.treePanel, onChange = onTreePanel)
+    SectionTitle("الملاحظات")
     Choice("الملاحظات المعروضة", settings.noteFilter, listOf(NoteFilter.CURRENT to "الحالية", NoteFilter.PREVIOUS to "السابقة", NoteFilter.BOTH to "كلاهما")) { v -> onChange { it.copy(noteFilter = v) } }
 }
 

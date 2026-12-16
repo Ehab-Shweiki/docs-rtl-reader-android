@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -173,11 +174,7 @@ private fun HistoryView(
             Box {
                 IconButton(onClick = { options = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.history_options)) }
                 DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
-                    for ((mode, label) in listOf(
-                        HistoryCounts.BOTH to R.string.history_counts_both,
-                        HistoryCounts.COMMIT to R.string.history_counts_commit,
-                        HistoryCounts.CUMULATIVE to R.string.history_counts_cumulative,
-                    )) {
+                    for ((mode, label) in HISTORY_COUNTS) {
                         DropdownMenuItem(
                             text = { Text(stringResource(label)) },
                             leadingIcon = { if (s.historyCounts == mode) Icon(Icons.Filled.Check, null) },
@@ -379,7 +376,7 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
                 IconButton(onClick = { vm.openOnWeb(repo, loc) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.open_on_site, site.name)) }
             }
             FilesOptions(
-                env, withViewToggle = true, withCounts = true,
+                env, withCounts = true,
                 onExpandAll = { collapsed = emptySet() },
                 onCollapseAll = { collapsed = changeFolders(changes.orEmpty()) },
             )
@@ -389,12 +386,13 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
         val all = changes ?: return@ScreenScaffold
         val list = shown.orEmpty()
         // كل ملفات هذا الـ commit، لا المتغيّر منها فقط، مع علامات ما تغيّر
-        TextButton(
-            onClick = { vm.navigate(Location.Dir(repo.id, "", loc.toRev, mark = true, base = loc.fromRev)) },
-            modifier = Modifier.padding(horizontal = 8.dp),
-        ) {
-            Icon(Icons.Filled.Folder, null, Modifier.size(18.dp))
-            Text("  " + stringResource(R.string.browse_commit_tree))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { vm.navigate(Location.Dir(repo.id, "", loc.toRev, mark = true, base = loc.fromRev)) }) {
+                Icon(Icons.Filled.Folder, null, Modifier.size(18.dp))
+                Text("  " + stringResource(R.string.browse_commit_tree))
+            }
+            Spacer(Modifier.weight(1f))
+            ListOrTree(s.changesAsTree) { t -> vm.updateSettings { it.copy(changesAsTree = t) } }
         }
         val sum = totals(list)
         Text(
