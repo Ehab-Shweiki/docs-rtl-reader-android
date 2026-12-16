@@ -131,7 +131,7 @@ ishikawa-beta
 
 ```mermaid
 treeView-beta
-  "docs-rtl-reader-android"
+  "repo-lens-rtl"
     "app"
       "src"
         "main"

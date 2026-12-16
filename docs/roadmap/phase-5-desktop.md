@@ -33,7 +33,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 ## Exit criteria
 
 - On Windows, the app reads, compares and comments as the phone does.
-- It is installed from an MSI attached to a release. ✅ (2026-12-16: `docs-rtl-reader-0.3.2.msi`, attached to 0.3.2 by the release workflow)
+- It is installed from an MSI attached to a release. ✅ (2026-12-16: `docs-rtl-reader-0.3.2.msi`, attached to 0.3.2 by the release workflow; from 0.3.3 `repo-lens-rtl-<version>.msi`, [ADR-0011](../adr/0011-app-name.md))
 - The owner has run it on their own Windows machine.
 
 ## Plan changes

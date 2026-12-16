@@ -579,7 +579,7 @@ a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,cli
             val c = java.net.URI("https://api.github.com/zen").toURL().openConnection() as javax.net.ssl.HttpsURLConnection
             c.connectTimeout = 15_000
             c.readTimeout = 15_000
-            c.setRequestProperty("User-Agent", "docs-rtl-reader-smoke")
+            c.setRequestProperty("User-Agent", "repo-lens-rtl-smoke")
             try { c.responseCode } finally { c.disconnect() }
         }
         val runtime = System.getProperty("java.home").replace('\\', '/').substringAfterLast("/")

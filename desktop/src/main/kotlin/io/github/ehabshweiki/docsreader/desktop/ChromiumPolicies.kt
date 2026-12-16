@@ -15,7 +15,7 @@ import java.io.File
  *  - ماك: معرّف حزمة، لا يُضبط هنا (ليس هدفاً).
  */
 object ChromiumPolicies {
-    /** مفتاح السياسات في سجلّ ويندوز، تحت HKEY_CURRENT_USER. */
+    /** مفتاح السياسات في سجلّ ويندوز، تحت HKEY_CURRENT_USER؛ باسمه القديم كمجلد البيانات (ADR-0011). */
     const val WINDOWS_KEY = "Software\\DocsRtlReader\\ChromiumPolicies"
 
     /** اسم ملف السياسات داخل `managed/` في لينكس. */

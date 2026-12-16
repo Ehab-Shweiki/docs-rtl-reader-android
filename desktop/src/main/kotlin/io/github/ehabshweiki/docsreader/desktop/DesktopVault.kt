@@ -62,7 +62,7 @@ class DesktopVault(private val file: File, private val windows: Boolean = isWind
 
     companion object {
         private val ENTROPY = "io.github.ehabshweiki.docsreader/github".toByteArray(Charsets.UTF_8)
-        private const val DESCRIPTION = "Docs RTL Reader: GitHub sign-in"
+        private const val DESCRIPTION = "RepoLens RTL: GitHub sign-in"
 
         /** لا يسأل ويندوز المستخدم شيئاً: التطبيق يعمل في الخلفية أيضاً. */
         private const val FLAGS = WinCrypt.CRYPTPROTECT_UI_FORBIDDEN

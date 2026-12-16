@@ -6,6 +6,13 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### The name: RepoLens RTL
+
+- **The app is called RepoLens RTL** on Android and on Windows ([ADR-0011](docs/adr/0011-app-name.md)).
+- A release's files are `repo-lens-rtl-<version>.apk` and `repo-lens-rtl-<version>.msi`; the Windows
+  program is installed in `%LOCALAPPDATA%\RepoLens RTL` and replaces the old one.
+- The application id, the signing keys and the data stay, so both apps update in place.
+
 ### P4.40 The details of a title, and the history button
 
 - **A comparison's details** start with the compared versions, then the repository, the path, the

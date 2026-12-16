@@ -601,14 +601,14 @@ Any repository, and this one for its `README.md`. The fix is tested in Node and 
 
 ## The desktop app (P5.1)
 
-On Windows, from the MSI in the `docs-rtl-reader-windows` artifact of the `build`
+On Windows, from the MSI in the `repo-lens-rtl-windows` artifact of the `build`
 workflow (its `desktop` job), and any public repository. The app was run under Xvfb on
 Linux by its smoke mode ([report](reports/2026-12-14-p5.1.md)); on Windows it is **not
 run** by hand.
 
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
-| MT-296 | Install the MSI, then start *DocsRtlReader* from the Start menu | The window «قارئ التوثيق RTL» opens right to left. The first start can take a few seconds while Chromium's files are unpacked; the next ones do not | not run |
+| MT-296 | Install the MSI, then start *RepoLens RTL* from the Start menu | The window *RepoLens RTL* opens right to left. The first start can take a few seconds while Chromium's files are unpacked; the next ones do not | not run |
 | MT-297 | Paste a public repository's `https` link in the field at the top and press Enter | A progress line under the bar, then the repository in the list with its branch, its folders below, and its `README.md` open in the viewer, right to left | not run |
 | MT-298 | Click a folder, then ↑ beside the path, then go in again and press Alt+↑ | The folder's files; ↑ goes back to the parent, and so does Alt+↑ | not run |
 | MT-299 | Open a file with formulas and one with Mermaid diagrams | Formulas and diagrams drawn as on the phone; a broken diagram keeps its text with the line saying why | not run |
@@ -951,15 +951,15 @@ person, and the menus as Windows draws them, are **not run**.
 
 ## The desktop app: the installer (P5.6)
 
-On Windows, from `docs-rtl-reader-<version>.msi` in the artifact `docs-rtl-reader-windows` of the
+On Windows, from `repo-lens-rtl-<version>.msi` in the artifact `repo-lens-rtl-windows` of the
 `desktop` job (and in the release from the next version). The Windows job installs it, runs the app
 from it and uninstalls it ([report](reports/2026-12-15-p5.6.md)); a person installing it is **not run**.
 
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
-| MT-480 | Open the MSI | Windows may warn that it does not know the publisher (SmartScreen: the MSI is not signed): *More info* → *Run anyway*. The installer asks no administrator's consent, offers the folder `%LOCALAPPDATA%\Docs RTL Reader`, and finishes | not run |
-| MT-481 | Start menu → *Docs RTL Reader*; also the shortcut on the desktop | The app starts; the first start takes some seconds to unpack Chromium; the window is right to left | not run |
-| MT-482 | Settings → Apps → Installed apps | *DocsRtlReader* with its version; *Uninstall* removes the program and its shortcuts, and leaves the data in `%LOCALAPPDATA%\DocsRtlReader` (the repositories and the account are there after installing again) | not run |
+| MT-480 | Open the MSI | Windows may warn that it does not know the publisher (SmartScreen: the MSI is not signed): *More info* → *Run anyway*. The installer asks no administrator's consent, offers the folder `%LOCALAPPDATA%\RepoLens RTL`, and finishes | not run |
+| MT-481 | Start menu → *RepoLens RTL*; also the shortcut on the desktop | The app starts; the first start takes some seconds to unpack Chromium; the window is right to left | not run |
+| MT-482 | Settings → Apps → Installed apps | *RepoLensRTL* with its version; *Uninstall* removes the program and its shortcuts, and leaves the data in `%LOCALAPPDATA%\DocsRtlReader` (the repositories and the account are there after installing again) | not run |
 | MT-483 | Install the MSI of a later version over the installed one | One entry in the list, with the new version; the repositories, the tabs and the account are kept | not run (needs two versions) |
 | MT-484 | Open a file's history and an issue's page | Dates in Arabic (month names in Arabic) | not run |
 | MT-485 | Clone a public repository by its `https` link; sign in to GitHub; clone a private one | All work from the installed program (TLS from its own Java runtime) | not run |
@@ -1179,3 +1179,12 @@ On a phone and on Windows ([report](reports/2026-12-16-p4.40.md)).
 | MT-580 | Open a file of a repository → tap the title | *Repository*, *Path*, *Commit* with the long id and the short one in brackets, *Number on the branch*, *Author*, *Date*, *Message* | not run |
 | MT-581 | In the top bar of a file and of a comparison: the history icon; ⋮ → *Direction* → *Left to right*; a local file | *History* where the direction was, opening the file's history; the direction's page with the three choices, the file redrawn; no *History* for the local file nor in ⋮ | not run |
 | MT-582 | On Windows: a comparison's and a file's details (a click on the title); the viewer bar | The same order as MT-579 and MT-580 without the line above; *السجلّ* before the direction's button | not run |
+
+## The name RepoLens RTL
+
+On a phone and on Windows ([ADR-0011](../adr/0011-app-name.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-583 | Install the APK of 0.3.3 over 0.3.2 | It updates the installed app (no second icon); *RepoLens RTL* under the icon and in the recent apps; the repositories, notes and account are there | not run |
+| MT-584 | Install `repo-lens-rtl-0.3.3.msi` over the installed 0.3.2 | One entry in *Installed apps*, *RepoLensRTL* 0.3.3; *RepoLens RTL* in the Start menu and on the window; `%LOCALAPPDATA%\Docs RTL Reader` gone; the repositories and the account kept | not run |

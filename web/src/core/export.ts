@@ -107,7 +107,7 @@ export function exportDocument(p: ExportParts): string {
     `<html${lang} data-theme="${p.theme}">\n<head>\n<meta charset="utf-8">\n` +
     `<meta http-equiv="Content-Security-Policy" content="${exportCsp(!!p.folds)}">\n` +
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
-    '<meta name="generator" content="Docs RTL Reader">\n' +
+    '<meta name="generator" content="RepoLens RTL">\n' +
     `<title>${escapeHtml(h.title)}</title>\n` +
     `<style>\n${p.css}\n${EXPORT_CSS}</style>\n</head>\n` +
     `<body class="${escapeHtml(p.bodyClass ?? '')}" data-kind="${escapeHtml(p.kind ?? '')}">\n` +

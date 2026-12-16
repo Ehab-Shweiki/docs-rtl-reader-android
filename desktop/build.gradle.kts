@@ -90,10 +90,10 @@ compose.desktop {
         jvmArgs += jcefJvmArgs
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "DocsRtlReader"
+            packageName = "RepoLensRTL"
             packageVersion = rootProject.file("app/build.gradle.kts").readLines()
                 .first { "versionName" in it }.substringAfter('"').substringBefore('"')
-            description = "Docs RTL Reader"
+            description = "RepoLens RTL"
             vendor = "Ehab Shweiki"
             // بيئة Java مقلَّصة (P5.6): ما يقترحه suggestRuntimeModules (jdeps)، وما يُحمَّل بالاسم فلا يراه jdeps:
             // التواريخ بالعربية (jdk.localedata)، وترميزات ويندوز ومنها العربي (jdk.charsets)، وقارئ الشاشة
@@ -108,12 +108,14 @@ compose.desktop {
                 shortcut = true
                 perUserInstall = true
                 dirChooser = true
-                // البرنامج في %LOCALAPPDATA%\Docs RTL Reader، لا في %LOCALAPPDATA%\DocsRtlReader حيث بياناته
+                // البرنامج في %LOCALAPPDATA%\RepoLens RTL، لا في %LOCALAPPDATA%\DocsRtlReader حيث بياناته
                 // (DesktopDirs): فلا تمسّ إزالةُ البرنامج المستودعاتِ والتعليقات. ومجلد واحد لا مجلدان:
                 // Programs\DocsRtlReader يرفضه WiX (ICE64: مجلد في ملف المستخدم لا يُحذف عند الإزالة)، فـ jpackage
-                // في JDK 17 لا يضيف حذف المجلد الوسيط (فحص b807b49)
-                installationPath = "Docs RTL Reader"
-                menuGroup = "Docs RTL Reader"
+                // في JDK 17 لا يضيف حذف المجلد الوسيط (فحص b807b49).
+                // الاسم الجديد (0.3.3، ADR-0011): المجلد والاسم في قائمة ابدأ تغيّرا، ومعرّف الترقية لم يتغيّر، فيُزيل
+                // المثبّتُ الجديد البرنامجَ القديم من «Docs RTL Reader» ويضع الجديد هنا؛ والبيانات في مكانها
+                installationPath = "RepoLens RTL"
+                menuGroup = "RepoLens RTL"
                 // ثابت لكل الإصدارات: به يعرف مثبّت ويندوز أن الإصدار الجديد تحديث للقديم
                 upgradeUuid = "6f3f0b0e-4e7a-4d61-9a0f-6c7f3c1d2a51"
             }

@@ -48,7 +48,7 @@ cd web && npm test   # اختبارات العارض
 
 ```json
 {
-  "name": "docs-rtl-reader-web",
+  "name": "repo-lens-rtl-web",
   "description": "عارض Markdown من اليمين إلى اليسار",
   "dependencies": { "katex": "^0.19.1" }
 }

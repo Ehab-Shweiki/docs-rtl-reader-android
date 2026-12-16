@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">قارئ التوثيق</string>
+    <string name="app_name">RepoLens RTL</string>
     <string name="repositories">المستودعات</string>
     <string name="add_repo">إضافة مستودع</string>
     <string name="repo_url">رابط المستودع</string>

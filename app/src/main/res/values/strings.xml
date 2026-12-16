@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Docs RTL Reader</string>
+    <string name="app_name">RepoLens RTL</string>
     <string name="repositories">Repositories</string>
     <string name="add_repo">Add repository</string>
     <string name="repo_url">Repository URL</string>

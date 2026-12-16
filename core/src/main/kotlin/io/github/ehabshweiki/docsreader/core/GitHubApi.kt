@@ -663,7 +663,7 @@ class GitHubApi(
 
     companion object {
         const val API_VERSION = "2022-11-28"
-        const val USER_AGENT = "docs-rtl-reader-android"
+        const val USER_AGENT = "repo-lens-rtl"
         private const val MAX_REDIRECTS = 3
         private const val FILES_PER_PAGE = 100
         private const val MAX_FILE_PAGES = 10

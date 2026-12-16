@@ -118,7 +118,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.system.exitProcess
 
-const val APP_TITLE = "قارئ التوثيق RTL"
+const val APP_TITLE = "RepoLens RTL"
 
 /** خاصية Compose التي تختار أين تُرسم القوائم والنوافذ المنبثقة. */
 const val LAYERS_PROPERTY = "compose.layers.type"

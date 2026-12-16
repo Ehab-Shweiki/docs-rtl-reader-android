@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "docs-rtl-reader"
+rootProject.name = "repo-lens-rtl"
 include(":core", ":app", ":desktop")

@@ -36,9 +36,9 @@ if ($Installed) {
     $msiLog = Join-Path (Split-Path $shot) "msi-install.log"
     $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$msiLog`"" -Wait -PassThru
     if ($p.ExitCode -ne 0) { Write-Host "::error::the installer exited with $($p.ExitCode) (see $msiLog)"; exit 1 }
-    $exe = Join-Path $env:LOCALAPPDATA "Docs RTL Reader\DocsRtlReader.exe"
+    $exe = Join-Path $env:LOCALAPPDATA "RepoLens RTL\RepoLensRTL.exe"
     if (-not (Test-Path $exe)) {
-        $found = Get-ChildItem -Path $env:LOCALAPPDATA, $env:ProgramFiles -Filter DocsRtlReader.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        $found = Get-ChildItem -Path $env:LOCALAPPDATA, $env:ProgramFiles -Filter RepoLensRTL.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
         Write-Host "::error::not installed at $exe (found: $($found.FullName))"; exit 1
     }
     Write-Host "installed: $exe"

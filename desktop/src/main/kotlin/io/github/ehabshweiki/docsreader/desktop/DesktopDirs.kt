@@ -7,6 +7,7 @@ import java.io.File
  * `local/` بالتخطيط نفسه الذي في أندرويد ([io.github.ehabshweiki.docsreader.core.RepoStorage])، وملفات Chromium.
  */
 object DesktopDirs {
+    // باقٍ بعد تسمية التطبيق RepoLens RTL (ADR-0011): فيه المستودعات والحساب والإعدادات، فلا تضيع بالترقية
     const val APP = "DocsRtlReader"
 
     /** يغلب كل ما سواه: للفحوص، ولنسخة محمولة تحفظ بياناتها بجانبها. */

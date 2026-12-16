@@ -28,12 +28,13 @@
    2. builds as [build.yml](../../.github/workflows/build.yml) does (viewer tests, core tests, APKs; on
       Windows the desktop's tests, its smoke runs and the MSI, installed and run once);
    3. creates the tag `v<version>` and the release, with the notes as its text and
-      `docs-rtl-reader-<version>.apk`, `docs-rtl-reader-<version>-debug.apk`,
-      `docs-rtl-reader-<version>.msi` (from P5.6) and `sha256sums.txt` attached.
+      `repo-lens-rtl-<version>.apk`, `repo-lens-rtl-<version>-debug.apk`,
+      `repo-lens-rtl-<version>.msi` (from P5.6) and `sha256sums.txt` attached (`docs-rtl-reader-*` up to
+      0.3.2, before the app's name changed: [ADR-0011](../adr/0011-app-name.md)).
 
 Every push also builds the APKs without publishing ([build.yml](../../.github/workflows/build.yml)):
-the run's page has the artifact `docs-rtl-reader` (release APK, debug APK, bundle) and the artifact
-`docs-rtl-reader-windows` (the MSI, with the smoke runs' pictures and Chromium's network logs), kept
+the run's page has the artifact `repo-lens-rtl` (release APK, debug APK, bundle) and the artifact
+`repo-lens-rtl-windows` (the MSI, with the smoke runs' pictures and Chromium's network logs), kept
 90 days, for trying a build before its version is released.
 
 A release is **never replaced**: a mistake gets the next version. The check runs the
@@ -53,8 +54,9 @@ without deleting anything.
 <a id="windows"></a>
 ## The Windows installer
 
-`docs-rtl-reader-<version>.msi` installs the desktop app for the user alone, without an
-administrator, in `%LOCALAPPDATA%\Docs RTL Reader`; the data stays in
+`repo-lens-rtl-<version>.msi` installs the desktop app for the user alone, without an
+administrator, in `%LOCALAPPDATA%\RepoLens RTL` (`Docs RTL Reader` up to 0.3.2: the MSI of 0.3.3 removes
+that program and installs the new one, by the same upgrade id); the data stays in
 `%LOCALAPPDATA%\DocsRtlReader` and is kept when the program is uninstalled. Its upgrade id never
 changes, so the MSI of a later version replaces the installed one. Windows compares the first three
 numbers of the version, so the same version cannot be installed over itself: uninstall it first.
@@ -68,7 +70,7 @@ repository (*Settings* -> *Secrets and variables* -> *Actions*):
 - `WINDOWS_CERT_PASSWORD`: its password.
 
 The `desktop` job then signs the MSI with `signtool` and a timestamp, and checks the signature,
-before it installs and runs it. The program inside the MSI (`DocsRtlReader.exe`) is not signed. A
+before it installs and runs it. The program inside the MSI (`RepoLensRTL.exe`) is not signed. A
 certificate must never be committed or given to a session.
 
 ## The notes file
