@@ -84,6 +84,9 @@ const FILES = {
     '  root((جذر))', //                                        22
     '```', //                                                  23
   ].join('\n') + '\n',
+  // P4.30: مخطط تعرفه النسخة المصغّرة وحدها، ثم نوع لا تعرفه أيّ من النسختين
+  'docs/flow.md': ['# مخطط', '', '```mermaid', 'flowchart LR', '  A[فتح] --> B[عرض]', '```', ''].join('\n'),
+  'docs/zen.md': ['# مخططان', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', '```mermaid', 'zenuml', '  A.method()', '```', ''].join('\n'),
   'docs/wide.md': [
     '| ID | Description | Path |',
     '|---|---|---|',
@@ -595,7 +598,26 @@ await check('a rendered diff fits its tables too, under their own keys', async (
 // ───────── المعادلات والمخططات ─────────
 await check('a document without formulas or diagrams loads neither library', async () => {
   await open({ kind: 'markdown', path: 'docs/guide.md' });
-  assert.equal(await page.locator('script[src="katex.min.js"], script[src="mermaid.tiny.js"]').count(), 0);
+  assert.equal(await page.locator('script[src="katex.min.js"], script[src="mermaid.tiny.js"], script[src="mermaid.min.js"]').count(), 0);
+});
+
+await check('a diagram the tiny build knows loads the tiny build only', async () => {
+  await open({ kind: 'markdown', path: 'docs/flow.md' });
+  await page.waitForSelector('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error', { timeout: 30000 });
+  assert.equal(await page.locator('.mermaid-block .mermaid-svg svg').count(), 1);
+  assert.equal(await page.locator('script[src="mermaid.tiny.js"]').count(), 1);
+  assert.equal(await page.locator('script[src="mermaid.min.js"]').count(), 0, 'the full build is not loaded for it');
+});
+
+await check('a type the tiny build does not know is tried with the full build, and keeps its text if that fails too', async () => {
+  await open({ kind: 'markdown', path: 'docs/zen.md' });
+  await page.waitForFunction(() => document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error').length === 2, null, { timeout: 30000 });
+  const blocks = page.locator('.mermaid-block');
+  assert.equal(await blocks.nth(0).locator('svg').count(), 1, 'the flowchart is drawn');
+  assert.equal(await blocks.nth(1).locator('.mermaid-error').count(), 1, 'zenuml is not in Mermaid itself');
+  assert.equal(await blocks.nth(1).locator('.mermaid-src').count(), 1);
+  assert.equal(await page.locator('script[src="mermaid.min.js"]').count(), 1, 'the full build was tried');
+  assert.equal(await page.locator('body > [id^="dmmd-"], body > svg').count(), 0);
 });
 
 await check('formulas are drawn by KaTeX with its fonts, before the app is told the page is ready', async () => {
@@ -614,8 +636,10 @@ await check('a diagram is drawn by Mermaid; a broken one keeps its text with a l
   assert.equal(await blocks.nth(1).locator('svg').count(), 0);
   assert.equal(await blocks.nth(1).locator('.mermaid-src').count(), 1, 'the text stays');
   assert.equal(await blocks.nth(1).locator('.mermaid-error').count(), 1);
-  // الخريطة الذهنية ليست في نسخة Mermaid المصغّرة: تبقى نصاً مع سطر الخطأ
-  assert.equal(await blocks.nth(2).locator('.mermaid-error').count(), 1, 'a mind map is not in the shipped build');
+  // الخريطة الذهنية ليست في النسخة المصغّرة: ترسمها الكاملة (P4.30)
+  assert.equal(await blocks.nth(2).locator('.mermaid-error').count(), 0, 'a mind map is drawn');
+  assert.equal(await blocks.nth(2).locator('svg').count(), 1);
+  assert.match(await blocks.nth(2).locator('svg').textContent(), /جذر/);
   assert.equal(await page.locator('body > [id^="dmmd-"], body > svg').count(), 0, "Mermaid's own error box is not left in the page");
   await shot('8a-math-mermaid');
 });
@@ -801,7 +825,7 @@ await check('Ctrl+F asks the app for the find bar; F3 goes to the next match, Es
 await check('every sample file is drawn with only the errors it says it has on purpose', async () => {
   const dir = path.join(root, 'samples');
   const mds = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
-  assert.ok(mds.length >= 12, 'the samples are there');
+  assert.ok(mds.length >= 13, 'the samples are there');
   for (const f of mds) {
     const src = fs.readFileSync(path.join(dir, f), 'utf8');
     const want = /viewer-check: katex-errors=(\d+) mermaid-errors=(\d+)/.exec(src);
@@ -825,7 +849,7 @@ await check('every sample file is drawn with only the errors it says it has on p
     assert.equal(got.failed, 0, `${f}: a library failed to load`);
     assert.equal(got.drawn, got.math, `${f}: every formula drawn`);
     assert.ok(got.images.every(Boolean), `${f}: every image loaded`);
-    if (['02-math.md', '03-diagrams.md', '04-tables.md', '01-text.md'].includes(f) && shots) {
+    if (['02-math.md', '03-diagrams.md', '04-tables.md', '01-text.md', '12-mermaid.md'].includes(f) && shots) {
       await page.screenshot({ path: path.join(shots, `s-${f.replace('.md', '')}.png`), fullPage: true });
     }
   }

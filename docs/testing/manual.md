@@ -1008,3 +1008,15 @@ On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.29.
 | MT-507 | *Automatic* on the phone held upright, under the line; turn it sideways on a tablet | Upright: under the line; sideways (wide): side by side; the ⋮ hides the inline choice when *Side by side* is chosen | not run |
 | MT-508 | Export the comparison: *Inline, under the line*, then *Inline*, then *Side by side* | Each page in its layout, whatever the page shows | not run |
 | MT-509 | Desktop: a comparison, *شكل المقارنة* → *تحت السطر*; the settings; the export's chips | The comparison drawn under the line; the same choice in the settings; the export under the line | not run |
+
+## Every kind of Mermaid diagram (P4.30)
+
+On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.30.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-510 | Open `samples/12-mermaid.md` | Every diagram drawn (18), none with an error line; the first may take a moment longer | not run |
+| MT-511 | In it: the mind map, the architecture diagram, the formula in a diagram | The mind map's branches, the services in their group, the formula drawn in the node and on the arrow | not run |
+| MT-512 | Open `samples/03-diagrams.md` | Twenty diagrams drawn, one broken on purpose with the line saying why | not run |
+| MT-513 | Both files in the dark theme | The diagrams dark | not run |
+| MT-514 | Desktop: `samples/12-mermaid.md`, then a comparison of it with an older commit | Drawn as on the phone; in the comparison the changed diagram is drawn too | not run |

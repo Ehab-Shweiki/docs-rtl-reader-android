@@ -35,7 +35,7 @@ flowchart LR
   end
   subgraph web [web - viewer bundle]
     V[viewer.js<br/>render, diff, highlight, links]
-    RL[katex.min.js, mermaid.tiny.js<br/>loaded on demand]
+    RL[katex.min.js, mermaid.tiny.js<br/>loaded on demand;<br/>mermaid.min.js for the diagrams<br/>only the full build draws]
   end
   RM --> GR
   VM --> MD

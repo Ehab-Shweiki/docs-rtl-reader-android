@@ -1,5 +1,5 @@
 import * as esbuild from 'esbuild';
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const test = process.argv.includes('--test');
 const out = '../app/src/main/assets/web';
@@ -29,8 +29,16 @@ if (test) {
     copyFileSync(`node_modules/katex/dist/fonts/${f}`, `${out}/fonts/${f}`);
   }
   copyFileSync('node_modules/@mermaid-js/tiny/dist/mermaid.tiny.js', `${out}/mermaid.tiny.js`);
+  // النسخة الكاملة: تُحمَّل بدل المصغّرة حين يحتاجها مخطط (خريطة ذهنية، معمارية، تخطيط ELK، معادلة في مخطط)
+  copyFileSync('node_modules/mermaid/dist/mermaid.min.js', `${out}/mermaid.min.js`);
   // رخصتا المكتبتين (MIT) ترافقان نسختيهما في التطبيق
   copyFileSync('node_modules/katex/LICENSE', `${out}/katex.LICENSE.txt`);
-  copyFileSync('node_modules/@mermaid-js/tiny/LICENSE', `${out}/mermaid.LICENSE.txt`);
-  copyFileSync('node_modules/@mermaid-js/tiny/THIRD_PARTY_NOTICES', `${out}/mermaid.THIRD_PARTY_NOTICES.txt`);
+  copyFileSync('node_modules/mermaid/LICENSE', `${out}/mermaid.LICENSE.txt`);
+  copyFileSync('node_modules/mermaid/THIRD_PARTY_NOTICES', `${out}/mermaid.THIRD_PARTY_NOTICES.txt`);
+  // ما في النسخة الكاملة وحدها: ELK (EPL-2.0) وCytoscape وتخطيطاته (MIT)، رخصها معها
+  const only = ['elkjs/LICENSE.md', 'cytoscape/LICENSE', 'cytoscape-cose-bilkent/LICENSE', 'cytoscape-fcose/LICENSE', 'cose-base/LICENSE', 'layout-base/LICENSE'];
+  writeFileSync(
+    `${out}/mermaid.min.LICENSES.txt`,
+    only.map((f) => `${f.split('/')[0]}\n${'='.repeat(f.split('/')[0].length)}\n\n${readFileSync(`node_modules/${f}`, 'utf8').trim()}\n`).join('\n\n'),
+  );
 }

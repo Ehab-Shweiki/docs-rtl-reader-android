@@ -1,6 +1,10 @@
 /**
  * رسم المعادلات (KaTeX) والمخططات (Mermaid) بعد عرض المستند. لا تُحمَّل المكتبتان إلا حين يكون
  * في المستند ما يحتاجهما، ومن ملفات العارض نفسه (لا شبكة). إن تعذّر الرسم يبقى النص ظاهراً.
+ *
+ * لـ Mermaid نسختان: المصغّرة (mermaid.tiny.js) تكفي أغلب المخططات، والكاملة (mermaid.min.js)
+ * أكبر منها بنحو الضعف وفيها ما ليس في المصغّرة: الخريطة الذهنية، ومخطط المعمارية، وتخطيط ELK،
+ * والمعادلات داخل المخطط. لا تُحمَّل الكاملة إلا لمستند فيه ما يحتاجها.
  */
 
 interface Katex {
@@ -44,6 +48,54 @@ function load(file: string): Promise<void> {
 }
 
 let diagrams = 0;
+
+export const MERMAID_TINY = 'mermaid.tiny.js';
+export const MERMAID_FULL = 'mermaid.min.js';
+
+/** أنواع المخططات التي ليست في النسخة المصغّرة (بعد الترويسة والتعليقات). */
+const FULL_ONLY = /^(?:mindmap|architecture|flowchart-elk)\b/;
+
+/**
+ * هل يحتاج المخطط النسخة الكاملة؟ نوعه أول كلمة بعد ترويسة YAML والتعليقات (`%%`)؛ وتخطيط ELK
+ * يُختار في الترويسة أو في `%%{init}%%`؛ والمعادلة في نص المخطط بين `$$`.
+ */
+export function needsFullMermaid(src: string): boolean {
+  if (/\$\$[^]*?\$\$/.test(src)) return true;
+  let body = src.replace(/^\uFEFF/, '');
+  const front = /^\s*---[ \t]*\r?\n([^]*?)\r?\n[ \t]*---[ \t]*(?:\r?\n|$)/.exec(body);
+  if (front) {
+    if (/\blayout\s*:\s*['"]?elk/.test(front[1])) return true;
+    body = body.slice(front[0].length);
+  }
+  if (/%%\{[^]*?['"]?layout['"]?\s*:\s*['"]elk/.test(body)) return true;
+  const first = body.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('%%'));
+  return !!first && FULL_ONLY.test(first);
+}
+
+const builds = new Map<string, Promise<Mermaid>>();
+
+/**
+ * يحمّل نسخة من Mermaid ويحفظ مرجعها: النسختان تكتبان `window.mermaid` نفسه، فيؤخذ المرجع بعد
+ * تنفيذ الملف مباشرة، ولا يضيع إن حُمّلت الأخرى بعده.
+ */
+function mermaidBuild(file: string): Promise<Mermaid> {
+  let p = builds.get(file);
+  if (!p) {
+    p = load(file).then(() => {
+      const m = window.mermaid;
+      if (!m) throw new Error('mermaid did not start');
+      return m;
+    });
+    p.catch(() => builds.delete(file));
+    builds.set(file, p);
+  }
+  return p;
+}
+
+/** لم يعرف Mermaid نوع المخطط: نوع ليس في النسخة المصغّرة، تُجرَّب له الكاملة. */
+function unknownType(e: unknown): boolean {
+  return /No diagram type detected|UnknownDiagramError/i.test(String((e as Error)?.message ?? e) + String((e as Error)?.name ?? ''));
+}
 
 /** أصغر ما يُصغَّر إليه مخطط ليسع العرض؛ ما كان أعرض من ذلك يُمرَّر أفقياً كي لا يضيع نصه. */
 export const MIN_DIAGRAM_SCALE = 0.5;
@@ -98,18 +150,36 @@ export async function enhance(root: HTMLElement, theme: 'light' | 'dark', stillC
   }
 
   if (charts.length) {
+    const sources = charts.map((el) => el.querySelector<HTMLElement>('.mermaid-src')?.textContent ?? '');
+    // الكاملة إن احتاجها مخطط في المستند، أو كانت قد حُمّلت من قبل (تكفي لكل شيء)؛ وإلا المصغّرة
+    let file = sources.some(needsFullMermaid) || builds.has(MERMAID_FULL) ? MERMAID_FULL : MERMAID_TINY;
+    const start = (m: Mermaid): Mermaid => {
+      m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: theme === 'dark' ? 'dark' : 'default', fontFamily: 'inherit' });
+      return m;
+    };
+    // معادلة داخل مخطط: KaTeX في النسخة الكاملة يحتاج أنماطه وخطوطه
+    if (file === MERMAID_FULL && sources.some((s) => s.includes('$$'))) jobs.push(load('katex.min.css').catch(() => undefined));
     jobs.push(
-      load('mermaid.tiny.js')
-        .then(async () => {
-          const mermaid = window.mermaid;
-          if (!mermaid) throw new Error('mermaid did not start');
-          mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: theme === 'dark' ? 'dark' : 'default', fontFamily: 'inherit' });
+      mermaidBuild(file)
+        .then(async (first) => {
+          let mermaid = start(first);
           for (const el of charts) {
             if (!stillCurrent()) return;
             const src = el.querySelector<HTMLElement>('.mermaid-src');
             if (!src) continue;
             try {
-              const { svg } = await mermaid.render(`mmd-${++diagrams}`, src.textContent ?? '');
+              let svg: string;
+              try {
+                svg = (await mermaid.render(`mmd-${++diagrams}`, src.textContent ?? '')).svg;
+              } catch (e) {
+                // نوع لا تعرفه المصغّرة: تُحمَّل الكاملة ويُعاد رسمه بها، وتبقى لما بعده
+                if (file !== MERMAID_TINY || !unknownType(e)) throw e;
+                document.getElementById(`dmmd-${diagrams}`)?.remove();
+                file = MERMAID_FULL;
+                mermaid = start(await mermaidBuild(file));
+                if (!stillCurrent()) return;
+                svg = (await mermaid.render(`mmd-${++diagrams}`, src.textContent ?? '')).svg;
+              }
               if (!stillCurrent()) return;
               const box = document.createElement('div');
               box.className = 'mermaid-svg';

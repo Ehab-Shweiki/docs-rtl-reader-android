@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.30 Every kind of Mermaid diagram
+
+- **Mind maps, architecture diagrams, the ELK layout and formulas inside a diagram** are drawn: the
+  full Mermaid build is loaded from the app's own files for a document that has one of them, and the
+  small build stays the one loaded for the rest.
+- A diagram kind the small build does not know is tried with the full build before it is left as text.
+- **`samples/12-mermaid.md`**: every kind the small build lacks and every kind new in Mermaid 12 (venn,
+  ishikawa, tree view, wardley, cynefin, railroad grammars, use case, swimlane, event modeling, agent
+  flow). `samples/03-diagrams.md` keeps one diagram broken on purpose instead of three.
+
 ### P4.29 Two inline layouts of a comparison
 
 - **Inline, under the line**: each changed paragraph, list item, table row or line of code is the
