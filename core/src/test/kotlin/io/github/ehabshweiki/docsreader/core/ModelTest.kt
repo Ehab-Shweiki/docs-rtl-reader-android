@@ -155,6 +155,17 @@ class ModelTest {
     }
 
     @Test
+    fun theViewerButtonsStartAtTheBottomLeftAndKeepWhereTheyWereMoved() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+        // ما حُفظ قبل P4.35: أسفل اليسار
+        assertEquals(ButtonsSpot(0f, 1f), json.decodeFromString(AppState.serializer(), "{}").viewerButtons)
+        val moved = AppState(viewerButtons = ButtonsSpot(0.75f, 0.4f))
+        assertEquals(ButtonsSpot(0.75f, 0.4f), json.decodeFromString(AppState.serializer(), json.encodeToString(AppState.serializer(), moved)).viewerButtons)
+        // سحب يتجاوز الحافة يقف عندها
+        assertEquals(ButtonsSpot(1f, 0f), ButtonsSpot(1.3f, -0.2f).clamped())
+    }
+
+    @Test
     fun aSearchIsKeptInTheTabsHistoryAndAnOldTabLoadsWithout() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
         // المجلد يحفظ البحث الذي فُتحت منه النتيجة، والملف يحمل نصه ليُبحث عنه داخله

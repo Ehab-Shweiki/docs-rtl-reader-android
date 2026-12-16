@@ -199,6 +199,8 @@ class ViewerUi {
     /** حال كل ملاحظة كما وجدها العارض (same وchanged وremoved وgone)، وحال كل عبارة منها بترتيبها. */
     var noteStates by mutableStateOf<Map<String, String>>(emptyMap())
     var notePartStates by mutableStateOf<Map<String, List<String>>>(emptyMap())
+    /** ما رسمه العارض من الملاحظات بالاختيار الحالي: إليه وحده «الانتقال إليها». */
+    var drawnNotes by mutableStateOf<Set<String>>(emptySet())
 
     /** صفحة جديدة: لا عبارة محدَّدة ولا ملاحظات منقورة ولا حال. */
     fun resetNotes() {
@@ -206,6 +208,7 @@ class ViewerUi {
         tappedNotes = emptyList()
         noteStates = emptyMap()
         notePartStates = emptyMap()
+        drawnNotes = emptySet()
     }
 
     /** وضع التعليق: نقرة على فقرة أو سطر في العارض تختاره للتعليق، بدل فتح الروابط. */
@@ -550,6 +553,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 ui.notePartStates = (msg["parts"] as? JsonObject).orEmpty().mapValues { (_, v) ->
                     (v as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() }
                 }
+                ui.drawnNotes = (msg["drawn"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
             }
         }
         host.onMessage(msg)
@@ -652,6 +656,9 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
 
     /** تُبرز عبارات الملاحظات [ids] كلها في المعروض (لا شيء: يُطفأ الإبراز). */
     fun focusNotes(ids: List<String>) = call("focusNotes(${JsonArray(ids.map(::JsonPrimitive))})")
+
+    /** «الانتقال إليها»: يمرّر العارض إلى عبارة الملاحظة [id] المرسومة ويبرزها. */
+    fun revealNote(id: String) = call("revealNote(${JsonPrimitive(id)})")
 
     private fun call(js: String) {
         if (ready) run("window.viewer && window.viewer.$js")

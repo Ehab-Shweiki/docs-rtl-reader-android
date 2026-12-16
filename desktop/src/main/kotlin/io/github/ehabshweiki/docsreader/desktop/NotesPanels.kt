@@ -237,7 +237,7 @@ private fun stateLabel(state: String?): String? = when (state) {
 /**
  * ملاحظات عبارة نُقرت في العارض، أو كل ملاحظات الملف: لكل منها حالها، ونسختها وتاريخها، وعباراتها
  * بترتيبها (1/3) كما في شاراتها، وما كُتبت عليه إن تغيّر، ونصها، وأزرارها. [states] حال كل ملاحظة كما
- * وجدها العارض، و[partStates] حال كل عبارة منها.
+ * وجدها العارض، و[partStates] حال كل عبارة منها. [drawn]: ما رسمه العارض منها؛ لكل منها «الانتقال إليها».
  */
 @Composable
 fun NoteList(
@@ -245,8 +245,10 @@ fun NoteList(
     notes: List<Note>,
     states: Map<String, String>,
     partStates: Map<String, List<String>>,
+    drawn: Set<String>,
     onEdit: (Note) -> Unit,
     onDelete: (Note) -> Unit,
+    onGoTo: (Note) -> Unit,
     onOpenVersion: (Note) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -263,7 +265,7 @@ fun NoteList(
             }
             notes.forEachIndexed { i, n ->
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp))
-                NoteItem(n, states[n.id], partStates[n.id].orEmpty(), onEdit, onDelete, onOpenVersion)
+                NoteItem(n, states[n.id], partStates[n.id].orEmpty(), onEdit, onDelete, onOpenVersion, onGoTo.takeIf { n.id in drawn })
             }
         }
     }
@@ -277,6 +279,7 @@ private fun NoteItem(
     onEdit: (Note) -> Unit,
     onDelete: (Note) -> Unit,
     onOpenVersion: (Note) -> Unit,
+    onGoTo: ((Note) -> Unit)?,
 ) {
     var ask by remember(n.id) { mutableStateOf(false) }
     val moved = state != null && state != "same"
@@ -342,6 +345,7 @@ private fun NoteItem(
             } else {
                 TextButton(onClick = { ask = true }) { Text("حذف") }
                 TextButton(onClick = { onEdit(n) }) { Text("تعديل") }
+                if (onGoTo != null) TextButton(onClick = { onGoTo(n) }) { Text("الانتقال إليها") }
                 if (moved) TextButton(onClick = { onOpenVersion(n) }) { Text("فتح نسختها") }
             }
         }
@@ -386,12 +390,15 @@ fun NotesPane(model: DesktopModel, viewer: ChromiumViewer, all: Boolean, onClose
         notes = shown,
         states = viewer.ui.noteStates,
         partStates = viewer.ui.notePartStates,
+        drawn = viewer.ui.drawnNotes,
         onEdit = { n ->
             onClose()
             model.editNote(n)
             viewer.focusNotes(listOf(n.id))
         },
         onDelete = { n -> model.deleteNote(n.id) },
+        // اللوحة بجانب العارض لا فوقه: تبقى مفتوحة للانتقال إلى غيرها
+        onGoTo = { n -> viewer.revealNote(n.id) },
         onOpenVersion = { n ->
             onClose()
             model.navigate(Location.File(n.repoId, n.path, n.commit, line = n.line, lineEnd = n.lineEnd))

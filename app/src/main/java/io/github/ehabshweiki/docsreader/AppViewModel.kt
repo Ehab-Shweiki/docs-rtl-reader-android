@@ -12,6 +12,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ehabshweiki.docsreader.core.AppState
+import io.github.ehabshweiki.docsreader.core.ButtonsSpot
 import io.github.ehabshweiki.docsreader.core.Comment
 import io.github.ehabshweiki.docsreader.core.CommentFetcher
 import io.github.ehabshweiki.docsreader.core.CommentLines
@@ -1377,6 +1378,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(directions = if (dir == it.settings.defaultDirection) it.directions - key else it.directions + (key to dir))
         }
+    }
+
+    /** الأزرار العائمة فوق العارض سُحبت إلى [spot] (P4.35)؛ تبقى فيه لكل ملف بعده. */
+    fun moveViewerButtons(spot: ButtonsSpot) {
+        _state.update { it.copy(viewerButtons = spot.clamped()) }
     }
 
     fun updateSettings(f: (ViewSettings) -> ViewSettings) {

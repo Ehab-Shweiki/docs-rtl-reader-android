@@ -413,6 +413,7 @@
     <string name="note_state_removed">حُذفت عبارتها في هذه المقارنة</string>
     <string name="note_state_gone">حُذف ما كُتبت عليه</string>
     <string name="note_was_on">كُتبت على:</string>
+    <string name="note_go_to">الانتقال إليها</string>
     <string name="note_open_version">فتح نسختها</string>
     <string name="note_add_phrase">أضف العبارة المحدّدة</string>
     <string name="note_more_hint">ظلّل عبارة أخرى لتضيفها إلى هذه الملاحظة</string>

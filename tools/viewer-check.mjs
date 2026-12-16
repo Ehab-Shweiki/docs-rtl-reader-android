@@ -1472,6 +1472,39 @@ await check('a note on two phrases: each drawn with its order, a tap on one brin
   await page.evaluate(() => window.viewer.focusNotes([]));
 });
 
+await check('go to a note: the viewer says which notes it drew, and goes to one of them in the middle of the screen, marked', async () => {
+  await page.setViewportSize({ width: 400, height: 260 });
+  await open({ kind: 'markdown', path: 'docs/notes.md' });
+  await clear();
+  await page.evaluate((l) => window.viewer.setNotes(l, 'both'), NOTES);
+  const both = await last('noteStates');
+  assert.ok(both.drawn.includes('n1') && both.drawn.includes('n5'), both.drawn.join());
+  assert.ok(!both.drawn.includes('n7'), 'a note with no place is not drawn');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  assert.equal(await page.evaluate(() => window.viewer.revealNote('n5')), true);
+  const at = await page.evaluate(() => {
+    const m = document.querySelector('mark.nt-mark[data-ids="n5"]').getBoundingClientRect();
+    return { mid: m.top + m.height / 2, h: window.innerHeight, y: window.scrollY };
+  });
+  assert.ok(at.y > 0, 'it scrolled');
+  assert.ok(Math.abs(at.mid - at.h / 2) < at.h / 4, JSON.stringify(at));
+  const focused = () => page.evaluate(() => Array.from(document.querySelectorAll('.nt-focus')).map((e) => e.dataset.ids).sort());
+  assert.deepEqual(await focused(), ['n5', 'n5'], 'its phrase and its mark');
+  await shot('notes-go-to');
+  assert.equal(await page.evaluate(() => window.viewer.revealNote('n7')), false);
+  // الحالية وحدها: ما تغيّر نصه لم يُرسم، فلا يُنتقل إليه
+  await page.evaluate((l) => window.viewer.setNotes(l, 'current'), NOTES);
+  const current = await last('noteStates');
+  const hidden = Object.keys(current.states).filter((id) => current.states[id] !== 'same');
+  assert.ok(hidden.length > 0);
+  for (const id of hidden) {
+    assert.ok(!current.drawn.includes(id), id);
+    assert.equal(await page.evaluate((i) => window.viewer.revealNote(i), id), false, id);
+  }
+  await page.evaluate(() => window.viewer.focusNotes([]));
+  await page.setViewportSize({ width: 400, height: 760 });
+});
+
 await check('an exported page leaves the notes out and keeps their text', async () => {
   await open({ kind: 'markdown', path: 'docs/notes.md' });
   await setNotes(NOTES, 'both');

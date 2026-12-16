@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.35 Movable viewer buttons, and go to a local note
+
+- **The buttons over the viewer move** (Android): *Add a note* and *Add a comment* are dragged
+  anywhere over the viewer and stay there, for every file; a tap is still a tap. By default they are
+  at the bottom left, in Arabic as in English.
+- **Go to a note**: a local note the viewer drew has *Go to* beside *Edit* and *Delete*, on both
+  apps; the viewer scrolls to its phrase in the middle and marks it.
+
 ### P4.34 The file's menu: icons, groups, and the same names
 
 - **Icons in the file's ⋮ menu**, the same as elsewhere in the app, at the far left of each item in

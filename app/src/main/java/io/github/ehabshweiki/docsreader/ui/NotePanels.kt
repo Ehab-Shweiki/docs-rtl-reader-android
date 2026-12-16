@@ -178,6 +178,7 @@ private fun stateLabel(state: String?): String? = when (state) {
  * ملاحظات عبارة لمسها المستخدم، أو كل ملاحظات الملف: لكل منها عباراتها وحالها، وما كُتبت عليه إن
  * تغيّر، ونصها، وأزرارها. [states]: حال كل ملاحظة كما وجدها العارض، و[partStates] حال كل عبارة منها.
  * عبارات الملاحظة الواحدة تُعرض متتالية بترتيبها (1/3) كما في شاراتها، تحت تاريخ واحد.
+ * [drawn]: ما رسمه العارض منها؛ لكل منها «الانتقال إليها» ([onGoTo]).
  */
 @Composable
 fun NoteList(
@@ -185,9 +186,11 @@ fun NoteList(
     notes: List<Note>,
     states: Map<String, String>,
     partStates: Map<String, List<String>>,
+    drawn: Set<String>,
     maxHeight: Dp,
     onEdit: (Note) -> Unit,
     onDelete: (Note) -> Unit,
+    onGoTo: (Note) -> Unit,
     onOpenVersion: (Note) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -255,6 +258,7 @@ fun NoteList(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { onDelete(n) }) { Text(stringResource(R.string.delete)) }
                             TextButton(onClick = { onEdit(n) }) { Text(stringResource(R.string.edit)) }
+                            if (n.id in drawn) TextButton(onClick = { onGoTo(n) }) { Text(stringResource(R.string.note_go_to)) }
                             if (moved) TextButton(onClick = { onOpenVersion(n) }) { Text(stringResource(R.string.note_open_version)) }
                         }
                     }

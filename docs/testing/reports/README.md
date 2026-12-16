@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-16 | P4.34 | 131 pass (no change) | 221 pass; desktop 59 pass (1 new) | not run (the emulator was not used) | MT-531 - MT-535 **not run** | [P4.34](2026-12-16-p4.34.md) |
+| this commit | 2026-12-16 | P4.35 | 131 pass (no change); viewer check 77 pass (1 new) | 222 pass (1 new); desktop 59 pass | not run (the emulator was not used) | MT-536 - MT-541 **not run** | [P4.35](2026-12-16-p4.35.md) |
+| `e0238ce` | 2026-12-16 | P4.34 | 131 pass (no change) | 221 pass; desktop 59 pass (1 new) | not run (the emulator was not used) | MT-531 - MT-535 **not run** | [P4.34](2026-12-16-p4.34.md) |
 | `a95de2d` | 2026-12-16 | P4.33 | 131 pass (no change) | 221 pass (7 new, 4 changed); desktop 58 pass | not run (the emulator was not used) | MT-526 - MT-530 **not run**; MT-179 - MT-182 changed | [P4.33](2026-12-16-p4.33.md) |
 | `43453e3` | 2026-12-16 | P4.32 | 131 pass; viewer check 76 pass (1 new) | 214 pass (1 new, 2 changed); desktop 58 pass | not run (the emulator was not used) | MT-521 - MT-525 **not run** | [P4.32](2026-12-16-p4.32.md) |
 | `7951b9f` | 2026-12-16 | P4.30 fix | 131 pass; viewer check 75 pass (1 new) | not run (no Kotlin changed) | not run (the emulator was not used) | MT-513 changed, **not run** | [P4.30 fix](2026-12-16-p4.30.md#fix-what-mermaid-writes-in-a-fixed-dark-ink) |

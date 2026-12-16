@@ -21,6 +21,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
@@ -491,30 +492,6 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         busy = ui.loading || fetching || exporting,
-        floatingActionButton = {
-            val idle = commentable && !ui.loading && !ui.commentMode && editing == null && replying == null && !panelOpen && noteDraft == null
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // عبارة محدَّدة: ملاحظة سريعة عليها، لا تُرسَل إلى GitHub
-                val sel = ui.noteSelection
-                val at = shown?.commit
-                if (idle && sel != null && at != null) {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            closeNotes()
-                            noteDraft = NoteDraft(sel, null, at)
-                            webView.holdNoteSelection("k0")
-                        },
-                        icon = { Icon(Icons.AutoMirrored.Outlined.StickyNote2, null) },
-                        text = { Text(stringResource(R.string.note_add)) },
-                    )
-                }
-                if (idle && !notesOpen) {
-                    SmallFloatingActionButton(onClick = { webView.setCommentMode(true) }) {
-                        Icon(Icons.Outlined.AddComment, stringResource(R.string.comment_add))
-                    }
-                }
-            }
-        },
         avoidKeyboard = true,
         actions = {
             if (loc is Location.Diff) {
@@ -716,11 +693,40 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         focusOnOpen = findFocus,
                     )
                 }
-                key(env.tab.id) {
-                    AndroidView(
-                        factory = { webView.apply { detach() } },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
+                // الأزرار العائمة فوق العارض نفسه، تُسحب إلى حيث لا تحجب ما يُقرأ (P4.35)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    key(env.tab.id) {
+                        AndroidView(
+                            factory = { webView.apply { detach() } },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    val idle = commentable && !ui.loading && !ui.commentMode && editing == null && replying == null && !panelOpen && noteDraft == null
+                    // عبارة محدَّدة: ملاحظة سريعة عليها، لا تُرسَل إلى GitHub
+                    val sel = ui.noteSelection
+                    val at = shown?.commit
+                    val noteButton = idle && sel != null && at != null
+                    val commentButton = idle && !notesOpen
+                    if (noteButton || commentButton) {
+                        MovableButtons(env.state.viewerButtons, onMoved = vm::moveViewerButtons) {
+                            if (noteButton) {
+                                ExtendedFloatingActionButton(
+                                    onClick = {
+                                        closeNotes()
+                                        noteDraft = NoteDraft(sel!!, null, at!!)
+                                        webView.holdNoteSelection("k0")
+                                    },
+                                    icon = { Icon(Icons.AutoMirrored.Outlined.StickyNote2, null) },
+                                    text = { Text(stringResource(R.string.note_add)) },
+                                )
+                            }
+                            if (commentButton) {
+                                SmallFloatingActionButton(onClick = { webView.setCommentMode(true) }) {
+                                    Icon(Icons.Outlined.AddComment, stringResource(R.string.comment_add))
+                                }
+                            }
+                        }
+                    }
                 }
                 // لوحات التعليق تحت العارض: يبقى النص المعلَّق عليه ظاهراً فوقها
                 val edited = editing
@@ -761,6 +767,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         notes = notesShown,
                         states = ui.noteStates,
                         partStates = ui.notePartStates,
+                        drawn = ui.drawnNotes,
                         maxHeight = panelMax,
                         onEdit = { n ->
                             closeNotes()
@@ -768,6 +775,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             webView.focusNotes(listOf(n.id))
                         },
                         onDelete = { n -> vm.deleteNote(n.id) },
+                        // تُغلق اللوحة ليظهر موضعها في وسط الشاشة
+                        onGoTo = { n -> closeNotes(); webView.revealNote(n.id) },
                         onOpenVersion = { n -> closeNotes(); vm.navigate(Location.File(repo.id, path, n.commit, line = n.line, lineEnd = n.lineEnd)) },
                         onClose = { closeNotes() },
                     )

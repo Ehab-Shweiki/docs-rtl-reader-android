@@ -645,6 +645,10 @@ const api = {
   dropNoteSelection: notes.drop,
   releaseNoteSelection: notes.release,
   focusNotes: notes.focus,
+  revealNote: (id: string) => {
+    dropPending();
+    return notes.reveal(id);
+  },
   clearNoteSelection: notes.clearSelection,
   scrollY: () => Math.round(window.scrollY),
   _tableEditing: tables._active,

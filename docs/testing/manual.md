@@ -1069,3 +1069,16 @@ On a phone in Arabic, and the last case on the desktop ([report](reports/2026-12
 | MT-533 | In the comparison, ⋮ → *شكل المقارنة* (its value under it) → *جنباً إلى جنب* | The menu shows the layouts and a row back; the choice closes it and the comparison is side by side; the next ⋮ opens on the main page | not run |
 | MT-534 | ⋮ → *الملاحظات المعروضة* → *السابقة* | The value under the item is *السابقة*; the notes drawn follow it | not run |
 | MT-535 | Desktop: a Markdown comparison, *عرض فروق النص* then *عرض المنسّق*; a Markdown file, *عرض المصدر*; Alt+← | Each switches in place; *شكل المقارنة* is hidden for the text diff; Back goes to the place before | not run |
+
+## Movable viewer buttons, and go to a note (P4.35)
+
+On a phone in Arabic, and the last case on the desktop ([report](reports/2026-12-16-p4.35.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-536 | Open a Markdown file of a repository on GitHub; then switch the phone to English and open it again | The comment button at the bottom left both times | not run |
+| MT-537 | Drag the comment button to the right, halfway up, and lift; then tap it | It follows the finger and stays where it was left, without comment mode; the tap opens comment mode | not run |
+| MT-538 | Open another file; turn the phone; close and open the app | The button at the same place, inside the screen each time | not run |
+| MT-539 | With the button on the right, highlight a phrase | *إضافة ملاحظة* above the comment button, both lined up to the right edge; dragging moves them together | not run |
+| MT-540 | Add notes on two phrases far apart; ⋮ → *ملاحظات هذا الملف* → *الانتقال إليها* on the lower one | The list closes; the page scrolls until that phrase is in the middle, marked. A note whose text was removed, with *الحالية* shown: no *الانتقال إليها*, *فتح نسختها* instead | not run |
+| MT-541 | Desktop: the notes pane of a file with two notes, *الانتقال إليها* on each in turn | The viewer goes to each phrase, marked; the pane stays open | not run |

@@ -372,6 +372,8 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
     const parts: Record<string, NoteState[]> = {};
     // شارة واحدة لكل عنصر ولكل حال، تعدّ ملاحظاتها
     const onElement = new Map<HTMLElement, Map<NoteState, HTMLElement>>();
+    // ما رُسم منها: إليه وحده ينتقل «الانتقال إليها»
+    const drawn = new Set<string>();
     for (const n of notes) {
       const f = locate(n);
       (parts[n.id] ??= [])[n.part ?? 0] = f.state;
@@ -387,6 +389,7 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
         });
         const lastMark = marks[marks.length - 1];
         if (!lastMark) continue;
+        drawn.add(n.id);
         // عبارتان تنتهيان معاً: شارة واحدة
         const after = lastMark.nextSibling as HTMLElement | null;
         if (after?.classList?.contains(`nt-${f.state}`) && after.classList.contains('nt-badge')) {
@@ -407,6 +410,7 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
           placeBadge(f.at, badge, 'nt-badge-row');
         }
         addId(badge, n);
+        drawn.add(n.id);
       }
     }
     const states: Record<string, NoteState> = {};
@@ -414,7 +418,21 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
       const known = list.filter(Boolean);
       states[id] = known.every((x) => x === known[0]) ? known[0] : 'changed';
     }
-    post({ type: 'noteStates', states, parts });
+    post({ type: 'noteStates', states, parts, drawn: Array.from(drawn) });
+  }
+
+  /**
+   * «الانتقال إليها»: يمرّر إلى أول عبارة مرسومة من الملاحظة [id] (وإلا شارتها) ويبرزها.
+   * false إن لم تُرسم.
+   */
+  function reveal(id: string): boolean {
+    const has = (e: HTMLElement) => (e.dataset.ids ?? '').split(',').includes(id);
+    const marks = Array.from(content.querySelectorAll<HTMLElement>('mark.nt-mark'));
+    const el = marks.find(has) ?? Array.from(content.querySelectorAll<HTMLElement>('.nt-badge')).find(has);
+    if (!el) return false;
+    focus([id]);
+    el.scrollIntoView({ block: 'center' });
+    return true;
   }
 
   /** لمسة على شارة ملاحظة أو على عبارة عليها ملاحظة (لا داخل رابط): يفتح التطبيق ملاحظاتها. */
@@ -451,6 +469,7 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
     setNotes,
     tap,
     focus,
+    reveal,
     hold,
     drop,
     release,

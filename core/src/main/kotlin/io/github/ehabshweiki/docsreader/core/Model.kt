@@ -399,6 +399,16 @@ object FileFilters {
         Regex(glob.map { c -> when (c) { '*' -> ".*"; '?' -> "."; else -> Regex.escape(c.toString()) } }.joinToString(""))
 }
 
+/**
+ * موضع الأزرار العائمة فوق العارض بعد سحبها (P4.35): نسبة من المساحة الحرة حولها، [x] من اليسار و[y]
+ * من الأعلى (0 إلى 1)، باليسار واليمين الفعليين لا باتجاه الواجهة؛ فيبقى ظاهراً إن دارت الشاشة أو
+ * تغيّر حجمها. الافتراضي أسفل اليسار، بعيداً عن نقاط التغييرات في الجهة الأخرى.
+ */
+@Serializable
+data class ButtonsSpot(val x: Float = 0f, val y: Float = 1f) {
+    fun clamped() = ButtonsSpot(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+}
+
 @Serializable
 data class AppState(
     val repos: List<RepoEntry> = emptyList(),
@@ -413,6 +423,8 @@ data class AppState(
     val tableWidths: Map<String, FileTableWidths> = emptyMap(),
     /** مجلدات الصفحة الرئيسية ([RepoFolders]). */
     val folders: List<RepoFolder> = emptyList(),
+    /** موضع الأزرار العائمة فوق العارض. خارج [settings]: سحبها لا يعيد عرض الملف. */
+    val viewerButtons: ButtonsSpot = ButtonsSpot(),
 ) {
     fun repo(id: String?): RepoEntry? = repos.firstOrNull { it.id == id }
 

@@ -66,6 +66,8 @@ class ViewerUi {
     var noteStates by mutableStateOf<Map<String, String>>(emptyMap())
     /** حال كل عبارة من الملاحظة بترتيبها؛ لملاحظة على عدة عبارات. */
     var notePartStates by mutableStateOf<Map<String, List<String>>>(emptyMap())
+    /** ما رسمه العارض من الملاحظات بالاختيار الحالي: إليه وحده «الانتقال إليها». */
+    var drawnNotes by mutableStateOf<Set<String>>(emptySet())
     /** البحث داخل الملف: عدد التطابقات، والحالي منها (من 0، أو -1)، وسبب رفض تعبير نمطي. */
     var findCount by mutableIntStateOf(0)
     var findIndex by mutableIntStateOf(-1)
@@ -85,6 +87,7 @@ class ViewerUi {
         tappedNotes = emptyList()
         noteStates = emptyMap()
         notePartStates = emptyMap()
+        drawnNotes = emptySet()
         loading = true
         error = null
         stats = null
@@ -314,6 +317,8 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
                     val a = parts.optJSONArray(id)
                     if (a == null) emptyList() else (0 until a.length()).map { a.optString(it, "") }
                 }.orEmpty()
+                val drawn = msg.optJSONArray("drawn")
+                ui.drawnNotes = if (drawn == null) emptySet() else (0 until drawn.length()).map { drawn.optString(it) }.toSet()
             }
         }
     }
@@ -402,6 +407,9 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
 
     /** تُبرز عبارات الملاحظات [ids] كلها في المعروض (لا شيء: يُطفأ الإبراز). */
     fun focusNotes(ids: List<String>) = call("focusNotes(${JSONArray(ids)})")
+
+    /** «الانتقال إليها»: يمرّر العارض إلى عبارة الملاحظة [id] المرسومة ويبرزها. */
+    fun revealNote(id: String) = call("revealNote(${JSONObject.quote(id)})")
 
     /** يُفصل عن أي حاوية سابقة قبل إعادة استخدامه في شجرة Compose. */
     fun detach() {
