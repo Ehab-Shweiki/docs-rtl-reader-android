@@ -389,6 +389,7 @@
     <string name="export_share">Share</string>
     <string name="export_save">Save to the device…</string>
     <string name="export_saved">The page was saved</string>
+    <string name="export_no_viewer">No app on the device opens HTML pages</string>
     <string name="export_failed">The page could not be exported. Try again.</string>
     <string name="export_new_side">New: %1$s</string>
     <string name="export_base_side">Base: %1$s</string>

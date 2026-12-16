@@ -27,6 +27,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -73,7 +74,9 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
 
     LaunchedEffect(Unit) {
         vm.messages.collect { m ->
-            val r = snackbar.showSnackbar(m.text, m.actionLabel, withDismissAction = m.action == null, duration = if (m.action != null) SnackbarDuration.Long else SnackbarDuration.Short)
+            val r = snackbar.showSnackbar(
+                MessageVisuals(m.text, m.actionLabel, withDismissAction = m.action == null, duration = if (m.action != null) SnackbarDuration.Long else SnackbarDuration.Short, tap = m.tap && m.action != null),
+            )
             if (r == SnackbarResult.ActionPerformed) m.action?.invoke()
         }
     }
@@ -107,7 +110,11 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
             key(data) {
                 val swipe = rememberSwipeToDismissBoxState()
                 LaunchedEffect(swipe.currentValue) { if (swipe.currentValue != SwipeToDismissBoxValue.Settled) data.dismiss() }
-                SwipeToDismissBox(swipe, backgroundContent = {}) { Snackbar(data) }
+                // رسالة يُلمس عليها: كأن زرها ضُغط (فتح صفحة حُفظت)
+                val tap = (data.visuals as? MessageVisuals)?.tap == true
+                SwipeToDismissBox(swipe, backgroundContent = {}) {
+                    Snackbar(data, if (tap) Modifier.clickable { data.performAction() } else Modifier)
+                }
             }
         }
     }
@@ -178,3 +185,12 @@ private fun TabSwitcher(
         }
     }
 }
+
+/** هيئة رسالة أسفل الشاشة، ومعها هل يفعل اللمس عليها ما يفعله زرها. */
+private class MessageVisuals(
+    override val message: String,
+    override val actionLabel: String?,
+    override val withDismissAction: Boolean,
+    override val duration: SnackbarDuration,
+    val tap: Boolean,
+) : SnackbarVisuals

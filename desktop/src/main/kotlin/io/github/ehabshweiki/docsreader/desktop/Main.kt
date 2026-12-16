@@ -5,6 +5,8 @@ import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
@@ -413,8 +415,15 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
             }
             model.message?.let { msg ->
+                // رسالة يُنقر عليها (حفظ صفحة): النقر عليها كالضغط على زرها
+                val tapAction = model.messageAction?.takeIf { it.tap }
                 Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp),
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer)
+                        .then(
+                            if (tapAction == null) Modifier
+                            else Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { model.message = null; tapAction.run() },
+                        )
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(msg, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer)

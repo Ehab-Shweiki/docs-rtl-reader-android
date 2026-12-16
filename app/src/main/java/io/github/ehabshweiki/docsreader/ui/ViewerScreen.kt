@@ -450,7 +450,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PageExport.MIME)) { uri ->
         if (uri != null) runExport { html ->
             withContext(Dispatchers.IO) { PageExporter.writeTo(context, uri, html) }
-            vm.say(R.string.export_saved)
+            // لمس الرسالة يفتح الصفحة المحفوظة
+            vm.sayTapToRun(R.string.export_saved, R.string.open) {
+                if (!PageExporter.open(context, uri)) vm.say(R.string.export_no_viewer)
+            }
         }
     }
     if (exportAsk) {

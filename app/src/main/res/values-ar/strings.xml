@@ -389,6 +389,7 @@
     <string name="export_share">مشاركة</string>
     <string name="export_save">حفظ على الجهاز…</string>
     <string name="export_saved">حُفظت الصفحة</string>
+    <string name="export_no_viewer">لا تطبيق على الجهاز يفتح صفحات HTML</string>
     <string name="export_failed">تعذّر تصدير الصفحة. حاول مرة أخرى.</string>
     <string name="export_new_side">الجديد: %1$s</string>
     <string name="export_base_side">الأصل: %1$s</string>

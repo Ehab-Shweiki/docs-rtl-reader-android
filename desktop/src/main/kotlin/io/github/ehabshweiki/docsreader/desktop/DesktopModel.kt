@@ -78,8 +78,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.SwingUtilities
 
-/** زر رسالة الشريط واسمه. */
-class MessageAction(val label: String, val run: () -> Unit)
+/** زر رسالة الشريط واسمه. مع [tap] تفعل النقرة على الرسالة نفسها ما يفعله الزر. */
+class MessageAction(val label: String, val tap: Boolean = false, val run: () -> Unit)
 
 /** فعل في قائمة رابط من العارض (النقر الأيمن عليه)، كقائمة الضغط المطوّل في أندرويد. */
 enum class LinkAction(val label: String) {
@@ -284,10 +284,10 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     var messageAction by mutableStateOf<MessageAction?>(null)
         private set
 
-    /** رسالة بزر: [run] يُنفَّذ عند الضغط عليه، ثم تُغلق الرسالة. */
-    fun say(text: String, label: String, run: () -> Unit) {
+    /** رسالة بزر: [run] يُنفَّذ عند الضغط عليه (وعند النقر على الرسالة مع [tap])، ثم تُغلق الرسالة. */
+    fun say(text: String, label: String, tap: Boolean = false, run: () -> Unit) {
         message = text
-        messageAction = MessageAction(label, run)
+        messageAction = MessageAction(label, tap, run)
     }
     /** يزيد بعد كل تحديث جاء بجديد، فيُعاد رسم المعروض من رأس الفرع الجديد ولو بقي موضعه كما هو. */
     var revision by mutableStateOf(0)
@@ -808,7 +808,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             val html = page(request)
             withContext(Dispatchers.IO) { file.writeText(html, Charsets.UTF_8) }
         }.isSuccess
-        message = if (ok) "حُفظت الصفحة في ${file.path}" else "تعذّر تصدير الصفحة. حاول مرة أخرى."
+        // النقر على رسالة الحفظ يفتح الصفحة في المتصفح (P4.36)
+        if (ok) say("حُفظت الصفحة في ${file.path}", "فتح", tap = true) { openFile(file) }
+        else message = "تعذّر تصدير الصفحة. حاول مرة أخرى."
         return ok
     }
 
@@ -1188,6 +1190,14 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) Desktop.getDesktop().open(dir)
             else message = dir.absolutePath
         }.onFailure { message = dir.absolutePath }
+    }
+
+    /** يفتح [file] بالتطبيق المعتاد له في النظام (صفحة HTML في المتصفح)؛ وإن تعذّر يُذكر مساره. */
+    fun openFile(file: File) {
+        runCatching {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) Desktop.getDesktop().open(file)
+            else message = "تعذّر فتح ${file.path}"
+        }.onFailure { message = "تعذّر فتح ${file.path}" }
     }
 
     fun browse(url: String) {

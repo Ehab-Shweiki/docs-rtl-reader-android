@@ -1,5 +1,6 @@
 package io.github.ehabshweiki.docsreader.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -60,6 +61,20 @@ internal object PageExporter {
     fun writeTo(context: Context, uri: Uri, html: String) {
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: error("no output for $uri")
         out.use { it.write(html.toByteArray(Charsets.UTF_8)) }
+    }
+
+    /** يفتح الصفحة المحفوظة في تطبيق يعرض HTML، المتصفح عادة (P4.36). false إن لم يوجد. */
+    fun open(context: Context, uri: Uri): Boolean {
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, PageExport.MIME)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        view.clipData = ClipData.newRawUri(null, uri)
+        return try {
+            context.startActivity(view)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
     }
 
     fun share(context: Context, uri: Uri, name: String) {

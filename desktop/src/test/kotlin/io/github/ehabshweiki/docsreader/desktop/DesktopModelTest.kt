@@ -390,8 +390,13 @@ class DesktopModelTest {
         assertTrue(runBlocking { m.export(false, null, out) { req -> "<html>${req["head"]!!.jsonObject["title"]!!.jsonPrimitive.content}</html>" } })
         assertEquals("<html>README.md</html>", out.readText())
         assertTrue(m.message!!.startsWith("حُفظت الصفحة"))
+        // النقر على الرسالة، أو على زرها، يفتح الصفحة (P4.36)
+        assertEquals("فتح", m.messageAction?.label)
+        assertTrue(m.messageAction!!.tap)
         assertFalse(runBlocking { m.export(false, null, File(tmp, "x.html")) { error("timeout") } })
         assertEquals("تعذّر تصدير الصفحة. حاول مرة أخرى.", m.message)
+        // رسالة الفشل بلا زر
+        assertNull(m.messageAction)
     }
 
     @Test

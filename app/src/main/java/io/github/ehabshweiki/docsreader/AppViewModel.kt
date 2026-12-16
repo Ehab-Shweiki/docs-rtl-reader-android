@@ -158,7 +158,8 @@ data class ItemView(
 )
 
 /** رسالة قصيرة أسفل الشاشة، مع إجراء اختياري. */
-data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
+/** رسالة أسفل الشاشة، بزر [actionLabel] إن وُجد. مع [tap] يفعل اللمس على الرسالة نفسها ما يفعله زرها. */
+data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null, val tap: Boolean = false)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val docs = app as DocsApp
@@ -302,6 +303,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** رسالة قصيرة أسفل الشاشة من نص في الموارد (لما تفعله الشاشات بنفسها، كالتصدير). */
     fun say(@StringRes id: Int) = message(str(id))
+
+    /** رسالة يفتح اللمس عليها، أو على زرها [action]، ما يفعله [run]: كفتح صفحة حُفظت للتو (P4.36). */
+    fun sayTapToRun(@StringRes id: Int, @StringRes action: Int, run: () -> Unit) {
+        _messages.tryEmit(UiMessage(str(id), str(action), run, tap = true))
+    }
 
     private fun message(text: String, actionLabel: String? = null, action: (() -> Unit)? = null) {
         _messages.tryEmit(UiMessage(text, actionLabel, action))

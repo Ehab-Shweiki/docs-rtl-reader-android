@@ -6,6 +6,11 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.36 Open a saved export
+
+- **A tap on the message after an HTML export is saved opens the file**, in the browser, on Android
+  (or its *Open* button) and on the desktop (a click on the message bar).
+
 ### P4.35 Movable viewer buttons, and go to a local note
 
 - **The buttons over the viewer move** (Android): *Add a note* and *Add a comment* are dragged

@@ -1082,3 +1082,14 @@ On a phone in Arabic, and the last case on the desktop ([report](reports/2026-12
 | MT-539 | With the button on the right, highlight a phrase | *إضافة ملاحظة* above the comment button, both lined up to the right edge; dragging moves them together | not run |
 | MT-540 | Add notes on two phrases far apart; ⋮ → *ملاحظات هذا الملف* → *الانتقال إليها* on the lower one | The list closes; the page scrolls until that phrase is in the middle, marked. A note whose text was removed, with *الحالية* shown: no *الانتقال إليها*, *فتح نسختها* instead | not run |
 | MT-541 | Desktop: the notes pane of a file with two notes, *الانتقال إليها* on each in turn | The viewer goes to each phrase, marked; the pane stays open | not run |
+
+## Open a saved export (P4.36)
+
+On a phone in Arabic, and the last case on the desktop ([report](reports/2026-12-16-p4.36.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-542 | Open a Markdown file, ⋮ → *تصدير الصفحة* → *حفظ*, pick a folder and save; tap the message *حُفظت الصفحة* (not its button) | The saved page opens in the browser, as exported | not run |
+| MT-543 | Export and save again; tap *فتح* on the message | The same | not run |
+| MT-544 | Update a repository that has new commits; tap the message *تغيّر … ملفاً في …* itself, then its button *الملفات المتغيّرة* | The tap on the message does nothing; the button opens the changed files | not run |
+| MT-545 | Desktop: *تصدير* → save; click the message bar | The page opens in the system's browser; the bar closes | not run |
