@@ -116,8 +116,8 @@
     <string name="compare_previous">Compare with previous</string>
     <string name="compare_current">Compare with current</string>
     <string name="view_changes">Changed files</string>
-    <string name="rendered">Rendered</string>
-    <string name="text_diff">Text diff</string>
+    <!-- الاسمان موحّدان للتبديل في المقارنة (P4.34) -->
+    <string name="view_text_diff">View text diff</string>
     <string name="view_source">View source</string>
     <string name="view_rendered">View rendered</string>
     <string name="direction">Text direction</string>

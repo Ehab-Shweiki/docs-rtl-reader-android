@@ -95,6 +95,7 @@ import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.ehabshweiki.docsreader.core.FileKinds
 import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.CommentMarks
 import io.github.ehabshweiki.docsreader.core.Location
@@ -759,9 +760,20 @@ private fun ViewerBar(
             IconButton(onClick = { onChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, "التغيير السابق (Shift+F7)") }
             if (change.second > 0) Text(if (change.first >= 0) "${change.first + 1}/${change.second}" else "${change.second}", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
             IconButton(onClick = { onChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, "التغيير التالي (F7)") }
-            LayoutMenu(model)
+            // الاسمان موحّدان مع أندرويد (P4.34): «عرض فروق النص» و«عرض المنسّق»
+            if (FileKinds.isMarkdown(loc.path)) {
+                TextButton(onClick = { model.replace(loc.copy(asText = !loc.asText)) }) {
+                    Text(if (loc.asText) "عرض المنسّق" else "عرض فروق النص", maxLines = 1, softWrap = false)
+                }
+            }
+            if (!loc.asText) LayoutMenu(model)
             if (loc.files) TextButton(onClick = model::swap) { Text("تبديل الجهتين", maxLines = 1, softWrap = false) }
             TextButton(onClick = { model.navigate(Location.File(loc.repoId, loc.path, loc.rev)) }) { Text("عرض الملف", maxLines = 1, softWrap = false) }
+        }
+        if (loc is Location.File && FileKinds.isMarkdown(loc.path)) {
+            TextButton(onClick = { model.replace(loc.copy(asSource = !loc.asSource)) }) {
+                Text(if (loc.asSource) "عرض المنسّق" else "عرض المصدر", maxLines = 1, softWrap = false)
+            }
         }
         if (loc is Location.File) TextButton(onClick = model::startCompare) { Text("مقارنة مع ملف آخر…", maxLines = 1, softWrap = false) }
         // الملف المحلي خارج git: لا سجلّ له

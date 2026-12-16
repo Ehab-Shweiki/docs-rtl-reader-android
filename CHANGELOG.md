@@ -6,6 +6,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.34 The file's menu: icons, groups, and the same names
+
+- **Icons in the file's ⋮ menu**, the same as elsewhere in the app, at the far left of each item in
+  Arabic.
+- **The menu in groups**, the frequent first: the view, the file, the notes, the path and links,
+  the repository. The comparison's layout and the notes shown open a page of the same menu, their
+  value under their name.
+- **The same names**: *View text diff* and *View rendered* switch a comparison, as *View source* and
+  *View rendered* a file.
+- The desktop's bar gets the same switches, in place.
+
 ### P4.33 The repository's own site, and a path with its repository
 
 - ***Open on GitHub* follows the repository's site** and is named after it: *Open on GitLab*,

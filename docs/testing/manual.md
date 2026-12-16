@@ -1057,3 +1057,15 @@ On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.33.
 | MT-528 | The same with a repository from bitbucket.org and one from codeberg.org | *فتح على Bitbucket* and *فتح على Codeberg*, each opening the folder, the file and the commit there | not run |
 | MT-529 | In any repository: ⋮ → *Copy path* on a file, a long press on a file → *Copy path*, then paste | The repository's name first, then the path (`handbook/docs/guide.md`) | not run |
 | MT-530 | Desktop: a GitLab repository; the ↗ button in the bar (its tooltip), Ctrl+Shift+G, right click a file → *نسخ المسار* | *فتح على GitLab (Ctrl+Shift+G)*, opening the shown page; the path pasted with the repository's name first | not run |
+
+## The file's menu: icons, groups, and the same names (P4.34)
+
+On a phone in Arabic, and the last case on the desktop ([report](reports/2026-12-16-p4.34.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-531 | Open a Markdown file, ⋮ | Each item with an icon at its far left; groups divided by lines: the view, the file, the notes, the path and links, the repository; *الإعدادات* last | not run |
+| MT-532 | Compare two versions of a Markdown file, ⋮ → *عرض فروق النص*, then ⋮ → *عرض المنسّق*; Back | The text diff, then the rendered comparison; Back leaves the comparison (no step for the switch) | not run |
+| MT-533 | In the comparison, ⋮ → *شكل المقارنة* (its value under it) → *جنباً إلى جنب* | The menu shows the layouts and a row back; the choice closes it and the comparison is side by side; the next ⋮ opens on the main page | not run |
+| MT-534 | ⋮ → *الملاحظات المعروضة* → *السابقة* | The value under the item is *السابقة*; the notes drawn follow it | not run |
+| MT-535 | Desktop: a Markdown comparison, *عرض فروق النص* then *عرض المنسّق*; a Markdown file, *عرض المصدر*; Alt+← | Each switches in place; *شكل المقارنة* is hidden for the text diff; Back goes to the place before | not run |

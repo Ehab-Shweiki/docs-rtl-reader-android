@@ -116,10 +116,10 @@
     <string name="compare_previous">مقارنة مع السابقة</string>
     <string name="compare_current">مقارنة مع الحالية</string>
     <string name="view_changes">الملفات المتغيّرة</string>
-    <string name="rendered">منسّق</string>
-    <string name="text_diff">مقارنة نصية</string>
+    <!-- الاسمان موحّدان للتبديل في المقارنة (P4.34) -->
+    <string name="view_text_diff">عرض فروق النص</string>
     <string name="view_source">عرض المصدر</string>
-    <string name="view_rendered">عرض منسّق</string>
+    <string name="view_rendered">عرض المنسّق</string>
     <string name="direction">اتجاه النص</string>
     <string name="dir_auto">تلقائي</string>
     <string name="dir_rtl">من اليمين لليسار</string>

@@ -844,6 +844,13 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         moved()
     }
 
+    /** يبدّل المعروض في مكانه دون موضع جديد في الرجوع، كالتبديل بين المنسّق والنص (P4.34). */
+    fun replace(location: Location) {
+        val t = tab ?: return navigate(location)
+        workspace = workspace.update(t.id) { it.replace(location) }
+        moved()
+    }
+
     /** يفتح موضعاً في تبويب جديد بعد المعروض (Ctrl+نقرة، أو + في شريط التبويبات). */
     fun openInNewTab(location: Location) {
         workspace = workspace.open(Tab.new(newTabId(), location))

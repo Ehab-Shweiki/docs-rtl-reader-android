@@ -37,6 +37,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.VerticalSplit
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.ehabshweiki.docsreader.core.NoteFilter
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.FormatTextdirectionLToR
@@ -159,6 +178,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     var sinceRead by remember(loc) { mutableStateOf<ReadMark?>(null) }
     var picker by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
+    val openSettings = LocalOpenSettings.current
     var dirMenu by remember { mutableStateOf(false) }
     val labels = remember { ViewerRequests.labels(context) }
     // النسخة المعروضة فعلاً: التعليق يُربط بها (commit محدَّد) لا باسم الفرع
@@ -525,119 +546,126 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                     }
                 }
             }
+            // قائمة ⋮ للملف (P4.34): لكل عنصر رمزه الذي في بقية التطبيق، في آخر سطره (أقصى اليسار بالعربية)؛
+            // والعناصر في مجموعات، الأكثر استعمالاً أولاً، والاختيارات الطويلة (شكل المقارنة، الملاحظات
+            // المعروضة) في صفحة فرعية من القائمة نفسها
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
+                IconButton(onClick = { menuPage = MenuPage.MAIN; menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.refresh_repo)) },
-                        enabled = !fetching,
-                        onClick = { menu = false; vm.fetch(repo.id) },
-                    )
-                    when (loc) {
-                        is Location.File -> {
-                            if (isMarkdown) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(if (loc.asSource) R.string.view_rendered else R.string.view_source)) },
-                                    onClick = { menu = false; vm.replace(loc.copy(asSource = !loc.asSource)) },
-                                )
-                            }
-                            if (findable && !isLocal) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
-                            }
+                    fun close() { menu = false }
+                    val s = env.state.settings
+                    when (menuPage) {
+                    MenuPage.LAYOUT -> {
+                        SubMenuHeader(stringResource(R.string.diff_layout)) { menuPage = MenuPage.MAIN }
+                        for ((value, label) in DIFF_LAYOUTS) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(if (panelOn) R.string.hide_files_tree else R.string.show_files_tree)) },
-                                onClick = { menu = false; togglePanel() },
+                                text = { Text(stringResource(label)) },
+                                leadingIcon = { RadioButton(selected = s.diffLayout == value, onClick = null) },
+                                onClick = { close(); vm.updateSettings { it.copy(diffLayout = value) } },
                             )
-                            if (isLocal) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.delete_local_file)) }, onClick = { menu = false; deleteLocal = true })
-                            }
                         }
-                        is Location.Diff -> {
-                            if (findable) DropdownMenuItem(text = { Text(stringResource(R.string.find_in_file)) }, onClick = { menu = false; findOpen = true; findFocus = true })
-                            if (!localNew) DropdownMenuItem(text = { Text(stringResource(R.string.compare_with)) }, onClick = { menu = false; picker = true })
-                            if (loc.files) DropdownMenuItem(text = { Text(stringResource(R.string.swap_sides)) }, onClick = { menu = false; vm.swapCompare(loc) })
-                            if (isMarkdown) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(if (loc.asText) R.string.rendered else R.string.text_diff)) },
-                                    onClick = { menu = false; vm.replace(loc.copy(asText = !loc.asText)) },
-                                )
-                            }
-                            // شكل المقارنة يُختار هنا دون الخروج إلى الإعدادات، ويبقى لكل المقارنات (والإبراز بالكلمات في الإعدادات)
+                        // الموحّدة في السطر أو تحته (P4.29): لا معنى لها إن كانت جنباً إلى جنب دائماً
+                        if (s.diffLayout != DiffLayout.SIDE_BY_SIDE) {
                             HorizontalDivider()
-                            DropdownMenuItem(text = { Text(stringResource(R.string.diff_layout), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
-                            for ((value, label) in DIFF_LAYOUTS) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.diff_inline), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+                            for ((value, label) in DIFF_INLINES) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(label)) },
-                                    leadingIcon = { RadioButton(selected = env.state.settings.diffLayout == value, onClick = null) },
-                                    onClick = { menu = false; vm.updateSettings { it.copy(diffLayout = value) } },
-                                )
-                            }
-                            // الموحّدة في السطر أو تحته (P4.29): لا معنى لها إن كانت جنباً إلى جنب دائماً
-                            if (env.state.settings.diffLayout != DiffLayout.SIDE_BY_SIDE) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.diff_inline), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
-                                for ((value, label) in DIFF_INLINES) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(label)) },
-                                        leadingIcon = { RadioButton(selected = env.state.settings.diffInline == value, onClick = null) },
-                                        onClick = { menu = false; vm.updateSettings { it.copy(diffInline = value) } },
-                                    )
-                                }
-                            }
-                            HorizontalDivider()
-                            if (loc.files) {
-                                // كل ملف من الجهتين يُفتح وحده بنسخته
-                                for ((p, r) in listOf(path to loc.rev, (loc.basePath ?: path) to loc.baseRev)) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.open_file_named, sideLabel(p, r))) },
-                                        onClick = { menu = false; vm.navigate(sideFile(repo.id, p, r, repo.branch)) },
-                                    )
-                                }
-                            } else {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.view_version)) },
-                                    onClick = { menu = false; vm.navigate(Location.File(repo.id, path, loc.rev)) },
-                                )
-                            }
-                            if (!localNew) DropdownMenuItem(text = { Text(stringResource(R.string.file_history)) }, onClick = { menu = false; vm.navigate(Location.History(repo.id, path, loc.rev)) })
-                            if (changesPanel) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(if (panelOn) R.string.hide_files_panel else R.string.show_files_panel)) },
-                                    onClick = { menu = false; togglePanel() },
+                                    leadingIcon = { RadioButton(selected = s.diffInline == value, onClick = null) },
+                                    onClick = { close(); vm.updateSettings { it.copy(diffInline = value) } },
                                 )
                             }
                         }
-                        else -> Unit
                     }
-                    if (commentable) {
-                        // الملاحظات السريعة: أيها يُرسم، وكلها في لوحة
-                        HorizontalDivider()
-                        DropdownMenuItem(text = { Text(stringResource(R.string.notes_shown), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+                    MenuPage.NOTES -> {
+                        SubMenuHeader(stringResource(R.string.notes_shown)) { menuPage = MenuPage.MAIN }
                         for ((value, label) in NOTE_FILTERS) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(label)) },
                                 leadingIcon = { RadioButton(selected = noteFilter == value, onClick = null) },
-                                onClick = { menu = false; vm.updateSettings { it.copy(noteFilter = value) } },
+                                onClick = { close(); vm.updateSettings { it.copy(noteFilter = value) } },
                             )
                         }
-                        if (fileNotes.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.notes_of_file, fileNotes.size)) },
-                                onClick = { menu = false; ui.tappedComments = emptyList(); allNotesOpen = true },
-                            )
-                        }
-                        HorizontalDivider()
                     }
-                    if (canExport) DropdownMenuItem(text = { Text(stringResource(R.string.export_page)) }, onClick = { menu = false; exportAsk = true })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; vm.copyPath(repo.id, path) })
+                    MenuPage.MAIN -> {
+                    // ── العرض: ما يُبدَّل كثيراً
+                    when (loc) {
+                        is Location.File -> {
+                            if (isMarkdown) {
+                                FileMenuItem(
+                                    stringResource(if (loc.asSource) R.string.view_rendered else R.string.view_source),
+                                    if (loc.asSource) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.Code,
+                                ) { close(); vm.replace(loc.copy(asSource = !loc.asSource)) }
+                            }
+                            if (findable && !isLocal) {
+                                FileMenuItem(stringResource(R.string.file_history), Icons.Filled.History) { close(); vm.navigate(Location.History(repo.id, path, loc.rev)) }
+                            }
+                            FileMenuItem(stringResource(if (panelOn) R.string.hide_files_tree else R.string.show_files_tree), Icons.Outlined.AccountTree) { close(); togglePanel() }
+                        }
+                        is Location.Diff -> {
+                            // الاسمان موحّدان: «عرض فروق النص» و«عرض المنسّق»
+                            if (isMarkdown) {
+                                FileMenuItem(
+                                    stringResource(if (loc.asText) R.string.view_rendered else R.string.view_text_diff),
+                                    if (loc.asText) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.Code,
+                                ) { close(); vm.replace(loc.copy(asText = !loc.asText)) }
+                            }
+                            val layout = stringResource(DIFF_LAYOUTS.first { it.first == s.diffLayout }.second) +
+                                (if (s.diffLayout != DiffLayout.SIDE_BY_SIDE) " · " + stringResource(DIFF_INLINES.first { it.first == s.diffInline }.second) else "")
+                            SubMenuItem(stringResource(R.string.diff_layout), layout, Icons.Outlined.VerticalSplit) { menuPage = MenuPage.LAYOUT }
+                            if (findable) FileMenuItem(stringResource(R.string.find_in_file), Icons.Filled.Search) { close(); findOpen = true; findFocus = true }
+                            if (!localNew) FileMenuItem(stringResource(R.string.compare_with), Icons.AutoMirrored.Filled.CompareArrows) { close(); picker = true }
+                            if (loc.files) FileMenuItem(stringResource(R.string.swap_sides), Icons.Filled.SwapHoriz) { close(); vm.swapCompare(loc) }
+                            HorizontalDivider()
+                            // ── الملف وسجلّه
+                            if (loc.files) {
+                                // كل ملف من الجهتين يُفتح وحده بنسخته
+                                for ((p, r) in listOf(path to loc.rev, (loc.basePath ?: path) to loc.baseRev)) {
+                                    FileMenuItem(stringResource(R.string.open_file_named, sideLabel(p, r)), Icons.AutoMirrored.Filled.InsertDriveFile) {
+                                        close(); vm.navigate(sideFile(repo.id, p, r, repo.branch))
+                                    }
+                                }
+                            } else {
+                                FileMenuItem(stringResource(R.string.view_version), Icons.AutoMirrored.Filled.InsertDriveFile) { close(); vm.navigate(Location.File(repo.id, path, loc.rev)) }
+                            }
+                            if (!localNew) FileMenuItem(stringResource(R.string.file_history), Icons.Filled.History) { close(); vm.navigate(Location.History(repo.id, path, loc.rev)) }
+                            if (changesPanel) {
+                                FileMenuItem(stringResource(if (panelOn) R.string.hide_files_panel else R.string.show_files_panel), Icons.AutoMirrored.Filled.List) { close(); togglePanel() }
+                            }
+                        }
+                        else -> Unit
+                    }
+                    // ── الملاحظات السريعة: كلها في لوحة، وأيها يُرسم في صفحة فرعية
+                    if (commentable) {
+                        HorizontalDivider()
+                        if (fileNotes.isNotEmpty()) {
+                            FileMenuItem(stringResource(R.string.notes_of_file, fileNotes.size), Icons.AutoMirrored.Outlined.StickyNote2) {
+                                close(); ui.tappedComments = emptyList(); allNotesOpen = true
+                            }
+                        }
+                        SubMenuItem(stringResource(R.string.notes_shown), stringResource(NOTE_FILTERS_SHORT_LABELS.getValue(noteFilter)), Icons.Filled.FilterList) { menuPage = MenuPage.NOTES }
+                    }
+                    // ── المسار والرابط والتصدير
+                    HorizontalDivider()
+                    FileMenuItem(stringResource(R.string.copy_path), Icons.Outlined.ContentCopy) { close(); vm.copyPath(repo.id, path) }
                     // الملف بنسخته وسطوره، أو المقارنة على ملفها، على موقع المستودع وباسمه (P4.28، P4.33)
                     val site = vm.site(repo)
                     if (site != null) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.open_on_site, site.name)) }, onClick = { menu = false; vm.openOnWeb(repo, loc) })
+                        FileMenuItem(stringResource(R.string.open_on_site, site.name), Icons.AutoMirrored.Filled.OpenInNew) { close(); vm.openOnWeb(repo, loc) }
                     }
                     site?.let { WebLinks.file(it, rev ?: repo.branch, path) }?.takeIf { !isLocal && !localNew }?.let { url ->
-                        DropdownMenuItem(text = { Text(stringResource(R.string.share_link)) }, onClick = { menu = false; share(context, url) })
+                        FileMenuItem(stringResource(R.string.share_link), Icons.Filled.Share) { close(); share(context, url) }
                     }
-                    SettingsMenuItem { menu = false }
+                    if (canExport) FileMenuItem(stringResource(R.string.export_page), Icons.Filled.SaveAlt) { close(); exportAsk = true }
+                    // ── المستودع والإعدادات
+                    HorizontalDivider()
+                    FileMenuItem(stringResource(R.string.refresh_repo), Icons.Filled.Refresh, enabled = !fetching) { close(); vm.fetch(repo.id) }
+                    if (loc is Location.File && isLocal) {
+                        FileMenuItem(stringResource(R.string.delete_local_file), Icons.Outlined.Delete) { close(); deleteLocal = true }
+                    }
+                    FileMenuItem(stringResource(R.string.settings), Icons.Outlined.Settings) { close(); openSettings() }
+                    }
+                    }
                 }
             }
         },
@@ -1248,3 +1276,49 @@ private fun share(context: Context, url: String) {
     context.startActivity(Intent.createChooser(send, null))
 }
 
+/** صفحات قائمة ⋮ للملف: الرئيسية، وشكل المقارنة، والملاحظات المعروضة (P4.34). */
+private enum class MenuPage { MAIN, LAYOUT, NOTES }
+
+/** عنصر في قائمة ⋮ للملف: رمزه في آخر السطر، أي أقصى اليسار في الواجهة العربية (P4.34). */
+@Composable
+private fun FileMenuItem(text: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(text) }, trailingIcon = { Icon(icon, null) }, enabled = enabled, onClick = onClick)
+}
+
+/** عنصر يفتح صفحة فرعية من القائمة: عنوانه وتحته القيمة المختارة، ورمزه ثم سهم الدخول. */
+@Composable
+private fun SubMenuItem(title: String, value: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(title)
+                Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(18.dp))
+                Icon(icon, null)
+            }
+        },
+        onClick = onClick,
+    )
+}
+
+/** رأس الصفحة الفرعية: الرجوع إلى القائمة الرئيسية، وعنوانها. */
+@Composable
+private fun SubMenuHeader(title: String, onBack: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(title, style = MaterialTheme.typography.titleSmall) },
+        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) },
+        onClick = onBack,
+    )
+    HorizontalDivider()
+}
+
+/** أسماء قصيرة للملاحظات المعروضة، تحت عنوانها في القائمة. */
+private val NOTE_FILTERS_SHORT_LABELS = mapOf(
+    NoteFilter.CURRENT to R.string.notes_current_short,
+    NoteFilter.PREVIOUS to R.string.notes_previous_short,
+    NoteFilter.BOTH to R.string.notes_both,
+)

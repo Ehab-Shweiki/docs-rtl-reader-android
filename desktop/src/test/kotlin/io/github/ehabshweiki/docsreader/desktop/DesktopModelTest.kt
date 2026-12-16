@@ -395,6 +395,28 @@ class DesktopModelTest {
     }
 
     @Test
+    fun theTextDiffAndTheRenderedViewSwapInPlaceWithoutAStepBack() {
+        val m = added()
+        val id = m.selectedId!!
+        val diff = Location.Diff(id, "README.md", commits[1], baseRev = commits[0])
+        m.navigate(diff)
+        val steps = m.tab!!.entries.size
+        fun kind() = DesktopRequests.build(m.state, m.selected!!, m.repoForId(id)!!, m.location!!)!!.json["kind"]!!.jsonPrimitive.content
+        assertEquals("mdDiff", kind())
+        // «عرض فروق النص» ثم «عرض المنسّق» (P4.34): المعروض نفسه، ولا خطوة جديدة في الرجوع
+        m.replace(diff.copy(asText = true))
+        assertEquals(steps, m.tab!!.entries.size)
+        assertEquals("codeDiff", kind())
+        m.replace(diff)
+        assertEquals("mdDiff", kind())
+        // والملف: «عرض المصدر» في مكانه
+        m.navigate(Location.File(id, "README.md"))
+        m.replace(Location.File(id, "README.md", asSource = true))
+        assertEquals(steps + 1, m.tab!!.entries.size)
+        assertEquals("code", kind())
+    }
+
+    @Test
     fun aQuickNoteIsWrittenOnSeveralPhrasesFollowedToANewerVersionEditedAndDeleted() {
         val m = added()
         val id = m.selectedId!!
