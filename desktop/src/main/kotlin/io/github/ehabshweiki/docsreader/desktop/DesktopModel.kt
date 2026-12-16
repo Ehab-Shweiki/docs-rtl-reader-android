@@ -44,6 +44,9 @@ import io.github.ehabshweiki.docsreader.core.RepoSort
 import io.github.ehabshweiki.docsreader.core.RepoSorting
 import io.github.ehabshweiki.docsreader.core.RepoStorage
 import io.github.ehabshweiki.docsreader.core.StateStore
+import io.github.ehabshweiki.docsreader.core.TableWidths
+import io.github.ehabshweiki.docsreader.core.TextDirection
+import io.github.ehabshweiki.docsreader.core.ViewerRequests
 import io.github.ehabshweiki.docsreader.core.Tab
 import io.github.ehabshweiki.docsreader.core.TreeEntry
 import io.github.ehabshweiki.docsreader.core.TreeFile
@@ -66,6 +69,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -1376,13 +1381,105 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         (location as? Location.Diff)?.let { FileCompare.swap(it, entry.branch) }?.let(::navigate)
     }
 
-    /** موضع التمرير يُحفظ في التبويب، فيعود إليه الرجوع. */
+    /**
+     * رسائل العارض التي تخصّ النموذج: موضع التمرير يُحفظ في التبويب فيعود إليه الرجوع؛ وعروض أعمدة جدول
+     * غيّرها المستخدم تُحفظ للملف (P5.9)؛ ورابط إلى عنوان غير موجود في الملف يُقال، كما في أندرويد.
+     */
     override fun onMessage(message: JsonObject) {
-        if (message["type"]?.jsonPrimitive?.contentOrNull == "scroll") {
-            val y = message["y"]?.jsonPrimitive?.intOrNull ?: return
-            val t = tab ?: return
-            workspace = workspace.update(t.id) { it.withScroll(y) }
+        when (message["type"]?.jsonPrimitive?.contentOrNull) {
+            "scroll" -> {
+                val y = message["y"]?.jsonPrimitive?.intOrNull ?: return
+                val t = tab ?: return
+                workspace = workspace.update(t.id) { it.withScroll(y) }
+            }
+            "tableWidths" -> {
+                val repoId = location?.repoId ?: return
+                val path = message["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val key = message["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val widths = (message["widths"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.floatOrNull }
+                if (path.isNotEmpty()) update { TableWidths.set(it, repoId, path, key, widths, System.currentTimeMillis()) }
+            }
+            "brokenAnchor" -> message["anchor"]?.jsonPrimitive?.contentOrNull?.let { this.message = "العنوان غير موجود: #$it" }
         }
+    }
+
+    // ───── أدوات الملف المفتوح (P5.9) ─────
+
+    /** ما يُقارن به الملف المفتوح من «مقارنة مع…»: آخر قراءة له، والفروع، وسجلّه. */
+    data class CompareChoices(val path: String, val rev: String?, val lastRead: ReadMark?, val branches: List<String>, val history: List<FileCommit>)
+
+    /** الملف المفتوح بنسخته: في عرضه، أو الجهة الجديدة من مقارنة. null لملف محلي أو لغير ملف. */
+    private fun shownVersion(): Pair<String, String?>? = when (val l = location) {
+        is Location.File -> if (l.local) null else l.path to l.rev
+        is Location.Diff -> if (l.localNew) null else l.path to l.rev
+        else -> null
+    }
+
+    /**
+     * خيارات «مقارنة مع…» كما في أندرويد: آخر قراءة إن وُجدت، والفروع (غير الحالي، إلا لنسخة قديمة)، وآخر
+     * 200 commit مسّت الملف.
+     */
+    suspend fun compareChoices(): CompareChoices? {
+        val entry = selected ?: return null
+        val (path, rev) = shownVersion() ?: return null
+        val repo = repoForId(entry.id) ?: return null
+        val mark = state.readMarks[AppState.fileKey(entry.id, path)]
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                CompareChoices(path, rev, mark, repo.branches().filter { it != entry.branch || rev != null }, repo.fileHistory(rev ?: entry.branch, path, 200))
+            }.getOrNull()
+        }
+    }
+
+    /**
+     * الملف المفتوح بنسخته مقارنةً بـ [basePath] في [baseRev]، وعنوان الأصل [label]. المقارنة المفتوحة تُستبدل
+     * بلا خطوة رجوع، وبشكلها (فروق النص أو المنسّق)؛ والملف يُفتح مقارنةً في خطوة جديدة.
+     */
+    fun compareAgainst(baseRev: String, basePath: String, label: String) {
+        val entry = selected ?: return
+        val (path, rev) = shownVersion() ?: return
+        val target = Location.Diff(entry.id, path, rev, baseRev = baseRev, basePath = basePath, baseLabel = label)
+        val l = location
+        if (l is Location.Diff) replace(target.copy(asText = l.asText)) else navigate(target)
+    }
+
+    /** اسم الأصل لـ commit من سجلّ الملف في «مقارنة مع…»، كما في أندرويد. */
+    fun commitLabel(fc: FileCommit): String = fc.commit.shortId + " " + fc.commit.shortMessage.take(40)
+
+    /** اتجاه الملف المعروض كما حُفظ له، أو الافتراضي من الإعدادات. */
+    fun fileDirection(): TextDirection? {
+        val (repoId, path) = shownPathOf() ?: return null
+        return ViewerRequests.direction(state, repoId, path)
+    }
+
+    /** مستودع الملف المعروض ومساره، في عرضه أو في مقارنة. */
+    private fun shownPathOf(): Pair<String, String>? = when (val l = location) {
+        is Location.File -> l.repoId to l.path
+        is Location.Diff -> l.repoId to l.path
+        else -> null
+    }
+
+    /** اتجاه هذا الملف وحده (P5.9)؛ الافتراضي يُنسى فيتبع الإعدادات. يُعاد العرض به. */
+    fun setFileDirection(dir: TextDirection) {
+        val (repoId, path) = shownPathOf() ?: return
+        val key = AppState.fileKey(repoId, path)
+        update { it.copy(directions = if (dir == it.settings.defaultDirection) it.directions - key else it.directions + (key to dir)) }
+        revision++
+    }
+
+    /**
+     * شريط المسار (P5.9): مجلد من أجزاء مسار الملف المعروض يُفتح في قائمة الشريط الجانبي، ([dir] فارغ للجذر).
+     */
+    fun showFolder(dir: String) {
+        github.pane = DesktopGitHub.Pane.FILES
+        if (treeMode) setTreeMode(false)
+        goTo(dir)
+    }
+
+    /** يبدأ مقارنة ملفين من القائمة أو الشجرة (P5.9): [path] جهة، والملف الذي يُنقر بعده الجهة الأخرى. */
+    fun startCompareFrom(path: String, local: Boolean = false) {
+        val entry = selected ?: return
+        comparing = CompareSide(entry.id, path, local = local)
     }
 
     /**

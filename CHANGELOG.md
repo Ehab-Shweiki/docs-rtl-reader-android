@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.9 The desktop app: the open file
+
+- **Compare with…** the last read version, a branch or any commit of the file, besides another
+  file.
+- **One file's direction**, as on the phone.
+- **Table widths kept per file**, and the factor of a wide table chosen in the settings.
+- **The path bar**: a click opens a folder, a right click copies the path up to it.
+- **A link to a missing heading** says so.
+- **Two files compared from the list or the tree.**
+
 ### P5.8 The desktop app: repositories
 
 - **A branch or a shallow copy when adding**, and **the branch switched** from the repository's

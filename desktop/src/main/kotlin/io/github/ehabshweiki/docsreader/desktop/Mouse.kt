@@ -124,6 +124,8 @@ fun fileMenu(model: DesktopModel, path: String, isDir: Boolean, local: Boolean =
         if (model.location is io.github.ehabshweiki.docsreader.core.Location.File && model.comparing == null) {
             add(ContextMenuItem("مقارنة الملف المفتوح به") { model.compareWith(path, local) })
         }
+        // مقارنة ملفين تبدأ من القائمة أو الشجرة (P5.9): هذا جهة، والملف الذي يُنقر بعده الجهة الأخرى
+        if (model.comparing == null) add(ContextMenuItem("مقارنة بملف آخر…") { model.startCompareFrom(path, local) })
     }
     // سجلّ المجلد في الشريط الجانبي (P5.7)
     if (isDir && !local) add(ContextMenuItem("سجلّ المجلد") { model.commits.openLogLater(path) })
@@ -184,7 +186,8 @@ fun ShortcutsDialog(onClose: () -> Unit) {
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 listOf(
-                    "النقر الأيمن على ملف أو مجلد أو مستودع أو تبويب أو commit في السجلّ، أو على رابط في العارض: قائمة أفعاله.",
+                    "النقر الأيمن على ملف أو مجلد أو مستودع أو مجلد مستودعات أو تبويب أو commit في السجلّ، أو على رابط في العارض: قائمة أفعاله.",
+                    "شريط المسار فوق العارض: نقرة على جزء تفتح مجلده، ونقرة يمنى تنسخ المسار حتى هناك.",
                     "Ctrl+نقرة على ملف أو رابط، أو نقرة بالزر الأوسط على رابط: في تبويب جديد.",
                     "اسحب الحدّ بين الشريط الجانبي والعارض، أو بين العارض ولوحة السجلّ أو التعليق أو الملاحظات، لتغيير عرضها. يبقى العرض كما تُرك، وكذلك حجم النافذة.",
                     "في العارض: F3 وShift+F3 بين نتائج البحث، وEscape يغلقه.",

@@ -242,6 +242,73 @@ class DesktopModelTest {
     }
 
     @Test
+    fun theOpenFileIsComparedWithAVersionHasItsOwnDirectionAndTableWidthsAndItsPathOpensFolders() {
+        source.checkout().setCreateBranch(true).setName("draft").call()
+        write("README.md", "# أهلاً\n\nمسودة.\n")
+        commit("draft")
+        source.checkout().setName("main").call()
+        val m = added()
+        val id = m.selectedId!!
+        m.open("README.md")
+        // «مقارنة مع…»: آخر قراءة، والفرع الآخر، وسجلّ الملف
+        m.updateState { io.github.ehabshweiki.docsreader.core.FileHistory.markRead(it, id, "README.md", commits[0], "blob", 5_000) }
+        val choices = runBlocking { m.compareChoices() }!!
+        assertEquals(commits[0], choices.lastRead!!.commit)
+        assertEquals(listOf("draft"), choices.branches)
+        assertEquals(listOf(commits[1], commits[0]), choices.history.map { it.commit.id })
+        // commit من السجلّ: مقارنة في خطوة جديدة، والأصل باسمه
+        m.compareAgainst(commits[0], "README.md", m.commitLabel(choices.history[1]))
+        val diff = m.location as Location.Diff
+        assertEquals(Triple("README.md", commits[0], "README.md"), Triple(diff.path, diff.baseRev, diff.basePath))
+        assertEquals(commits[0].take(7) + " one", diff.baseLabel)
+        assertTrue(m.tab!!.canGoBack)
+        // من المقارنة إلى فرع: تُستبدل بلا خطوة، وبشكلها
+        m.replace(diff.copy(asText = true))
+        m.compareAgainst("draft", "README.md", "draft")
+        val onBranch = m.location as Location.Diff
+        assertEquals("draft" to true, onBranch.baseRev to onBranch.asText)
+        m.back()
+        assertEquals(Location.File(id, "README.md"), m.location)
+
+        // الاتجاه لهذا الملف وحده، والافتراضي ينساه
+        val key = io.github.ehabshweiki.docsreader.core.AppState.fileKey(id, "README.md")
+        val before = m.revision
+        m.setFileDirection(io.github.ehabshweiki.docsreader.core.TextDirection.LTR)
+        assertEquals(io.github.ehabshweiki.docsreader.core.TextDirection.LTR, m.fileDirection())
+        assertTrue(m.revision > before)
+        m.setFileDirection(m.state.settings.defaultDirection)
+        assertNull(m.state.directions[key])
+
+        // عروض أعمدة جدول من العارض تُحفظ للملف وتبقى بعد إعادة الفتح؛ ورابط إلى عنوان مفقود يُقال
+        m.onMessage(buildJsonObject {
+            put("type", "tableWidths")
+            put("path", "README.md")
+            put("key", "v0")
+            put("widths", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(12.5), kotlinx.serialization.json.JsonNull)))
+        })
+        assertEquals(mapOf("v0" to listOf(12.5f, null)), io.github.ehabshweiki.docsreader.core.TableWidths.of(DesktopModel(base).state, id, "README.md"))
+        m.onMessage(buildJsonObject { put("type", "brokenAnchor"); put("anchor", "ليس-هنا") })
+        assertEquals("العنوان غير موجود: #ليس-هنا", m.message)
+        assertEquals(2.25f to 1.25f, stepFactor(2f, 1) to stepFactor(1.25f, -1))
+        assertEquals(2f, stepFactor(2.1f, -1))
+
+        // شريط المسار: جزء يفتح مجلده في القائمة
+        m.open("docs/guide.md")
+        m.showFolder("docs")
+        assertEquals("docs", m.dir)
+        assertEquals(DesktopGitHub.Pane.FILES, m.github.paneFor(m.selected!!))
+        assertEquals(listOf("guide.md"), m.entries.map { it.name })
+
+        // مقارنة ملفين تبدأ من القائمة: الأول جهة جديدة، والمنقور بعده أصل
+        m.startCompareFrom("docs/guide.md")
+        m.showFolder("")
+        m.enter(m.entries.single { it.name == "README.md" })
+        val two = m.location as Location.Diff
+        assertEquals("docs/guide.md" to "README.md", two.path to two.basePath)
+        assertNull(m.comparing)
+    }
+
+    @Test
     fun aBranchOrAShallowCloneIsChosenWhenAddingAndRepositoriesAreSortedFoldedUpdatedAndMeasured() {
         // فرع ثانٍ في المصدر، فيه ملف ليس في main
         source.checkout().setCreateBranch(true).setName("draft").call()

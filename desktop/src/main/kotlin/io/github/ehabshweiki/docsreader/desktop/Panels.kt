@@ -357,6 +357,16 @@ private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
 }
 
+/** مضاعفات عرض الجدول المتاحة، كمنزلق أندرويد. */
+internal val TABLE_FACTORS = listOf(1.25f, 1.5f, 1.75f, 2f, 2.25f, 2.5f, 2.75f, 3f)
+
+private fun factorText(f: Float): String = String.format(Locale.ROOT, "%.2f", f).trimEnd('0').trimEnd('.')
+
+/** المضاعف التالي أو السابق في [TABLE_FACTORS]؛ قيمة بينها تذهب إلى أقرب جار في الاتجاه المطلوب. */
+internal fun stepFactor(f: Float, step: Int): Float =
+    if (step > 0) TABLE_FACTORS.firstOrNull { it > f + 0.01f } ?: TABLE_FACTORS.last()
+    else TABLE_FACTORS.lastOrNull { it < f - 0.01f } ?: TABLE_FACTORS.first()
+
 /** التبويب المعروض في الإعدادات، يبقى بين فتحها مرة وأخرى ما دام التطبيق يعمل. */
 private var settingsTab by mutableStateOf(0)
 
@@ -412,7 +422,20 @@ private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) ->
         TextButton(onClick = { onChange { it.copy(lineHeight = ((it.lineHeight * 10).roundToInt() + 1).coerceAtMost(24) / 10f) } }) { Text("+") }
     }
     Switched("التفاف أسطر الشيفرة", settings.wrapCode) { c -> onChange { it.copy(wrapCode = c) } }
-    Choice("الجداول العريضة", settings.tableFit, listOf(TableFit.SCREEN to "بعرض الصفحة", TableFit.FACTOR to "×${settings.tableFactor}", TableFit.OFF to "تمرير أفقي")) { v -> onChange { it.copy(tableFit = v) } }
+    Choice("الجداول العريضة", settings.tableFit, listOf(TableFit.SCREEN to "بعرض الصفحة", TableFit.FACTOR to "بمضاعف للصفحة", TableFit.OFF to "تمرير أفقي")) { v -> onChange { it.copy(tableFit = v) } }
+    // المضاعف نفسه يُختار (P5.9)، كمنزلق أندرويد: من 1.25 إلى 3 بخطوة ربع
+    if (settings.tableFit == TableFit.FACTOR) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("عرض الجدول: ×${factorText(settings.tableFactor)} من عرض الصفحة", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = { onChange { it.copy(tableFactor = stepFactor(it.tableFactor, -1)) } }, enabled = settings.tableFactor > TABLE_FACTORS.first()) { Text("−") }
+            TextButton(onClick = { onChange { it.copy(tableFactor = stepFactor(it.tableFactor, 1)) } }, enabled = settings.tableFactor < TABLE_FACTORS.last()) { Text("+") }
+        }
+    }
+    Text(
+        "عرض عمود بعينه يُغيَّر من الجدول نفسه، ويبقى لذلك الملف.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     SectionTitle("المقارنة")
     Choice("شكل المقارنة", settings.diffLayout, DIFF_LAYOUTS) { v -> onChange { it.copy(diffLayout = v) } }

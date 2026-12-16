@@ -176,6 +176,8 @@ class ViewerUi {
     var error by mutableStateOf<String?>(null)
     var stats by mutableStateOf<DiffStats?>(null)
     var dir by mutableStateOf<String?>(null)
+    /** «frontmatter» إن حدّد الملف اتجاهه بنفسه (dir:)، فلا يُغيَّر من القائمة. */
+    var dirSource by mutableStateOf<String?>(null)
 
     /** شكل المقارنة كما رُسمت («inline» أو «split»)، وnull لغير المقارنة: يبدأ به خيار التصدير. */
     var layout by mutableStateOf<String?>(null)
@@ -478,6 +480,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 ui.loading = false
                 ui.error = null
                 ui.dir = msg["dir"]?.jsonPrimitive?.contentOrNull
+                ui.dirSource = msg["dirSource"]?.jsonPrimitive?.contentOrNull
                 ui.stats = (msg["stats"] as? JsonObject)?.let { s ->
                     fun n(k: String) = s[k]?.jsonPrimitive?.intOrNull ?: 0
                     DiffStats(n("added"), n("removed"), n("modified"))

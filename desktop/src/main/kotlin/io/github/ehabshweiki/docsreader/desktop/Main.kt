@@ -483,6 +483,8 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                         },
                         commentMode = viewer.ui.commentMode,
                         onComment = ::toggleComment,
+                        shownDir = viewer.ui.dir,
+                        dirFromFile = viewer.ui.dirSource == "frontmatter",
                     )
                     Banners(model)
                     if (viewer.ui.findOpen && model.location != null) {
@@ -715,9 +717,13 @@ private fun ViewerBar(
     onAllNotes: () -> Unit,
     commentMode: Boolean,
     onComment: () -> Unit,
+    shownDir: String?,
+    dirFromFile: Boolean,
 ) {
     val loc = model.location ?: return
     val scope = rememberCoroutineScope()
+    var compareOpen by remember { mutableStateOf(false) }
+    if (compareOpen) CompareWithDialog(model) { compareOpen = false }
     // جهتا المقارنة لزرّي النسخة القديمة والجديدة: قراءة من git خارج خيط الواجهة
     val sides by produceState<Pair<Location.File?, Location.File?>>(null to null, loc) {
         value = (loc as? Location.Diff)?.let { d -> withContext(Dispatchers.IO) { model.compareSides(d) } } ?: (null to null)
@@ -771,7 +777,14 @@ private fun ViewerBar(
                 Text(if (loc.asSource) "عرض المنسّق" else "عرض المصدر", maxLines = 1, softWrap = false)
             }
         }
-        if (loc is Location.File) TextButton(onClick = model::startCompare) { Text("مقارنة مع ملف آخر…", maxLines = 1, softWrap = false) }
+        // «مقارنة مع…»: ملف آخر، أو آخر قراءة، أو فرع، أو commit من سجلّه (P5.9)؛ والملف المحلي بملف آخر وحده
+        if (loc is Location.File && loc.local) {
+            TextButton(onClick = model::startCompare) { Text("مقارنة مع ملف آخر…", maxLines = 1, softWrap = false) }
+        } else if (!(loc is Location.Diff && loc.localNew)) {
+            TextButton(onClick = { compareOpen = true }) { Text("مقارنة مع…", maxLines = 1, softWrap = false) }
+        }
+        // اتجاه النص لهذا الملف وحده (P5.9)
+        if (loc is Location.File || loc is Location.Diff) DirectionButton(model, shownDir, dirFromFile)
         // الملف المحلي خارج git: لا سجلّ له
         if (!(loc is Location.File && loc.local)) {
             TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) "إخفاء السجلّ" else "السجلّ", maxLines = 1, softWrap = false) }
@@ -822,6 +835,8 @@ private fun ViewerBar(
             }
         }
     }
+    // المسار: نقرة على جزء تفتح مجلده، ونقرة يمنى تنسخ المسار حتى هناك (P5.9)
+    PathBar(model)
     HorizontalDivider()
 }
 

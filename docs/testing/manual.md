@@ -1155,3 +1155,16 @@ On Windows ([report](reports/2026-12-16-p5.8.md)).
 | MT-570 | *مجلد جديد…*; a repository's menu → *نقل إلى «…»*, *إخراج من «…»*, *نقل إلى مجلد جديد…*; a folder's menu → rename, remove | The folder with its count and new changes, opened in place; the moves; a name already taken refused; a removed folder's repositories back on top | not run |
 | MT-571 | A repository's menu → *تفاصيل التخزين* | The place, the git copy's size and file count, the local files if any, the total, the branch, the kind of clone; *نسخ الوصف* copies them | not run |
 | MT-572 | Clone a large repository and press *إلغاء*; then *تحديث الكل*, and *إلغاء* during it | The clone stops with *أُلغي استنساخ …* and nothing is left; *يُحدَّث i من n* then one message, or *أُلغي التحديث بعد …* | not run |
+
+## The desktop app: the open file (P5.9)
+
+On Windows ([report](reports/2026-12-16-p5.9.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-573 | Open a file → *مقارنة مع…*: the last read, a branch, a commit of its history; then from the comparison choose another | The file compared with each; the base's name under the title; from the comparison the base changes without a new step back | not run |
+| MT-574 | The direction button → *من اليسار لليمين*, then *تلقائي*; a file with `dir: rtl` in its front matter | The file redrawn left to right, alone; back to the default; the front-matter file says *محدَّد في الملف* and does not change | not run |
+| MT-575 | Hold the mouse on a table's cell → make a column wider; open another file and come back | The column keeps its width in that file | not run |
+| MT-576 | Settings → العرض → *بمضاعف للصفحة* → − and + | The factor from ×1.25 to ×3; a wide table drawn at that width | not run |
+| MT-577 | Click a folder in the path bar; right-click a part | The folder in the sidebar's list; the path up to it, with the repository's name, in the clipboard | not run |
+| MT-578 | A link to a missing heading; right-click a file in the list → *مقارنة بملف آخر…*, click another | *العنوان غير موجود: #…*; the two files compared, the first as the newer side | not run |
