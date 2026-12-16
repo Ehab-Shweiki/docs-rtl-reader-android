@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.8 The desktop app: repositories
+
+- **A branch or a shallow copy when adding**, and **the branch switched** from the repository's
+  name or menu.
+- **The order and folders of the repositories** in the sidebar, as on the phone's home screen.
+- **Where a repository is stored**, with the sizes.
+- **A clone or an update cancelled**, and **Update all**.
+- **The account's repositories filtered** by name or description.
+
 ### P5.7 The desktop app: history and commits
 
 - **The log** of the repository or of a folder in the sidebar, with each commit's counts, the

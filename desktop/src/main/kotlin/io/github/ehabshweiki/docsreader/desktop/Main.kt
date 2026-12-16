@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.NewReleases
@@ -405,7 +406,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             val s = Shortcuts.of(e.key.nativeKeyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed) ?: return@onPreviewKeyEvent false
             perform(s)
         }) {
-            TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null, focus = focus, onSettings = { settingsOpen = true }) {
+            TopBar(onAdd = { url, branch, shallow -> scope.launch { model.add(url, branch, shallow) } }, busy = model.progress != null, focus = focus, onSettings = { settingsOpen = true }) {
                 AccountButton(model) { accountOpen = true }
             }
             model.details?.let { DetailsDialog(it, model::closeDetails) }
@@ -415,7 +416,11 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
             model.progress?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, Modifier.weight(1f).padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+                    // الاستنساخ والتحديث يُلغيان (P5.8)
+                    if (model.cancellable) TextButton(onClick = model::cancelOperation) { Text("إلغاء") }
+                }
             }
             model.message?.let { msg ->
                 // رسالة يُنقر عليها (حفظ صفحة): النقر عليها كالضغط على زرها
@@ -518,14 +523,16 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
 }
 
 @Composable
-private fun TopBar(onAdd: (String) -> Unit, busy: Boolean, focus: AppFocus, onSettings: () -> Unit, account: @Composable () -> Unit) {
+private fun TopBar(onAdd: (String, String?, Boolean) -> Unit, busy: Boolean, focus: AppFocus, onSettings: () -> Unit, account: @Composable () -> Unit) {
     var url by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf(false) }
     val submit = {
         if (url.isNotBlank() && !busy) {
-            onAdd(url)
+            onAdd(url, null, false)
             url = ""
         }
     }
+    if (options) CloneDialog(url, onClone = { u, branch, shallow -> onAdd(u, branch, shallow); url = "" }) { options = false }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -548,6 +555,8 @@ private fun TopBar(onAdd: (String) -> Unit, busy: Boolean, focus: AppFocus, onSe
             },
         )
         Button(onClick = submit, enabled = !busy && url.isNotBlank()) { Text("استنساخ") }
+        // فرع واحد، أو استنساخ سطحي (P5.8)
+        IconButton(onClick = { options = true }, enabled = !busy) { Icon(Icons.Filled.Tune, "خيارات الاستنساخ…") }
         account()
         IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "الإعدادات (Ctrl+,)") }
     }
@@ -557,57 +566,8 @@ private fun TopBar(onAdd: (String) -> Unit, busy: Boolean, focus: AppFocus, onSe
 private fun Sidebar(model: DesktopModel, focus: AppFocus, onOpenAccount: () -> Unit, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     Column(modifier) {
-        Text("المستودعات", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
-        LazyColumn(Modifier.fillMaxWidth().weight(0.35f)) {
-            items(model.state.repos, key = { it.id }) { r ->
-                val selected = r.id == model.selectedId
-                ContextMenuArea(items = { repoMenu(model, r) { scope.launch { model.update() } } }) {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background)
-                        .clickable {
-                            model.select(r.id)
-                            model.markSeen(r.id)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Inventory2, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            r.name,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            style = LocalTextStyle.current.copy(textDirection = directionOf(r.name)),
-                        )
-                        Text(
-                            r.branch,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(r.branch)),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        // جاءه في الخلفية جديد لم يُفتح بعد
-                        r.lastUpdate?.takeIf { it.unseen && it.changedFiles > 0 }?.let { u ->
-                            Text(
-                                "جديد: تغيّر " + fileCount(u.changedFiles),
-                                maxLines = 1,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                    if (selected) {
-                        IconButton(onClick = { scope.launch { model.update() } }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, "تحديث (F5)") }
-                        IconButton(onClick = { model.remove(r.id) }) { Icon(Icons.Filled.Delete, "حذف المستودع") }
-                    }
-                }
-                }
-            }
-        }
+        // المستودعات بمجلداتها وترتيبها، و«تحديث الكل» (P5.8)
+        RepoListPane(model, Modifier.fillMaxWidth().weight(0.35f))
         HorizontalDivider()
         val entry = model.selected
         if (entry != null) {

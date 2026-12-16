@@ -116,6 +116,7 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
     val gh = model.github
     val scope = rememberCoroutineScope()
     var token by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("") }
     val account = gh.account
     LaunchedEffect(account?.login) { if (account != null && gh.reachable == null) gh.loadReachable() }
     Column(Modifier.width(560.dp).heightIn(max = 560.dp)) {
@@ -163,8 +164,21 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
             if (gh.reachableLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             gh.reachableError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             val added = model.state.repos.map { normalizeRepoUrl(it.url).lowercase() }.toSet()
-            val repos = gh.reachable?.repos.orEmpty()
-            if (gh.reachable != null && repos.isEmpty()) Text("لا مستودعات بعد: تُختار على GitHub.", style = MaterialTheme.typography.bodySmall)
+            val all = gh.reachable?.repos.orEmpty()
+            if (gh.reachable != null && all.isEmpty()) Text("لا مستودعات بعد: تُختار على GitHub.", style = MaterialTheme.typography.bodySmall)
+            // تصفية القائمة بالاسم أو الوصف حين تطول (P5.8)، كما في أندرويد
+            if (all.size > 5) {
+                OutlinedTextField(
+                    value = filter,
+                    onValueChange = { filter = it },
+                    singleLine = true,
+                    placeholder = { Text("تصفية بالاسم أو الوصف") },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                )
+            }
+            val q = filter.trim()
+            val repos = if (q.isEmpty()) all else all.filter { it.fullName.contains(q, ignoreCase = true) || it.description?.contains(q, ignoreCase = true) == true }
+            if (q.isNotEmpty() && repos.isEmpty()) Text("لا مستودع يطابق «$q».", style = MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 items(repos, key = { it.fullName }) { r ->
                     val isAdded = normalizeRepoUrl(r.cloneUrl).lowercase() in added
@@ -214,6 +228,16 @@ fun fileCount(n: Int): String = when {
     n == 2 -> "ملفان"
     n % 100 in 3..10 -> "$n ملفات"
     else -> "$n ملفاً"
+}
+
+/** «512 بايت»، «3.4 ك.ب»، «12.0 م.ب»، «1.2 غ.ب». */
+fun humanSize(bytes: Long): String {
+    if (bytes < 1024) return "$bytes بايت"
+    val units = listOf("ك.ب", "م.ب", "غ.ب", "ت.ب")
+    var v = bytes / 1024.0
+    var i = 0
+    while (v >= 1024 && i < units.size - 1) { v /= 1024; i++ }
+    return String.format(java.util.Locale.ROOT, "%.1f %s", v, units[i])
 }
 
 fun copy(text: String) {

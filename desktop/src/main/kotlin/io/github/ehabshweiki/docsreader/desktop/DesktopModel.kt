@@ -37,7 +37,11 @@ import io.github.ehabshweiki.docsreader.core.PageExport
 import io.github.ehabshweiki.docsreader.core.PathType
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.RemoteIdentity
+import io.github.ehabshweiki.docsreader.core.HomeList
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.RepoFolders
+import io.github.ehabshweiki.docsreader.core.RepoSort
+import io.github.ehabshweiki.docsreader.core.RepoSorting
 import io.github.ehabshweiki.docsreader.core.RepoStorage
 import io.github.ehabshweiki.docsreader.core.StateStore
 import io.github.ehabshweiki.docsreader.core.Tab
@@ -355,8 +359,26 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         return runCatching { GitRepo.open(dir) }.getOrNull()?.also { opened[id] = it }
     }
 
-    /** يستنسخ مستودعاً من رابطه ويفتحه. يُستدعى من خيط الواجهة. */
-    suspend fun add(raw: String) {
+    /** طُلب إيقاف الاستنساخ أو التحديث الجاري (P5.8): يتوقف JGit عند أول فرصة. */
+    @Volatile
+    private var cancelRequested = false
+
+    /** الجاري الآن استنساخ أو تحديث يُلغى بزرّ «إلغاء» بجانب شريط التقدّم. */
+    var cancellable by mutableStateOf(false)
+        private set
+
+    /** يوقف الاستنساخ أو التحديث الجاري، كزرّ «إلغاء» في أندرويد. */
+    fun cancelOperation() {
+        if (progress != null && cancellable) cancelRequested = true
+    }
+
+    /**
+     * يستنسخ مستودعاً من رابطه ويفتحه. [branch] فرع واحد يُستنسخ وحده (فارغ: الافتراضي والفروع كلها)،
+     * و[shallow] آخر commit وحده (أسرع وأصغر، بلا سجلّ كامل)، كخيارَي الإضافة في أندرويد (P5.8).
+     * يُستدعى من خيط الواجهة.
+     */
+    suspend fun add(raw: String, branch: String? = null, shallow: Boolean = false) {
+        val chosen = branch?.trim()?.takeIf { it.isNotEmpty() }
         val url = normalizeRepoUrl(raw)
         if (raw.isBlank()) return
         if (state.repos.any { normalizeRepoUrl(it.url).equals(url, ignoreCase = true) }) {
@@ -369,31 +391,39 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             id = id,
             name = remote?.name ?: url.substringAfterLast('/').removeSuffix(".git"),
             url = url,
-            branch = "",
+            branch = chosen.orEmpty(),
             dirName = id,
+            shallow = shallow,
             addedAt = System.currentTimeMillis(),
             remote = remote,
         )
+        cancelRequested = false
+        cancellable = true
         progress = "يُستنسخ ${entry.name}…"
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 // المستودع الخاص على GitHub: بالرمز الحالي، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
                 val repo = session.withGit(url, endpoints, session.token()) { creds ->
                     RepoStorage.gitDir(base, entry).deleteRecursively()
-                    GitRepo.clone(url, RepoStorage.gitDir(base, entry), credentials = creds, monitor = Progress { p -> SwingUtilities.invokeLater { progress = "يُستنسخ ${entry.name}: $p" } })
+                    GitRepo.clone(
+                        url, RepoStorage.gitDir(base, entry), branch = chosen, depth = if (shallow) 1 else null, credentials = creds,
+                        monitor = Progress({ p -> SwingUtilities.invokeLater { progress = "يُستنسخ ${entry.name}: $p" } }) { cancelRequested },
+                    )
                 }
-                repo to (repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty())
+                repo to (chosen ?: repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty())
             }
         }
         progress = null
+        cancellable = false
         result.onSuccess { (repo, branch) ->
             opened[id] = repo
             update { it.copy(repos = it.repos + entry.copy(branch = branch, lastFetchedAt = System.currentTimeMillis())) }
             select(id)
         }.onFailure {
             RepoStorage.gitDir(base, entry).deleteRecursively()
-            message = "تعذّر الاستنساخ: " + gitFailure(it)
+            message = if (cancelRequested) "أُلغي استنساخ ${entry.name}." else "تعذّر الاستنساخ: " + gitFailure(it)
         }
+        cancelRequested = false
     }
 
     /**
@@ -404,9 +434,17 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     suspend fun update() {
         val entry = selected ?: return
         if (progress != null) return
+        cancelRequested = false
+        cancellable = true
         progress = "يُحدَّث ${entry.name}…"
         val result = fetchRecord(entry.id, unseen = false) { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${entry.name}: $p" } }
         progress = null
+        cancellable = false
+        if (result.isFailure && cancelRequested) {
+            cancelRequested = false
+            message = "أُلغي تحديث ${entry.name}."
+            return
+        }
         result.onSuccess { record ->
             if (record == null) {
                 message = "${entry.name}: المستودع محدَّث."
@@ -426,6 +464,63 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }
     }
 
+    /**
+     * «تحديث الكل» (P5.8): يجلب المستودعات واحداً بعد آخر، بتقدّم «N من M»، ويقف إن أُلغي. ما جاء لغير
+     * المفتوح يبقى «جديداً» حتى يُفتح، كتحديث الخلفية؛ والمفتوح يُعاد رسمه. ثم رسالة واحدة بما حدث.
+     */
+    suspend fun updateAll() {
+        if (progress != null) return
+        val ids = state.repos.map { it.id }
+        if (ids.isEmpty()) return
+        cancelRequested = false
+        cancellable = true
+        var changed = 0
+        var failed = 0
+        var done = 0
+        for ((i, id) in ids.withIndex()) {
+            if (cancelRequested) break
+            val name = state.repo(id)?.name ?: continue
+            progress = "يُحدَّث ${i + 1} من ${ids.size}: $name…"
+            val r = fetchRecord(id, unseen = id != selectedId) { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${i + 1} من ${ids.size}: $name: $p" } }
+            if (cancelRequested) break
+            done++
+            r.onSuccess { if (it != null) changed++ }.onFailure { failed++ }
+            if (r.getOrNull() != null && id == selectedId) {
+                load()
+                readChecked = null
+                if (showHistory) loadHistory()
+                revision++
+            }
+        }
+        progress = null
+        cancellable = false
+        val stopped = cancelRequested
+        cancelRequested = false
+        message = listOfNotNull(
+            if (stopped) "أُلغي التحديث بعد $done من ${ids.size}." else "حُدِّث ${ids.size}.",
+            if (changed > 0) "جاء جديد لـ $changed." else "لا جديد.",
+            if (failed > 0) "تعذّر $failed." else null,
+        ).joinToString(" ")
+        if (done > failed) comments.resume()
+    }
+
+    /** فروع المستودع الموجودة في نسخته، لتبديل الفرع (P5.8). */
+    fun branchesOf(id: String): List<String> = runCatching { repoForId(id)?.branches() }.getOrNull().orEmpty()
+
+    /**
+     * يبدّل فرع المستودع، كما في أندرويد: ما يُعرض ويُعدّ ويُقارن بعده على الفرع الجديد، وسجلّ آخر تحديث
+     * يُنسى لأنه لفرع آخر.
+     */
+    fun switchBranch(id: String, branch: String) {
+        val entry = state.repo(id) ?: return
+        if (entry.branch == branch) return
+        update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(branch = branch, lastUpdate = null) else it }) }
+        if (updateFiles?.repoId == id) updateFiles = null
+        commits.forget(id)
+        if (selectedId == id) select(id)
+        message = "${entry.name}: الفرع الآن $branch."
+    }
+
     /** قفل لكل مستودع: لا يُجلب مستودع واحد مرتين معاً (باليد وفي الخلفية). */
     private val fetchLocks = ConcurrentHashMap<String, Mutex>()
 
@@ -441,7 +536,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             val updates = withContext(Dispatchers.IO) {
                 runCatching {
                     session.withGit(entry.url, endpoints, session.token()) { creds ->
-                        repo.fetch(credentials = creds, monitor = onProgress?.let { f -> Progress(f) })
+                        repo.fetch(credentials = creds, monitor = onProgress?.let { f -> Progress(f) { cancelRequested } })
                     }
                 }
             }.getOrElse { return@withLock Result.failure(it) }
@@ -462,6 +557,60 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun markSeen(id: String) {
         if (state.repo(id)?.lastUpdate?.unseen != true) return
         update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(lastUpdate = it.lastUpdate?.copy(unseen = false)) else it }) }
+    }
+
+    // ───── ترتيب المستودعات ومجلداتها (P5.8) ─────
+
+    /** المجلدات المفتوحة في الشريط الجانبي: مجلد المستودع المختار يُفتح معه. */
+    var openFolders by mutableStateOf(setOf<String>())
+        private set
+
+    fun toggleRepoFolder(id: String) {
+        openFolders = if (id in openFolders) openFolders - id else openFolders + id
+    }
+
+    /** المجلدات ثم المستودعات خارجها، والمستودعات داخل كل مجلد، بالترتيب المختار، كالصفحة الرئيسية في أندرويد. */
+    fun repoList(): HomeList = RepoFolders.list(state, null, state.settings.repoSort, state.settings.repoSortAscending)
+
+    fun reposIn(folder: String): List<RepoEntry> =
+        RepoFolders.list(state, folder, state.settings.repoSort, state.settings.repoSortAscending).repos
+
+    /** اختيار الترتيب نفسه مرة أخرى يعكس اتجاهه، واختيار غيره يبدأ باتجاهه المعتاد، كما في أندرويد. */
+    fun sortRepos(sort: RepoSort) {
+        updateSettings { s ->
+            if (s.repoSort == sort) s.copy(repoSortAscending = !s.repoSortAscending)
+            else s.copy(repoSort = sort, repoSortAscending = RepoSorting.defaultAscending(sort))
+        }
+    }
+
+    /** ينشئ مجلداً (اسم موجود يعيد مجلده)، وينقل إليه [moveRepo] إن طُلب. */
+    fun createFolder(name: String, moveRepo: String? = null): String? {
+        val (next, id) = RepoFolders.create(state, UUID.randomUUID().toString().take(12), name, System.currentTimeMillis())
+        if (id == null) return null
+        update { _ -> if (moveRepo != null) RepoFolders.move(next, moveRepo, id) else next }
+        openFolders = openFolders + id
+        return id
+    }
+
+    /** يغيّر اسم المجلد؛ اسم مجلد آخر لا يُقبل، ويُذكر ذلك. */
+    fun renameFolder(id: String, name: String) {
+        val other = RepoFolders.named(state, name)
+        if (other != null && other.id != id) {
+            message = "يوجد مجلد باسم «${other.name}»."
+            return
+        }
+        update { RepoFolders.rename(it, id, name) }
+    }
+
+    /** يزيل المجلد وحده: مستودعاته تعود إلى المستوى الأعلى. */
+    fun deleteFolder(id: String) {
+        update { RepoFolders.delete(it, id) }
+        openFolders = openFolders - id
+    }
+
+    fun moveToFolder(repoId: String, folderId: String?) {
+        update { RepoFolders.move(it, repoId, folderId) }
+        if (folderId != null) openFolders = openFolders + folderId
     }
 
     // ───── ما تغيّر في آخر تحديث ─────
@@ -538,6 +687,10 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     fun select(id: String) {
         selectedId = id
+        // آخر فتح: لترتيب المستودعات به (P5.8)، كما في أندرويد
+        val now = System.currentTimeMillis()
+        if (state.repo(id) != null) update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(lastOpenedAt = now) else it }) }
+        state.repo(id)?.let { e -> RepoFolders.folderOf(state, e)?.let { f -> openFolders = openFolders + f.id } }
         dir = ""
         query = ""
         clearView()
@@ -1311,6 +1464,24 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }
     }
 
+    /** مكان نسخة المستودع على الجهاز وحجمها وحجم ملفاته المحلية (P5.8)، في نافذة الوصف. */
+    suspend fun storageDetails(entry: RepoEntry) {
+        val git = RepoStorage.gitDir(base, entry)
+        val local = RepoStorage.localDir(base, entry)
+        val (g, l) = withContext(Dispatchers.IO) { RepoStorage.measure(git) to RepoStorage.measure(local) }
+        fun size(u: io.github.ehabshweiki.docsreader.core.DiskUsage) = "${humanSize(u.bytes)} في ${fileCount(u.files)}"
+        val rows = listOfNotNull(
+            "المستودع" to entry.name,
+            "المكان" to git.absolutePath,
+            "نسخة git" to size(g),
+            if (l.files > 0) "الملفات المحلية" to size(l) + " · " + local.absolutePath else null,
+            "المجموع" to humanSize(g.bytes + l.bytes),
+            "الفرع" to entry.branch,
+            "الاستنساخ" to if (entry.shallow) "سطحي (آخر commit وحده)" else "كامل",
+        )
+        showDetails(Details(entry.name, "مكان الحفظ", rows))
+    }
+
     /** مجلد نسخة المستودع على الجهاز في مستكشف الملفات؛ وإن تعذّر فتحه يُذكر مساره في شريط الرسالة. */
     fun showStorage(entry: RepoEntry) {
         val dir = RepoStorage.gitDir(base, entry)
@@ -1376,7 +1547,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     }
 
     /** تقدّم JGit نصاً قصيراً: المرحلة ونسبتها. */
-    private class Progress(private val report: (String) -> Unit) : ProgressMonitor {
+    private class Progress(private val report: (String) -> Unit, private val cancelled: () -> Boolean = { false }) : ProgressMonitor {
         private var task = ""
         private var total = 0
         private var done = 0
@@ -1399,7 +1570,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             }
         }
         override fun endTask() = Unit
-        override fun isCancelled() = false
+        override fun isCancelled() = cancelled()
         override fun showDuration(enabled: Boolean) = Unit
     }
 }

@@ -242,6 +242,91 @@ class DesktopModelTest {
     }
 
     @Test
+    fun aBranchOrAShallowCloneIsChosenWhenAddingAndRepositoriesAreSortedFoldedUpdatedAndMeasured() {
+        // فرع ثانٍ في المصدر، فيه ملف ليس في main
+        source.checkout().setCreateBranch(true).setName("draft").call()
+        write("draft.md", "# مسودة\n")
+        commit("draft")
+        source.checkout().setName("main").call()
+        val path = File(tmp, "src").absoluteFile.invariantSeparatorsPath
+        val url = "file://" + if (path.startsWith("/")) path else "/$path"
+
+        // استنساخ كامل: الفروع كلها، والتبديل بينها يغيّر ما يُعرض
+        val m = added()
+        val id = m.selectedId!!
+        assertNotNull(m.selected!!.lastOpenedAt)
+        assertEquals(listOf("draft", "main"), m.branchesOf(id))
+        m.switchBranch(id, "draft")
+        assertEquals("draft", m.selected!!.branch)
+        assertTrue(m.entries.any { it.name == "draft.md" })
+        assertEquals("src: الفرع الآن draft.", m.message)
+        m.switchBranch(id, "main")
+        assertFalse(m.entries.any { it.name == "draft.md" })
+
+        // فرع واحد وسطحي: في النسخة هو وحده، وآخر commit وحده
+        val other = DesktopModel(File(tmp, "data2"))
+        runBlocking { other.add(url, branch = " draft ", shallow = true) }
+        assertNull(other.message, other.message)
+        val one = other.selected!!
+        assertEquals("draft" to true, one.branch to one.shallow)
+        assertEquals(listOf("draft"), other.branchesOf(one.id))
+        assertTrue(other.repoForId(one.id)!!.isShallow)
+        runBlocking { other.commits.openLog() }
+        assertEquals(1, other.commits.log!!.commits.size)
+        assertTrue(other.commits.log!!.shallow)
+        // تفاصيل التخزين: المكان والحجم ونوع الاستنساخ
+        runBlocking { other.storageDetails(one) }
+        val rows = other.details!!.rows.toMap()
+        assertEquals("مكان الحفظ", other.details!!.subtitle)
+        assertEquals(RepoStorage.gitDir(File(tmp, "data2"), one).absolutePath, rows["المكان"])
+        assertEquals("سطحي (آخر commit وحده)", rows["الاستنساخ"])
+        assertTrue(rows["نسخة git"]!!, rows["نسخة git"]!!.contains(" في "))
+        assertEquals("500 بايت" to "1.5 ك.ب", humanSize(500) to humanSize(1536))
+
+        // مستودع ثانٍ لا نسخة له: يُرتَّب، ويُنقل بين المجلدات، ويتعذّر تحديثه
+        val ghost = io.github.ehabshweiki.docsreader.core.RepoEntry(
+            id = "ghost", name = "Alpha", url = "file:///nowhere/alpha", branch = "main", dirName = "ghost", addedAt = 1,
+        )
+        m.updateState { it.copy(repos = it.repos + ghost) }
+        m.sortRepos(io.github.ehabshweiki.docsreader.core.RepoSort.NAME)
+        assertEquals(listOf("Alpha", "src"), m.repoList().repos.map { it.name })
+        m.sortRepos(io.github.ehabshweiki.docsreader.core.RepoSort.NAME)
+        assertEquals(listOf("src", "Alpha"), m.repoList().repos.map { it.name })
+        // آخر فتح: من الأحدث، والمفتوح للتو أولاً
+        m.sortRepos(io.github.ehabshweiki.docsreader.core.RepoSort.OPENED)
+        assertFalse(m.state.settings.repoSortAscending)
+        assertEquals("src", m.repoList().repos.first().name)
+
+        val folder = m.createFolder(" مراجعة  قديمة ", moveRepo = "ghost")!!
+        assertEquals(folder, m.createFolder("مراجعة قديمة"))
+        assertEquals(listOf("مراجعة قديمة"), m.repoList().folders.map { it.folder.name })
+        assertEquals(listOf("src"), m.repoList().repos.map { it.name })
+        assertEquals(listOf("Alpha"), m.reposIn(folder).map { it.name })
+        assertTrue(folder in m.openFolders)
+        val second = m.createFolder("أخرى")!!
+        m.renameFolder(second, "مراجعة قديمة")
+        assertEquals("يوجد مجلد باسم «مراجعة قديمة».", m.message)
+        m.renameFolder(folder, "مراجعة")
+        m.moveToFolder(id, folder)
+        assertEquals(listOf("Alpha", "src"), m.reposIn(folder).map { it.name }.sorted())
+        m.deleteFolder(folder)
+        assertEquals(listOf("أخرى"), m.repoList().folders.map { it.folder.name })
+        assertEquals(2, m.repoList().repos.size)
+
+        // «تحديث الكل»: جديد للحقيقي، وتعذّر الآخر، ثم رسالة واحدة؛ ولا إلغاء معلّق بعده
+        write("README.md", "# أهلاً\n\nسطر أخير.\n")
+        commit("four")
+        runBlocking { m.updateAll() }
+        assertEquals("حُدِّث 2. جاء جديد لـ 1. تعذّر 1.", m.message)
+        assertEquals(commits.last(), m.state.repo(id)!!.lastUpdate!!.toRev)
+        assertNull(m.progress)
+        assertFalse(m.cancellable)
+        m.cancelOperation()
+        runBlocking { m.updateAll() }
+        assertEquals("حُدِّث 2. لا جديد. تعذّر 1.", m.message)
+    }
+
+    @Test
     fun theRepositorysLogOpensACommitsFilesAndComparesAnyTwoCommits() {
         val m = added()
         val id = m.selectedId!!

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RepoEntry
+import io.github.ehabshweiki.docsreader.core.RepoFolders
 import java.awt.Cursor
 import kotlin.math.roundToInt
 
@@ -134,14 +135,33 @@ fun fileMenu(model: DesktopModel, path: String, isDir: Boolean, local: Boolean =
     }
 }
 
-/** قائمة النقر الأيمن على مستودع في الشريط الجانبي. */
-fun repoMenu(model: DesktopModel, entry: RepoEntry, onUpdate: () -> Unit): List<ContextMenuItem> = buildList {
+/**
+ * قائمة النقر الأيمن على مستودع في الشريط الجانبي: تحديثه، وفرعه، ونقله بين المجلدات (P5.8)، وموقعه،
+ * ومكان حفظه.
+ */
+fun repoMenu(
+    model: DesktopModel,
+    entry: RepoEntry,
+    onUpdate: () -> Unit,
+    onBranch: () -> Unit,
+    onNewFolder: () -> Unit,
+    onStorage: () -> Unit,
+): List<ContextMenuItem> = buildList {
     add(ContextMenuItem("تحديث") {
         model.select(entry.id)
         onUpdate()
     })
+    add(ContextMenuItem("الفرع: ${ltr(entry.branch)}…", onBranch))
+    // المجلدات: نقله إلى أيٍّ منها، أو إخراجه إلى المستوى الأعلى، أو إلى مجلد جديد
+    val current = RepoFolders.folderOf(model.state, entry)
+    model.state.folders.filter { it.id != current?.id }.sortedBy { it.name.lowercase() }.forEach { f ->
+        add(ContextMenuItem("نقل إلى «${f.name}»") { model.moveToFolder(entry.id, f.id) })
+    }
+    if (current != null) add(ContextMenuItem("إخراج من «${current.name}»") { model.moveToFolder(entry.id, null) })
+    add(ContextMenuItem("نقل إلى مجلد جديد…", onNewFolder))
     model.github.repoUrl(entry)?.let { url -> add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) }) }
     add(ContextMenuItem("نسخ رابط المستودع") { copy(entry.url) })
+    add(ContextMenuItem("تفاصيل التخزين") { onStorage() })
     add(ContextMenuItem("فتح مجلد النسخة على الجهاز") { model.showStorage(entry) })
     add(ContextMenuItem("حذف المستودع") { model.remove(entry.id) })
 }

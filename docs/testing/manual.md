@@ -1142,3 +1142,16 @@ On Windows ([report](reports/2026-12-16-p5.7.md)).
 | MT-564 | Click the title of a commit's files; then back | The comparison's details (range, both sides, the newer's message); back returns to the log | not run |
 | MT-565 | Right-click a commit → *مقارنة مع commit آخر…*, click an older one; right-click → *اجعله مرجع الأعداد التراكمية* | The files changed between the two with *بينهما N commits*; the chosen row shaded *المرجع* and Σ counted to it | not run |
 | MT-566 | Right-click a folder in the files list → *سجلّ المجلد*; the history button beside the path | The commits that touched that folder only; at the root, the repository's | not run |
+
+## The desktop app: repositories (P5.8)
+
+On Windows ([report](reports/2026-12-16-p5.8.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-567 | Paste a link → the options button beside *استنساخ* → a branch and *استنساخ سطحي* | The repository with that branch alone, marked *سطحي*; its log has one commit and says why there are no numbers | not run |
+| MT-568 | Click the branch under a fully cloned repository's name; choose another | Its branches; after the choice the files, the log and the counts are of that branch, and a message says so | not run |
+| MT-569 | The order button in the header: each order, then the same one again | The repositories (and folders) by the date added, the last opening, the name; the same choice reverses the order | not run |
+| MT-570 | *مجلد جديد…*; a repository's menu → *نقل إلى «…»*, *إخراج من «…»*, *نقل إلى مجلد جديد…*; a folder's menu → rename, remove | The folder with its count and new changes, opened in place; the moves; a name already taken refused; a removed folder's repositories back on top | not run |
+| MT-571 | A repository's menu → *تفاصيل التخزين* | The place, the git copy's size and file count, the local files if any, the total, the branch, the kind of clone; *نسخ الوصف* copies them | not run |
+| MT-572 | Clone a large repository and press *إلغاء*; then *تحديث الكل*, and *إلغاء* during it | The clone stops with *أُلغي استنساخ …* and nothing is left; *يُحدَّث i من n* then one message, or *أُلغي التحديث بعد …* | not run |
