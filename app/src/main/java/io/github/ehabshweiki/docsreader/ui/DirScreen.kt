@@ -342,8 +342,8 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
         onShowTabs = env.showTabs,
         busy = op?.kind == OpKind.FETCH || data == null,
         details = commitDetails(
-            vm, repo.id, data?.tip,
-            listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to loc.path.ifEmpty { "/" }) +
+            vm, repo.id, data?.tip, repo.name,
+            listOf(stringResource(R.string.detail_path) to loc.path.ifEmpty { "/" }) +
                 (if (loc.mark && loc.base == null) listOf(stringResource(R.string.detail_compared) to stringResource(R.string.commit_root)) else emptyList()),
             compareRev = if (loc.mark) loc.base else null,
             branch = repo.branch,

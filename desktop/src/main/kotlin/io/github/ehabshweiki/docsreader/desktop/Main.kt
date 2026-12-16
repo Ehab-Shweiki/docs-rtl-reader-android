@@ -67,6 +67,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -406,6 +407,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null, focus = focus, onSettings = { settingsOpen = true }) {
                 AccountButton(model) { accountOpen = true }
             }
+            model.details?.let { DetailsDialog(it, model::closeDetails) }
             if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }) { settingsOpen = false }
             if (helpOpen) ShortcutsDialog { helpOpen = false }
             if (accountOpen) AccountDialog(model) { accountOpen = false }
@@ -742,6 +744,12 @@ private fun ViewerBar(
     onComment: () -> Unit,
 ) {
     val loc = model.location ?: return
+    val scope = rememberCoroutineScope()
+    // جهتا المقارنة لزرّي النسخة القديمة والجديدة: قراءة من git خارج خيط الواجهة
+    val sides by produceState<Pair<Location.File?, Location.File?>>(null to null, loc) {
+        value = (loc as? Location.Diff)?.let { d -> withContext(Dispatchers.IO) { model.compareSides(d) } } ?: (null to null)
+    }
+    val describable = !(loc is Location.File && loc.local)
     val title = when (loc) {
         is Location.File -> loc.path
         is Location.Diff -> loc.path
@@ -757,7 +765,9 @@ private fun ViewerBar(
         IconButton(onClick = model::forward, enabled = model.tab?.canGoForward == true) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "تقدّم (Alt+→)") }
     }
     val heading: @Composable (Modifier) -> Unit = { modifier ->
-        Column(modifier.padding(horizontal = 4.dp)) {
+        // نقرة على العنوان تصف المعروض: الـ commit، أو المقارنة بين نسختين بمداها وجهتيها (P4.38)
+        val click = if (describable) Modifier.clickable { scope.launch { model.describeHere() } }.pointerHoverIcon(PointerIcon.Hand) else Modifier
+        Column(modifier.then(click).padding(horizontal = 4.dp)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(textDirection = directionOf(title)))
             sub?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -777,7 +787,11 @@ private fun ViewerBar(
             }
             if (!loc.asText) LayoutMenu(model)
             if (loc.files) TextButton(onClick = model::swap) { Text("تبديل الجهتين", maxLines = 1, softWrap = false) }
-            TextButton(onClick = { model.navigate(Location.File(loc.repoId, loc.path, loc.rev)) }) { Text("عرض الملف", maxLines = 1, softWrap = false) }
+            // كل جهة تُفتح وحدها بنسختها، كما في أندرويد (P4.38): القديمة إن وُجد الملف فيها، والجديدة إن لم يُحذف
+            // ولمقارنة ملفين: كل ملف باسمه
+            val open = { f: Location.File, label: String -> if (loc.files) "فتح «${f.path.substringAfterLast('/')}»" else label }
+            sides.first?.let { old -> TextButton(onClick = { model.navigate(old) }) { Text(open(old, "عرض النسخة القديمة"), maxLines = 1, softWrap = false) } }
+            sides.second?.let { new -> TextButton(onClick = { model.navigate(new) }) { Text(open(new, "عرض النسخة الجديدة"), maxLines = 1, softWrap = false) } }
         }
         if (loc is Location.File && FileKinds.isMarkdown(loc.path)) {
             TextButton(onClick = { model.replace(loc.copy(asSource = !loc.asSource)) }) {
@@ -876,6 +890,7 @@ private fun Banners(model: DesktopModel) {
 /** سجلّ الملف المعروض: لمسة على commit تعرض ما غيّره، ومعه عرض نسخته ومقارنتها بالحالية. */
 @Composable
 private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
     Column(modifier) {
         Text("سجلّ الملف", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
         if (model.history.isEmpty()) {
@@ -888,6 +903,7 @@ private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
                         add(ContextMenuItem("مقارنة مع السابقة") { model.historyChanges(fc) })
                         add(ContextMenuItem("عرض هذه النسخة") { model.historyVersion(fc) })
                         if (i > 0) add(ContextMenuItem("مقارنة مع الحالية") { model.historyWithCurrent(fc) })
+                        add(ContextMenuItem("وصف المقارنة") { scope.launch { model.describeHistory(fc) } })
                         add(ContextMenuItem("نسخ معرّف الـ commit") { copy(fc.commit.id) })
                         model.selected?.let { entry ->
                             model.github.pageAt(entry, Location.Changes(entry.id, null, fc.commit.id))?.let { url ->

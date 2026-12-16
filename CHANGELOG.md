@@ -6,6 +6,17 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.38 Two versions of one file, and the comparison's header
+
+- **View old version, View new version** in the ⋮ of a comparison of two versions of one file,
+  as a comparison of two files has; the old one only when the file was there.
+- **The comparison's details** (a tap on its title) start with the repository and
+  `#n abc → #m def` with the commits between them, then each side's id and title, then the rest
+  and the newer commit's whole message.
+- **Comparison details** in the long-press menu of a commit in *History*.
+- Desktop: the two buttons in the viewer's bar, the details on a click on the title, and
+  *وصف المقارنة* in the history's menu.
+
 ### P4.37 Comparison colours, the menu's icons on the left, fewer display settings
 
 - **No dark box inside a change.** Inline code, code blocks and table headers have translucent

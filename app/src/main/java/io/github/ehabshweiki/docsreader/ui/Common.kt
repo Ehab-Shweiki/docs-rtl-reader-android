@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.docsreader.AppViewModel
 import io.github.ehabshweiki.docsreader.core.CommitInfo
+import io.github.ehabshweiki.docsreader.core.CompareInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -187,7 +188,7 @@ fun ScreenScaffold(
 
 /** العنوان والعنوان الفرعي كاملين، ثم التفاصيل؛ النص قابل للتحديد والنسخ. */
 @Composable
-private fun TitleDetails(title: String, subtitle: String?, details: List<Pair<String, String>>, onDismiss: () -> Unit) {
+internal fun TitleDetails(title: String, subtitle: String?, details: List<Pair<String, String>>, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         // لمس رأس التوصيف يطويه، كما يفتحه لمس العنوان في الشاشة
@@ -213,52 +214,69 @@ private fun TitleDetails(title: String, subtitle: String?, details: List<Pair<St
 }
 
 /**
- * تفاصيل commit للعرض الكامل: معرّفه كاملاً ورسالته ومؤلفه ووقته، ورقمه التراكمي على الفرع [branch]،
- * يسبقها [first] (المسار مثلاً). مع [compareRev] (مقارنة بين نسختين) يُذكر في أعلاها عدد الـ commits
- * بينهما إن زاد عن صفر، ثم النسخة المقارَن بها.
- * تُقرأ من المستودع مرة لكل commit؛ بلا commit تبقى [first] وحدها.
+ * تفاصيل commit للعرض الكامل، يتصدّرها المستودع [repoName]:
+ * - نسخة واحدة: [rest] (المسار مثلاً)، ثم معرّفه كاملاً ورقمه التراكمي على الفرع [branch]، ورسالته
+ *   ومؤلفه ووقته.
+ * - مقارنة مع [compareRev] (P4.38): المدى «‎#12 abc1234 → #15 def5678» وما بينهما إن زاد عن صفر، ثم
+ *   النسخة القديمة والجديدة كلٌّ بمعرّفها وعنوانها ([CompareInfo])، ثم [rest]، ثم مؤلف الأحدث ووقته
+ *   ورسالته كاملة.
+ * تُقرأ من المستودع مرة لكل نسخة؛ قبل ذلك، أو بلا commit، يظهر المستودع و[rest] وحدهما.
  */
 @Composable
 fun commitDetails(
     vm: AppViewModel,
     repoId: String,
     rev: String?,
-    first: List<Pair<String, String>> = emptyList(),
+    repoName: String,
+    rest: List<Pair<String, String>> = emptyList(),
     compareRev: String? = null,
     branch: String? = null,
 ): List<Pair<String, String>> {
+    val repoLabel = stringResource(R.string.detail_repo)
     val commitLabel = stringResource(R.string.detail_commit)
     val messageLabel = stringResource(R.string.detail_message)
     val authorLabel = stringResource(R.string.detail_author)
     val dateLabel = stringResource(R.string.detail_date)
-    val betweenLabel = stringResource(R.string.detail_between)
-    val comparedLabel = stringResource(R.string.detail_compared)
     val numberLabel = stringResource(R.string.detail_number)
-    class Loaded(val info: CommitInfo?, val compared: CommitInfo?, val between: Int?, val number: Pair<Int, Int>?)
+    val versionsLabel = stringResource(R.string.detail_versions)
+    val oldLabel = stringResource(R.string.detail_old)
+    val newLabel = stringResource(R.string.detail_new)
+    val newerMessageLabel = stringResource(R.string.detail_newer_message)
+    class Loaded(val info: CommitInfo?, val compare: CompareInfo?, val number: Pair<Int, Int>?)
     val loaded by produceState<Loaded?>(null, repoId, rev, compareRev, branch) {
         value = if (rev == null) null else withContext(Dispatchers.IO) {
             val git = vm.repos.get(repoId) ?: return@withContext null
             Loaded(
                 git.commit(rev),
-                compareRev?.let { git.commit(it) },
-                compareRev?.let { git.commitsBetween(it, rev) },
+                compareRev?.let { CompareInfo.read(git, it, rev, branch) },
                 // في استنساخ سطحي يبدأ العدّ من حدّه فيكون الرقم مضلِّلاً، فلا يُذكر
                 if (branch == null || git.isShallow) null else git.commitNumber(branch, rev),
             )
         }
     }
-    val l = loaded ?: return first
-    val c = l.info ?: return first
-    val out = ArrayList<Pair<String, String>>()
-    // أول سطر في التوصيف العام: كم commit بين الطرفين (لا يظهر إن لم يكن بينهما شيء)
-    l.between?.takeIf { it > 0 }?.let { out += betweenLabel to it.toString() }
-    out += first
-    l.compared?.let { out += comparedLabel to (it.shortId + "  " + it.shortMessage) }
+    val head = listOf(repoLabel to repoName)
+    val l = loaded ?: return head + rest
+    val c = l.info ?: return head + rest
+    val out = ArrayList(head)
+    val date = { t: Long -> java.text.DateFormat.getDateTimeInstance().format(java.util.Date(t * 1000)) }
+    val cmp = l.compare
+    if (cmp != null) {
+        val between = cmp.between?.takeIf { it > 0 }?.let { stringResource(R.string.commits_between_short, it) }
+        out += versionsLabel to listOfNotNull(cmp.range, between).joinToString("  ·  ")
+        out += oldLabel to cmp.line(cmp.base)
+        out += newLabel to cmp.line(cmp.head)
+        out += rest
+        out += authorLabel to cmp.newer.authorName
+        out += dateLabel to date(cmp.newer.time)
+        out += newerMessageLabel to cmp.newer.fullMessage.trim()
+        return out
+    }
+    out += rest
     out += commitLabel to c.id
     l.number?.let { (n, total) -> out += numberLabel to stringResource(R.string.detail_number_value, n, total) }
     out += messageLabel to c.fullMessage.trim()
     out += authorLabel to c.authorName
-    out += dateLabel to java.text.DateFormat.getDateTimeInstance().format(java.util.Date(c.time * 1000))
+    out += dateLabel to date(c.time)
     return out
 }
 

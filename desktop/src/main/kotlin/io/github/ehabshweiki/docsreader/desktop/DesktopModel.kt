@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.docsreader.core.AppState
+import io.github.ehabshweiki.docsreader.core.CompareInfo
 import io.github.ehabshweiki.docsreader.core.CompareSide
 import io.github.ehabshweiki.docsreader.core.EntryKind
 import io.github.ehabshweiki.docsreader.core.PathParts
@@ -119,6 +120,9 @@ enum class LinkAction(val label: String) {
         }
     }
 }
+
+/** وصف في نافذته (P4.38): عنوانها وما تحته، ثم صفوف «اسم ← قيمة». */
+data class Details(val title: String, val subtitle: String, val rows: List<Pair<String, String>>)
 
 /** قائمة رابط نُقر بالزر الأيمن عند [x] و[y] من العارض (بوحدة CSS)، وعنوانها مساره أو عنوانه. */
 data class LinkMenu(val x: Float, val y: Float, val title: String, val location: Location?, val url: String?, val actions: List<LinkAction>)
@@ -1030,6 +1034,90 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             else -> return
         }
         navigate(FileHistory.withCurrent(entry.id, path, rev, fc))
+    }
+
+    // ───── الوصف (P4.38) ─────
+
+    /** الوصف المعروض في نافذته؛ null حين تكون مغلقة. */
+    var details by mutableStateOf<Details?>(null)
+        private set
+
+    fun closeDetails() {
+        details = null
+    }
+
+    /**
+     * صفوف وصف النسخة [rev] أو مقارنتها بـ [compareRev]، بترتيب أندرويد نفسه: المستودع أولاً، ثم في
+     * المقارنة المدى «#رقم معرّف → #رقم معرّف» وما بينهما، ثم القديمة والجديدة كلٌّ بمعرّفها وعنوانها، ثم
+     * [rest]، ثم مؤلف الأحدث وتاريخه ورسالته كاملة. ولنسخة واحدة: [rest] ثم معرّفها ورقمها ورسالتها.
+     */
+    fun detailRows(entry: RepoEntry, rev: String?, rest: List<Pair<String, String>>, compareRev: String? = null): List<Pair<String, String>> {
+        val out = mutableListOf("المستودع" to entry.name)
+        val git = repoForId(entry.id)
+        val c = rev?.let { r -> git?.let { runCatching { it.commit(r) }.getOrNull() } }
+        if (git == null || c == null) return out + rest
+        // في استنساخ سطحي يبدأ العدّ من حدّه فيكون الرقم مضلِّلاً، فلا يُذكر
+        val cmp = compareRev?.let { runCatching { CompareInfo.read(git, it, c.id, entry.branch) }.getOrNull() }
+        if (cmp != null) {
+            val between = cmp.between?.takeIf { it > 0 }?.let { "بينهما $it commits" }
+            out += "النسختان" to listOfNotNull(cmp.range, between).joinToString("  ·  ")
+            out += "النسخة القديمة" to cmp.line(cmp.base)
+            out += "النسخة الجديدة" to cmp.line(cmp.head)
+            out += rest
+            out += "المؤلف" to cmp.newer.authorName
+            out += "التاريخ" to formatTime(cmp.newer.time)
+            out += "رسالة الأحدث كاملة" to cmp.newer.fullMessage.trim()
+            return out
+        }
+        out += rest
+        out += "الـ commit" to c.id
+        if (!git.isShallow) runCatching { git.commitNumber(entry.branch, c.id) }.getOrNull()?.let { (n, total) -> out += "رقمه على الفرع" to "#$n من $total" }
+        out += "الرسالة" to c.fullMessage.trim()
+        out += "المؤلف" to c.authorName
+        out += "التاريخ" to formatTime(c.time)
+        return out
+    }
+
+    /** وصف المعروض عند نقرة على عنوانه: الملف بنسخته، أو المقارنة بين نسختين بمداها وجهتيها. */
+    suspend fun describeHere() {
+        val entry = selected ?: return
+        val loc = location ?: return
+        val (path, title) = when (loc) {
+            is Location.File -> loc.path to loc.path
+            is Location.Diff -> loc.path to loc.path
+            else -> return
+        }
+        val local = (loc as? Location.File)?.local == true || (loc as? Location.Diff)?.rev == LocalFiles.REV
+        val rest = buildList {
+            add("المسار" to path)
+            if (loc is Location.Diff && loc.baseRev == null) add("المقارنة مع" to (loc.baseLabel ?: "∅"))
+            if (loc is Location.Diff && loc.files) add("الملف الأصل" to (loc.basePath ?: loc.path) + "  " + (loc.baseLabel ?: loc.baseRev?.take(7).orEmpty()))
+        }
+        // مقارنة ملفين: الأصل ملف آخر لا commit آخر
+        val compareRev = (loc as? Location.Diff)?.takeIf { !it.files }?.baseRev
+        val rows = withContext(Dispatchers.IO) { detailRows(entry, shownCommit?.takeIf { !local && it != LocalFiles.REV }, rest, compareRev) }
+        details = Details(title, if (compareRev != null) "وصف المقارنة" else "الوصف", rows)
+    }
+
+    /** «وصف المقارنة» من قائمة سطر في السجلّ: ما غيّره هذا الـ commit مقارنةً بأبيه الأول. */
+    suspend fun describeHistory(fc: FileCommit) {
+        val entry = selected ?: return
+        val parent = fc.commit.parents.firstOrNull()
+        val rest = listOfNotNull("المسار" to fc.path, if (parent == null) "المقارنة مع" to "الجذر (أول commit)" else null)
+        val rows = withContext(Dispatchers.IO) { detailRows(entry, fc.commit.id, rest, parent) }
+        details = Details(fc.commit.shortMessage, "وصف المقارنة", rows)
+    }
+
+    /**
+     * جهتا المقارنة لزرّي «النسخة القديمة» و«النسخة الجديدة» (P4.38): القديمة إن كان للملف وجود في
+     * الأصل (ملف أُضيف لا قديم له)، والجديدة إن لم يُحذف. يقرأ من git فيُستدعى خارج خيط الواجهة.
+     */
+    fun compareSides(d: Location.Diff): Pair<Location.File?, Location.File?> {
+        val entry = state.repo(d.repoId) ?: return null to null
+        val base = d.baseRev
+        val baseExists = d.files || base == null || base == LocalFiles.REV ||
+            runCatching { repoForId(entry.id)?.blobId(base, d.basePath ?: d.path) != null }.getOrDefault(true)
+        return FileCompare.sides(d, entry.branch, baseExists)
     }
 
     // ───── آخر قراءة ─────

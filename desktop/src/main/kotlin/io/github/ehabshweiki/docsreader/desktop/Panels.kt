@@ -485,3 +485,34 @@ fun LayoutMenu(model: DesktopModel) {
     }
 }
 
+
+/**
+ * وصف المعروض أو مقارنة من السجلّ (P4.38) بصفوف «اسم ← قيمة» بترتيب أندرويد. النص قابل للتحديد والنسخ،
+ * وزرّ ينسخ الوصف كله.
+ */
+@Composable
+fun DetailsDialog(details: Details, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق") } },
+        dismissButton = {
+            TextButton(onClick = { copy(details.rows.joinToString("\n") { (k, v) -> "$k: $v" }) }) { Text("نسخ الوصف") }
+        },
+        title = {
+            Column {
+                Text(details.title, maxLines = 2, style = MaterialTheme.typography.titleMedium.copy(textDirection = directionOf(details.title)))
+                Text(details.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        text = {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Column(Modifier.widthIn(min = 360.dp, max = 640.dp).verticalScroll(rememberScrollState())) {
+                    for ((label, value) in details.rows) {
+                        Text(label, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(value, style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(value)))
+                    }
+                }
+            }
+        },
+    )
+}

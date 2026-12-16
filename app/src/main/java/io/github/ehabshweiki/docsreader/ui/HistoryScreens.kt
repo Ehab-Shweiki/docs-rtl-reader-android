@@ -152,6 +152,8 @@ private fun HistoryView(
     var reference by remember { mutableStateOf<FileCommit?>(null) }
     var menuOf by remember { mutableStateOf<String?>(null) }
     var options by remember { mutableStateOf(false) }
+    // وصف مقارنة الـ commit بأبيه، كرأس شاشة تغييراته، من قائمته دون فتحها (P4.38)
+    var describe by remember { mutableStateOf<FileCommit?>(null) }
     val branchRev = rev ?: repo.branch
     // الأرقام تُحسب مرة لكل فرع؛ وفي استنساخ سطحي يبدأ العدّ من حدّه فلا تُعرض
     val numbers by produceState(emptyMap<String, Int>(), repo.id, branchRev, repo.lastFetchedAt, s.showCommitNumbers, shallow) {
@@ -267,6 +269,7 @@ private fun HistoryView(
                             onClick = { menuOf = null; reference = fc.takeIf { i != 0 } },
                         )
                         DropdownMenuItem(text = { Text(stringResource(R.string.view_changes)) }, onClick = { menuOf = null; changesOf(fc) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.compare_details)) }, onClick = { menuOf = null; describe = fc })
                         DropdownMenuItem(text = { Text(stringResource(R.string.browse_commit_tree)) }, onClick = {
                             menuOf = null
                             vm.navigate(Location.Dir(repo.id, "", fc.commit.id, mark = true, base = fc.commit.parents.firstOrNull()))
@@ -304,6 +307,23 @@ private fun HistoryView(
                 }
             }
             if (shallow) item { ShallowNote() }
+        }
+        val pathLabel = stringResource(R.string.detail_path)
+        val comparedLabel = stringResource(R.string.detail_compared)
+        val rootLabel = stringResource(R.string.commit_root)
+        describe?.let { fc ->
+            val parent = fc.commit.parents.firstOrNull()
+            val where = if (kind == HistoryKind.FILE) fc.path else scope
+            val rest = listOfNotNull(
+                where.takeIf { kind != HistoryKind.REPO && it.isNotEmpty() }?.let { pathLabel to it },
+                if (parent == null) comparedLabel to rootLabel else null,
+            )
+            TitleDetails(
+                title = fc.commit.shortMessage,
+                subtitle = stringResource(R.string.compare_details),
+                details = commitDetails(vm, repo.id, fc.commit.id, repo.name, rest, compareRev = parent, branch = repo.branch),
+                onDismiss = { describe = null },
+            )
         }
     }
 }
@@ -364,9 +384,8 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
         onShowTabs = env.showTabs,
         busy = changes == null,
         details = commitDetails(
-            vm, repo.id, loc.toRev,
-            listOf(stringResource(R.string.detail_repo) to repo.name) +
-                (if (loc.fromRev == null) listOf(stringResource(R.string.detail_compared) to stringResource(R.string.commit_root)) else emptyList()),
+            vm, repo.id, loc.toRev, repo.name,
+            (if (loc.fromRev == null) listOf(stringResource(R.string.detail_compared) to stringResource(R.string.commit_root)) else emptyList()),
             compareRev = loc.fromRev,
             branch = repo.branch,
         ),

@@ -171,6 +171,44 @@ class DesktopModelTest {
     }
 
     @Test
+    fun eachSideOfAVersionsComparisonOpensAloneAndItsDescriptionStartsWithTheRange() {
+        val m = added()
+        val id = m.selectedId!!
+        m.toggleHistory()
+        m.historyChanges(m.history[0])
+        val diff = m.location as Location.Diff
+        // زرّا النسخة القديمة والجديدة (P4.38): كلٌّ بنسخته
+        assertEquals(Location.File(id, "README.md", commits[0]) to Location.File(id, "README.md", commits[1]), m.compareSides(diff))
+        // ملف لا وجود له في الأصل (أُضيف): لا نسخة قديمة
+        assertNull(m.compareSides(diff.copy(basePath = "docs/missing.md")).first)
+
+        // الوصف: المستودع، ثم المدى برقمي الجهتين وما بينهما، ثم القديمة والجديدة، ثم المسار، ثم رسالة الأحدث
+        val rows = m.detailRows(m.selected!!, commits[2], listOf("المسار" to "README.md"), compareRev = commits[0])
+        assertEquals(
+            listOf("المستودع", "النسختان", "النسخة القديمة", "النسخة الجديدة", "المسار", "المؤلف", "التاريخ", "رسالة الأحدث كاملة"),
+            rows.map { it.first },
+        )
+        val map = rows.toMap()
+        assertEquals("#1 ${commits[0].take(7)} → #3 ${commits[2].take(7)}  ·  بينهما 1 commits", map["النسختان"])
+        assertEquals("${commits[0].take(7)}  one", map["النسخة القديمة"])
+        assertEquals("${commits[2].take(7)}  three", map["النسخة الجديدة"])
+        assertEquals("three", map["رسالة الأحدث كاملة"])
+
+        // «وصف المقارنة» من قائمة السجلّ: الـ commit مع أبيه، وأول commit مع الجذر بلا مدى
+        runBlocking { m.describeHistory(m.history[0]) }
+        val d = m.details!!
+        assertEquals("two" to "وصف المقارنة", d.title to d.subtitle)
+        assertEquals("#1 ${commits[0].take(7)} → #2 ${commits[1].take(7)}", d.rows.toMap()["النسختان"])
+        runBlocking { m.describeHistory(m.history.last()) }
+        val root = m.details!!.rows.toMap()
+        assertNull(root["النسختان"])
+        assertEquals(commits[0], root["الـ commit"])
+        assertEquals("#1 من 3", root["رقمه على الفرع"])
+        m.closeDetails()
+        assertNull(m.details)
+    }
+
+    @Test
     fun aScrollMessageIsKeptInTheTabSoBackReturnsToIt() {
         val m = added()
         m.onMessage(buildJsonObject { put("type", "scroll"); put("y", 420) })

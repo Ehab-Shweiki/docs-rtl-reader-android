@@ -98,4 +98,20 @@ class FileCompareTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun eachSideOfAComparisonOpensAloneAtItsVersionTheOldOnlyWhenItExists() {
+        val c1 = "1".repeat(40)
+        val c2 = "2".repeat(40)
+        // نسختان من ملف نُقل: القديمة بمسارها القديم، والجديدة في رأس الفرع بلا نسخة
+        val moved = Location.Diff("r", "docs/new.md", null, baseRev = c1, basePath = "docs/old.md")
+        assertEquals(Location.File("r", "docs/old.md", c1) to Location.File("r", "docs/new.md"), FileCompare.sides(moved, "main", baseExists = true))
+        // ملف مضاف: لا قديمة؛ ملف محذوف: لا جديدة
+        assertEquals(null to Location.File("r", "a.md", c2), FileCompare.sides(Location.Diff("r", "a.md", c2, baseRev = c1), "main", baseExists = false))
+        assertEquals(null to Location.File("r", "a.md", c2), FileCompare.sides(Location.Diff("r", "a.md", c2, baseRev = null), "main", baseExists = true))
+        assertEquals(Location.File("r", "a.md", c1) to null, FileCompare.sides(Location.Diff("r", "a.md", c2, baseRev = c1, deleted = true), "main", baseExists = true))
+        // ملفان، أحدهما محلي، والأصل باسم الفرع
+        val files = Location.Diff("r", "b.md", LocalFiles.REV, baseRev = "main", basePath = "a.md", files = true)
+        assertEquals(Location.File("r", "a.md") to Location.File("r", "b.md", local = true), FileCompare.sides(files, "main", baseExists = true))
+    }
 }

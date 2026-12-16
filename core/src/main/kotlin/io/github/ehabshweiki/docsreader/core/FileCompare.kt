@@ -59,6 +59,22 @@ object FileCompare {
             Location.Diff(repoId, change.path, to, baseRev = from, basePath = change.oldPath ?: change.path, baseLabel = baseLabel)
         }
 
+    /**
+     * كل جهة من مقارنة مفتوحةً وحدها بنسختها (P4.38): (القديمة، الجديدة). لنسختين من ملف واحد كما لملفين؛
+     * القديمة null إن لم يكن للملف أصل ([baseExists] false، أو ملف مضاف بلا أصل)، والجديدة null لملف محذوف.
+     * رأس الفرع [branch] يُفتح بلا نسخة، كما يُفتح الملف من شجرته.
+     */
+    fun sides(d: Location.Diff, branch: String, baseExists: Boolean): Pair<Location.File?, Location.File?> {
+        fun file(path: String, rev: String?) = when (rev) {
+            LocalFiles.REV -> Location.File(d.repoId, path, local = true)
+            null, branch -> Location.File(d.repoId, path)
+            else -> Location.File(d.repoId, path, rev)
+        }
+        val old = d.baseRev?.takeIf { baseExists }?.let { file(d.basePath ?: d.path, it) }
+        val new = if (d.deleted) null else file(d.path, d.rev)
+        return old to new
+    }
+
     /** الجهتان مبدّلتان: الأصل يصير الجهة الجديدة. لمقارنة ملفين ([Location.Diff.files]) وحدها. */
     fun swap(d: Location.Diff, branch: String): Location.Diff? {
         if (!d.files) return null

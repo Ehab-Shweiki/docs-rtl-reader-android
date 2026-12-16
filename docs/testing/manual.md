@@ -1106,3 +1106,15 @@ On a phone, in English unless said, and the last case on the desktop ([report](r
 | MT-549 | Settings → Display | Text (size, line height, theme, direction, wrap, tables), Comparison (layout, inline way, strike), Notes (shown); no history counts, commit numbers, added/removed lines, side lists, diff details nor changes as a tree | not run |
 | MT-550 | A repository → a commit → its changed files; tap the tree button, then the list button; leave and open another commit | The list becomes a tree and back; the last choice is kept; the filter's ⋮ has *Expand all* and *Collapse all* only for the tree | not run |
 | MT-551 | Desktop: الإعدادات → العرض; then compare two versions | No *تفصيل المقارنة* nor *شجرة الملفات بجانب الملف*; the comparison marks the changed words | not run |
+
+## Two versions of one file, and the comparison's header (P4.38)
+
+On a phone in English, and the last two cases on the desktop ([report](reports/2026-12-16-p4.38.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-552 | A file → History → tap a commit (its changes) → ⋮ | *View old version* and *View new version*, no *View this version*; each opens the file alone at that version. For a commit that added the file only *View new version* | not run |
+| MT-553 | Compare two commits a few apart (History → long-press → compare with another); tap the title | Repository; Versions `#n abc → #m def · k commits between`; Old version and New version, each id and title; Path; Author, Date and the newer's whole message | not run |
+| MT-554 | History → long-press a commit → *Comparison details*; then the same on the first commit | The same order, the commit with its parent; the first commit says it is compared with the root and has no versions row | not run |
+| MT-555 | Desktop: compare two versions from the history; then two different files | *عرض النسخة القديمة* and *عرض النسخة الجديدة* in the bar, each opens its version; for two files *فتح «name»* for each | not run |
+| MT-556 | Desktop: click the comparison's title; then right-click a commit in the history → *وصف المقارنة* | A dialog with the details in the same order, its text selectable, *نسخ الوصف* copies it | not run |

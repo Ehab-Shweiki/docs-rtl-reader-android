@@ -44,6 +44,8 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.VerticalSplit
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import io.github.ehabshweiki.docsreader.core.FileCompare
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -185,6 +187,14 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     val labels = remember { ViewerRequests.labels(context) }
     // النسخة المعروضة فعلاً: التعليق يُربط بها (commit محدَّد) لا باسم الفرع
     var shown by remember(loc) { mutableStateOf<ViewerSpec?>(null) }
+    // لنسختين من ملف واحد: هل للملف أصل في القديمة، فيُعرض «عرض النسخة القديمة» (P4.38)
+    val baseExists by produceState(true, loc) {
+        val d = loc as? Location.Diff
+        val base = d?.baseRev
+        value = if (d == null || d.files || base == null) true else withContext(Dispatchers.IO) {
+            vm.repos.get(repo.id)?.blobId(base, d.basePath ?: d.path) != null
+        }
+    }
 
     // بناء طلب العرض (قراءة من Git خارج الخيط الرئيسي) ثم عرضه
     val dark = LocalDarkTheme.current
@@ -478,8 +488,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
 
     val details = commitDetails(
-        vm, repo.id, shown?.commit?.takeIf { !isLocal && it != LocalFiles.REV },
-        listOf(stringResource(R.string.detail_repo) to repo.name, stringResource(R.string.detail_path) to path) +
+        vm, repo.id, shown?.commit?.takeIf { !isLocal && it != LocalFiles.REV }, repo.name,
+        listOf(stringResource(R.string.detail_path) to path) +
             (if (loc is Location.Diff && loc.baseRev == null) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: "∅")) else emptyList()) +
             (filesDiff?.let { d -> listOf(stringResource(R.string.detail_base_file) to joinParts(d.basePath ?: d.path, revLabel(d.baseRev))) } ?: emptyList()),
         // مقارنة ملفين: الأصل ملف آخر لا commit آخر
@@ -606,7 +616,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                     }
                                 }
                             } else {
-                                FileMenuItem(stringResource(R.string.view_version), Icons.AutoMirrored.Filled.InsertDriveFile) { close(); vm.navigate(Location.File(repo.id, path, loc.rev)) }
+                                // نسختان من ملف واحد: كلٌّ منهما تُفتح وحدها، كما في مقارنة ملفين (P4.38)
+                                val (old, new) = FileCompare.sides(loc, repo.branch, baseExists)
+                                old?.let { o -> FileMenuItem(stringResource(R.string.view_old_version), Icons.AutoMirrored.Outlined.InsertDriveFile) { close(); vm.navigate(o) } }
+                                new?.let { n -> FileMenuItem(stringResource(R.string.view_new_version), Icons.AutoMirrored.Filled.InsertDriveFile) { close(); vm.navigate(n) } }
                             }
                             if (!localNew) FileMenuItem(stringResource(R.string.file_history), Icons.Filled.History) { close(); vm.navigate(Location.History(repo.id, path, loc.rev)) }
                             if (changesPanel) {
