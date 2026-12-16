@@ -6,6 +6,13 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-16
+
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.3.2.md](docs/releases/0.3.2.md). It carries P4.24 - P4.36,
+built after 0.3.1, and is the first version with the desktop app's Windows installer
+(`docs-rtl-reader-0.3.2.msi`), P5.2 - P5.6, beside the APKs.
+
 ### P4.36 Open a saved export
 
 - **A tap on the message after an HTML export is saved opens the file**, in the browser, on Android

@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-16 | P4.36 | 131 pass (no change) | 222 pass; desktop 59 pass (1 extended) | not run (the emulator was not used) | MT-542 - MT-545 **not run** | [P4.36](2026-12-16-p4.36.md) |
+| this commit | 2026-12-16 | release 0.3.2 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.2 --skip-tag` passes; CI green on every commit from `b300117` to `8b7218f`, the Windows `desktop` job too | - |
+| `8b7218f` | 2026-12-16 | P4.36 | 131 pass (no change) | 222 pass; desktop 59 pass (1 extended) | not run (the emulator was not used) | MT-542 - MT-545 **not run** | [P4.36](2026-12-16-p4.36.md) |
 | `6f460b5` | 2026-12-16 | P4.35 | 131 pass (no change); viewer check 77 pass (1 new) | 222 pass (1 new); desktop 59 pass | not run (the emulator was not used) | MT-536 - MT-541 **not run** | [P4.35](2026-12-16-p4.35.md) |
 | `e0238ce` | 2026-12-16 | P4.34 | 131 pass (no change) | 221 pass; desktop 59 pass (1 new) | not run (the emulator was not used) | MT-531 - MT-535 **not run** | [P4.34](2026-12-16-p4.34.md) |
 | `a95de2d` | 2026-12-16 | P4.33 | 131 pass (no change) | 221 pass (7 new, 4 changed); desktop 58 pass | not run (the emulator was not used) | MT-526 - MT-530 **not run**; MT-179 - MT-182 changed | [P4.33](2026-12-16-p4.33.md) |

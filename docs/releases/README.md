@@ -104,6 +104,7 @@ time (copy the last file); *what was not tried yet* is the honest list from
 
 | Version | Notes | Status |
 | --- | --- | --- |
+| 0.3.2 | [0.3.2.md](0.3.2.md) | P4.24 - P4.36, built after 0.3.1, and the first Windows installer (P5.2 - P5.6); published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch |
 | 0.3.1 | [0.3.1.md](0.3.1.md) | P4.18 - P4.23, built after 0.3.0; published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch |
 | 0.3.0 | [0.3.0.md](0.3.0.md) | phase 4 (P4.1 - P4.17); published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch |
 | 0.2.1 | [0.2.1.md](0.2.1.md) | phase 3 up to P3.15; published by [release.yml](../../.github/workflows/release.yml) itself when its release commit reached the default branch (the automatic path) |
