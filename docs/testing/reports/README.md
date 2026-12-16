@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-16 | name | 131 pass (no change) | 229 pass (no change); desktop 64 pass (no change) | not run (the emulator was not used) | MT-583 - MT-584 **not run** | [ADR-0011](../../adr/0011-app-name.md) |
+| this commit | 2026-12-16 | release 0.3.3 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.3 --skip-tag` passes; CI green on every commit from `b300117` to `dd9c6e5`, the Windows `desktop` job too | - |
+| `dd9c6e5` | 2026-12-16 | name | 131 pass (no change) | 229 pass (no change); desktop 64 pass (no change) | not run (the emulator was not used) | MT-583 - MT-584 **not run** | [ADR-0011](../../adr/0011-app-name.md) |
 | `0574899` | 2026-12-16 | P4.40 | 131 pass (no change) | 229 pass (no change); desktop 64 pass (2 changed) | not run (the emulator was not used) | MT-579 - MT-582 **not run** | [P4.40](2026-12-16-p4.40.md) |
 | `151c85f` | 2026-12-16 | P5.9 | 131 pass (no change) | 229 pass (no change); desktop 64 pass (1 new) | not affected | MT-573 - MT-578 **not run** | [P5.9](2026-12-16-p5.9.md) |
 | `acb574f` | 2026-12-16 | P5.8 | 131 pass (no change) | 229 pass (no change); desktop 63 pass (1 new) | not affected | MT-567 - MT-572 **not run** | [P5.8](2026-12-16-p5.8.md) |

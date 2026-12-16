@@ -14,7 +14,7 @@
 >
 > The six first steps are built (2026-12-15), and the MSI is attached to 0.3.2. On 2026-12-16 the owner
 > asked to complete the app before trying it once: [P5.7](#p57) - [P5.9](#p59) bring what the phone
-> still has alone; the owner's run on Windows comes after them. P5.7 - P5.9 are built (2026-12-16): the app is complete for the owner's run.
+> still has alone; the owner's run on Windows comes after them. P5.7 - P5.9 are built (2026-12-16): the app is complete for the owner's run. Its MSI is attached to 0.3.3.
 
 Legend: ✅ done · 🔄 in progress · ⬜ planned
 

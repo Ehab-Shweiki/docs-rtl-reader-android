@@ -6,6 +6,13 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-16
+
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.3.3.md](docs/releases/0.3.3.md). It carries P4.37 - P4.40,
+built after 0.3.2, the desktop app completed with what the phone had alone (P5.7 - P5.9), and the
+app's new name, RepoLens RTL; its files are `repo-lens-rtl-0.3.3.apk` and `repo-lens-rtl-0.3.3.msi`.
+
 ### The name: RepoLens RTL
 
 - **The app is called RepoLens RTL** on Android and on Windows ([ADR-0011](docs/adr/0011-app-name.md)).
