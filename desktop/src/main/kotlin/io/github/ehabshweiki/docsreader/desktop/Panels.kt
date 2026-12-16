@@ -524,7 +524,8 @@ fun DetailsDialog(details: Details, onClose: () -> Unit) {
         title = {
             Column {
                 Text(details.title, maxLines = 2, style = MaterialTheme.typography.titleMedium.copy(textDirection = directionOf(details.title)))
-                Text(details.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // الوصف يبدأ بما يخصّ المعروض (P4.40)، بلا سطر عام فوقه؛ العنوان الفرعي لنوافذ أخرى (مكان الحفظ)
+                if (details.subtitle.isNotEmpty()) Text(details.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         text = {

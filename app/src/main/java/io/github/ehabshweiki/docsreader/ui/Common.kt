@@ -201,7 +201,8 @@ internal fun TitleDetails(title: String, subtitle: String?, details: List<Pair<S
         text = {
             SelectionContainer {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+                    // التفاصيل تبدأ بما يخصّ المعروض (P4.40): العنوان الفرعي العام («مقارنة مع…») لا يتكرر فوقها
+                    if (!subtitle.isNullOrEmpty() && details.isEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium)
                     for ((name, value) in details) {
                         Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
                         Text(value, style = MaterialTheme.typography.bodyMedium)
@@ -214,12 +215,12 @@ internal fun TitleDetails(title: String, subtitle: String?, details: List<Pair<S
 }
 
 /**
- * تفاصيل commit للعرض الكامل، يتصدّرها المستودع [repoName]:
- * - نسخة واحدة: [rest] (المسار مثلاً)، ثم معرّفه كاملاً ورقمه التراكمي على الفرع [branch]، ورسالته
- *   ومؤلفه ووقته.
- * - مقارنة مع [compareRev] (P4.38): المدى «‎#12 abc1234 → #15 def5678» وما بينهما إن زاد عن صفر، ثم
- *   النسخة القديمة والجديدة كلٌّ بمعرّفها وعنوانها ([CompareInfo])، ثم [rest]، ثم مؤلف الأحدث ووقته
- *   ورسالته كاملة.
+ * تفاصيل commit للعرض الكامل، بالترتيب الذي طلبه المالك (P4.40):
+ * - مقارنة مع [compareRev]: النسختان المقارَنتان أولاً، المدى «‎#12 abc1234 → #15 def5678» وما بينهما إن
+ *   زاد عن صفر؛ ثم المستودع [repoName]، ثم [rest] (المسار)، ثم النسخة القديمة والجديدة كلٌّ بمعرّفها
+ *   وعنوانها ([CompareInfo])، ثم مؤلف الأحدث ووقته ورسالته.
+ * - نسخة واحدة: المستودع، ثم [rest]، ثم الـ commit بمعرّفه الطويل والقصير، ورقمه التراكمي على الفرع
+ *   [branch]، ثم مؤلفه ووقته ورسالته.
  * تُقرأ من المستودع مرة لكل نسخة؛ قبل ذلك، أو بلا commit، يظهر المستودع و[rest] وحدهما.
  */
 @Composable
@@ -257,26 +258,28 @@ fun commitDetails(
     val head = listOf(repoLabel to repoName)
     val l = loaded ?: return head + rest
     val c = l.info ?: return head + rest
-    val out = ArrayList(head)
+    val out = ArrayList<Pair<String, String>>()
     val date = { t: Long -> java.text.DateFormat.getDateTimeInstance().format(java.util.Date(t * 1000)) }
     val cmp = l.compare
     if (cmp != null) {
         val between = cmp.between?.takeIf { it > 0 }?.let { stringResource(R.string.commits_between_short, it) }
         out += versionsLabel to listOfNotNull(cmp.range, between).joinToString("  ·  ")
+        out += head
+        out += rest
         out += oldLabel to cmp.line(cmp.base)
         out += newLabel to cmp.line(cmp.head)
-        out += rest
         out += authorLabel to cmp.newer.authorName
         out += dateLabel to date(cmp.newer.time)
         out += newerMessageLabel to cmp.newer.fullMessage.trim()
         return out
     }
+    out += head
     out += rest
-    out += commitLabel to c.id
+    out += commitLabel to c.id + "  (" + c.shortId + ")"
     l.number?.let { (n, total) -> out += numberLabel to stringResource(R.string.detail_number_value, n, total) }
-    out += messageLabel to c.fullMessage.trim()
     out += authorLabel to c.authorName
     out += dateLabel to date(c.time)
+    out += messageLabel to c.fullMessage.trim()
     return out
 }
 

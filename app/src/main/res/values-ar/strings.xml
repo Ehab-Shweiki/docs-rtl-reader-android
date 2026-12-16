@@ -92,10 +92,10 @@
     <string name="detail_author">المؤلف</string>
     <string name="detail_date">التاريخ</string>
     <string name="detail_compared">المقارنة مع</string>
-    <string name="detail_versions">النسختان</string>
+    <string name="detail_versions">النسختان المقارَنتان</string>
     <string name="detail_old">النسخة القديمة</string>
     <string name="detail_new">النسخة الجديدة</string>
-    <string name="detail_newer_message">رسالة الأحدث كاملة</string>
+    <string name="detail_newer_message">رسالة الأحدث</string>
     <string name="view_old_version">عرض النسخة القديمة</string>
     <string name="view_new_version">عرض النسخة الجديدة</string>
     <string name="compare_details">وصف المقارنة</string>

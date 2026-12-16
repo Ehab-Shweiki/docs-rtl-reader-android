@@ -92,10 +92,10 @@
     <string name="detail_author">Author</string>
     <string name="detail_date">Date</string>
     <string name="detail_compared">Compared with</string>
-    <string name="detail_versions">Versions</string>
+    <string name="detail_versions">Compared versions</string>
     <string name="detail_old">Old version</string>
     <string name="detail_new">New version</string>
-    <string name="detail_newer_message">Full message of the newer</string>
+    <string name="detail_newer_message">Message of the newer</string>
     <string name="view_old_version">View old version</string>
     <string name="view_new_version">View new version</string>
     <string name="compare_details">Comparison details</string>

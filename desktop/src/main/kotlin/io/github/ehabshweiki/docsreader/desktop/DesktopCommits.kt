@@ -234,7 +234,7 @@ class DesktopCommits(private val model: DesktopModel) {
         val entry = model.state.repo(v.repoId) ?: return
         val rest = if (v.from == null) listOf("المقارنة مع" to "الجذر (أول commit)") else emptyList()
         val rows = withContext(Dispatchers.IO) { model.detailRows(entry, v.to, rest, v.from) }
-        model.showDetails(Details(v.title, if (v.from != null) "وصف المقارنة" else "الوصف", rows))
+        model.showDetails(Details(v.title, "", rows))
     }
 
     /** وصف commit من السجلّ مقارنةً بأبيه. */
@@ -246,7 +246,7 @@ class DesktopCommits(private val model: DesktopModel) {
             if (parent == null) "المقارنة مع" to "الجذر (أول commit)" else null,
         )
         val rows = withContext(Dispatchers.IO) { model.detailRows(entry, c.id, rest, parent) }
-        model.showDetails(Details(c.shortMessage, "وصف المقارنة", rows))
+        model.showDetails(Details(c.shortMessage, "", rows))
     }
 
     /** يُنسى ما للمستودع [id] (عند حذفه). */

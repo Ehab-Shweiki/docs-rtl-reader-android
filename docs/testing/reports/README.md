@@ -8,6 +8,7 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| this commit | 2026-12-16 | P4.40 | 131 pass (no change) | 229 pass (no change); desktop 64 pass (2 changed) | not run (the emulator was not used) | MT-579 - MT-582 **not run** | [P4.40](2026-12-16-p4.40.md) |
 | `151c85f` | 2026-12-16 | P5.9 | 131 pass (no change) | 229 pass (no change); desktop 64 pass (1 new) | not affected | MT-573 - MT-578 **not run** | [P5.9](2026-12-16-p5.9.md) |
 | `acb574f` | 2026-12-16 | P5.8 | 131 pass (no change) | 229 pass (no change); desktop 63 pass (1 new) | not affected | MT-567 - MT-572 **not run** | [P5.8](2026-12-16-p5.8.md) |
 | `f312f84` | 2026-12-16 | P5.7 | 131 pass (no change) | 229 pass (no change); desktop 62 pass (1 new) | not affected | MT-562 - MT-566 **not run** | [P5.7](2026-12-16-p5.7.md) |

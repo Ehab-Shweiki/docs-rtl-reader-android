@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.40 The details of a title, and the history button
+
+- **A comparison's details** start with the compared versions, then the repository, the path, the
+  old and new versions, the author, the date and the newer's message, without the general line.
+- **A file's details** in the same order: the repository, the path, the commit with its long and
+  short ids, its number on the branch, the author, the date and the message.
+- **History in the top bar** where the direction's button was; the direction is a page of ⋮.
+- Desktop: the same details; *السجلّ* before the direction.
+
 ### P5.9 The desktop app: the open file
 
 - **Compare with…** the last read version, a branch or any commit of the file, besides another

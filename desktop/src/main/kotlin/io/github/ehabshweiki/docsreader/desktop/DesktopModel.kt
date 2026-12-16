@@ -1250,29 +1250,33 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * [rest]، ثم مؤلف الأحدث وتاريخه ورسالته كاملة. ولنسخة واحدة: [rest] ثم معرّفها ورقمها ورسالتها.
      */
     fun detailRows(entry: RepoEntry, rev: String?, rest: List<Pair<String, String>>, compareRev: String? = null): List<Pair<String, String>> {
-        val out = mutableListOf("المستودع" to entry.name)
+        val head = "المستودع" to entry.name
+        val out = mutableListOf<Pair<String, String>>()
         val git = repoForId(entry.id)
         val c = rev?.let { r -> git?.let { runCatching { it.commit(r) }.getOrNull() } }
-        if (git == null || c == null) return out + rest
-        // في استنساخ سطحي يبدأ العدّ من حدّه فيكون الرقم مضلِّلاً، فلا يُذكر
+        if (git == null || c == null) return listOf(head) + rest
+        // الترتيب كما في أندرويد (P4.40): المقارنة تبدأ بالنسختين، والملف بالمستودع
         val cmp = compareRev?.let { runCatching { CompareInfo.read(git, it, c.id, entry.branch) }.getOrNull() }
         if (cmp != null) {
             val between = cmp.between?.takeIf { it > 0 }?.let { "بينهما $it commits" }
-            out += "النسختان" to listOfNotNull(cmp.range, between).joinToString("  ·  ")
+            out += VERSIONS_LABEL to listOfNotNull(cmp.range, between).joinToString("  ·  ")
+            out += head
+            out += rest
             out += "النسخة القديمة" to cmp.line(cmp.base)
             out += "النسخة الجديدة" to cmp.line(cmp.head)
-            out += rest
             out += "المؤلف" to cmp.newer.authorName
             out += "التاريخ" to formatTime(cmp.newer.time)
-            out += "رسالة الأحدث كاملة" to cmp.newer.fullMessage.trim()
+            out += "رسالة الأحدث" to cmp.newer.fullMessage.trim()
             return out
         }
+        out += head
         out += rest
-        out += "الـ commit" to c.id
+        out += "الـ commit" to c.id + "  (" + c.shortId + ")"
+        // في استنساخ سطحي يبدأ العدّ من حدّه فيكون الرقم مضلِّلاً، فلا يُذكر
         if (!git.isShallow) runCatching { git.commitNumber(entry.branch, c.id) }.getOrNull()?.let { (n, total) -> out += "رقمه على الفرع" to "#$n من $total" }
-        out += "الرسالة" to c.fullMessage.trim()
         out += "المؤلف" to c.authorName
         out += "التاريخ" to formatTime(c.time)
+        out += "الرسالة" to c.fullMessage.trim()
         return out
     }
 
@@ -1294,7 +1298,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         // مقارنة ملفين: الأصل ملف آخر لا commit آخر
         val compareRev = (loc as? Location.Diff)?.takeIf { !it.files }?.baseRev
         val rows = withContext(Dispatchers.IO) { detailRows(entry, shownCommit?.takeIf { !local && it != LocalFiles.REV }, rest, compareRev) }
-        details = Details(title, if (compareRev != null) "وصف المقارنة" else "الوصف", rows)
+        details = Details(title, "", rows)
     }
 
     /** «وصف المقارنة» من قائمة سطر في السجلّ: ما غيّره هذا الـ commit مقارنةً بأبيه الأول. */
@@ -1303,7 +1307,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val parent = fc.commit.parents.firstOrNull()
         val rest = listOfNotNull("المسار" to fc.path, if (parent == null) "المقارنة مع" to "الجذر (أول commit)" else null)
         val rows = withContext(Dispatchers.IO) { detailRows(entry, fc.commit.id, rest, parent) }
-        details = Details(fc.commit.shortMessage, "وصف المقارنة", rows)
+        details = Details(fc.commit.shortMessage, "", rows)
     }
 
     /**
@@ -1606,6 +1610,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     companion object {
         /** اسم جهة الأصل في «ما تغيّر منذ آخر قراءة»، كما في أندرويد. */
         const val LAST_READ = "آخر قراءة"
+
+        /** أول سطر في وصف مقارنة (P4.40). */
+        const val VERSIONS_LABEL = "النسختان المقارَنتان"
 
         /** شارة الملف المحلي، كما في أندرويد. */
         const val LOCAL_BADGE = "محلي · بلا تاريخ"

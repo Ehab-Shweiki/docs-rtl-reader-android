@@ -1168,3 +1168,14 @@ On Windows ([report](reports/2026-12-16-p5.9.md)).
 | MT-576 | Settings → العرض → *بمضاعف للصفحة* → − and + | The factor from ×1.25 to ×3; a wide table drawn at that width | not run |
 | MT-577 | Click a folder in the path bar; right-click a part | The folder in the sidebar's list; the path up to it, with the repository's name, in the clipboard | not run |
 | MT-578 | A link to a missing heading; right-click a file in the list → *مقارنة بملف آخر…*, click another | *العنوان غير موجود: #…*; the two files compared, the first as the newer side | not run |
+
+## The details of a title, and the history button (P4.40)
+
+On a phone and on Windows ([report](reports/2026-12-16-p4.40.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-579 | Open two versions of one file compared → tap the title | No *Compared with…* line; *Compared versions* first, then *Repository*, *Path*, *Old version*, *New version*, *Author*, *Date*, *Message of the newer* | not run |
+| MT-580 | Open a file of a repository → tap the title | *Repository*, *Path*, *Commit* with the long id and the short one in brackets, *Number on the branch*, *Author*, *Date*, *Message* | not run |
+| MT-581 | In the top bar of a file and of a comparison: the history icon; ⋮ → *Direction* → *Left to right*; a local file | *History* where the direction was, opening the file's history; the direction's page with the three choices, the file redrawn; no *History* for the local file nor in ⋮ | not run |
+| MT-582 | On Windows: a comparison's and a file's details (a click on the title); the viewer bar | The same order as MT-579 and MT-580 without the line above; *السجلّ* before the direction's button | not run |

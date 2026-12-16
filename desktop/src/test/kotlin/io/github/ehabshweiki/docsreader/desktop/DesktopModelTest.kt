@@ -182,27 +182,33 @@ class DesktopModelTest {
         // ملف لا وجود له في الأصل (أُضيف): لا نسخة قديمة
         assertNull(m.compareSides(diff.copy(basePath = "docs/missing.md")).first)
 
-        // الوصف: المستودع، ثم المدى برقمي الجهتين وما بينهما، ثم القديمة والجديدة، ثم المسار، ثم رسالة الأحدث
+        // الوصف (P4.40): النسختان المقارَنتان بالمدى وما بينهما، ثم المستودع، ثم المسار، ثم القديمة والجديدة،
+        // ثم مؤلف الأحدث وتاريخه ورسالته
         val rows = m.detailRows(m.selected!!, commits[2], listOf("المسار" to "README.md"), compareRev = commits[0])
         assertEquals(
-            listOf("المستودع", "النسختان", "النسخة القديمة", "النسخة الجديدة", "المسار", "المؤلف", "التاريخ", "رسالة الأحدث كاملة"),
+            listOf("النسختان المقارَنتان", "المستودع", "المسار", "النسخة القديمة", "النسخة الجديدة", "المؤلف", "التاريخ", "رسالة الأحدث"),
             rows.map { it.first },
         )
         val map = rows.toMap()
-        assertEquals("#1 ${commits[0].take(7)} → #3 ${commits[2].take(7)}  ·  بينهما 1 commits", map["النسختان"])
+        assertEquals("#1 ${commits[0].take(7)} → #3 ${commits[2].take(7)}  ·  بينهما 1 commits", map["النسختان المقارَنتان"])
         assertEquals("${commits[0].take(7)}  one", map["النسخة القديمة"])
         assertEquals("${commits[2].take(7)}  three", map["النسخة الجديدة"])
-        assertEquals("three", map["رسالة الأحدث كاملة"])
+        assertEquals("three", map["رسالة الأحدث"])
+        // والملف وحده: المستودع، ثم المسار، ثم الـ commit بمعرّفيه الطويل والقصير ورقمه، ثم المؤلف والتاريخ والرسالة
+        val file = m.detailRows(m.selected!!, commits[2], listOf("المسار" to "README.md"))
+        assertEquals(listOf("المستودع", "المسار", "الـ commit", "رقمه على الفرع", "المؤلف", "التاريخ", "الرسالة"), file.map { it.first })
+        assertEquals("${commits[2]}  (${commits[2].take(7)})", file.toMap()["الـ commit"])
 
         // «وصف المقارنة» من قائمة السجلّ: الـ commit مع أبيه، وأول commit مع الجذر بلا مدى
         runBlocking { m.describeHistory(m.history[0]) }
         val d = m.details!!
-        assertEquals("two" to "وصف المقارنة", d.title to d.subtitle)
-        assertEquals("#1 ${commits[0].take(7)} → #2 ${commits[1].take(7)}", d.rows.toMap()["النسختان"])
+        // بلا سطر عام فوق الوصف: أول سطر النسختان المقارَنتان
+        assertEquals("two" to "", d.title to d.subtitle)
+        assertEquals("النسختان المقارَنتان" to "#1 ${commits[0].take(7)} → #2 ${commits[1].take(7)}", d.rows.first())
         runBlocking { m.describeHistory(m.history.last()) }
         val root = m.details!!.rows.toMap()
-        assertNull(root["النسختان"])
-        assertEquals(commits[0], root["الـ commit"])
+        assertNull(root["النسختان المقارَنتان"])
+        assertEquals("${commits[0]}  (${commits[0].take(7)})", root["الـ commit"])
         assertEquals("#1 من 3", root["رقمه على الفرع"])
         m.closeDetails()
         assertNull(m.details)
@@ -443,7 +449,7 @@ class DesktopModelTest {
 
         // الوصف: المدى والجهتان؛ وأول commit مقارنةً بالجذر
         runBlocking { c.describe() }
-        assertEquals("#2 ${commits[1].take(7)} → #3 ${commits[2].take(7)}", m.details!!.rows.toMap()["النسختان"])
+        assertEquals("#2 ${commits[1].take(7)} → #3 ${commits[2].take(7)}", m.details!!.rows.toMap()["النسختان المقارَنتان"])
         runBlocking { c.describe(log.commits[2]) }
         assertEquals("الجذر (أول commit)", m.details!!.rows.toMap()["المقارنة مع"])
 

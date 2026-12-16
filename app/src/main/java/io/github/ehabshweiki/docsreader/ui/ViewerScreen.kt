@@ -183,7 +183,6 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     var menu by remember { mutableStateOf(false) }
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
     val openSettings = LocalOpenSettings.current
-    var dirMenu by remember { mutableStateOf(false) }
     val labels = remember { ViewerRequests.labels(context) }
     // النسخة المعروضة فعلاً: التعليق يُربط بها (commit محدَّد) لا باسم الفرع
     var shown by remember(loc) { mutableStateOf<ViewerSpec?>(null) }
@@ -507,6 +506,17 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         busy = ui.loading || fetching || exporting,
         avoidKeyboard = true,
         actions = {
+            // الاتجاه لما يُرسم منسَّقاً وحده (لا للمصدر ولا لفروق النص)
+            val directable = isMarkdown && !(loc is Location.File && loc.asSource) && !(loc is Location.Diff && loc.asText)
+            @Composable
+            fun DirectionItem() {
+                val label = if (ui.dirSource == "frontmatter") stringResource(R.string.dir_from_file)
+                else stringResource(DIRECTION_LABELS.first { it.first == direction }.second)
+                SubMenuItem(
+                    stringResource(R.string.direction), label,
+                    if (ui.dir == "ltr") Icons.Filled.FormatTextdirectionLToR else Icons.Filled.FormatTextdirectionRToL,
+                ) { menuPage = MenuPage.DIRECTION }
+            }
             if (loc is Location.Diff) {
                 IconButton(onClick = { webView.gotoChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.prev_change)) }
                 // ترتيب التغيير الحالي من عدد المواضع، بعد أول ضغطة
@@ -516,25 +526,14 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                 IconButton(onClick = { webView.gotoChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.next_change)) }
             } else {
                 if (findable) IconButton(onClick = { findOpen = true; findFocus = true }) { Icon(Icons.Filled.Search, stringResource(R.string.find_in_file)) }
-                else if (!isLocal) IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
                 // الملف المحلي لا نسخ له: المقارنة تبدأ مباشرة باختيار ملف آخر
                 IconButton(onClick = {
                     if (isLocal) CompareSide.of(loc)?.let { vm.startComparePick(it, browse = true) } else picker = true
                 }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, stringResource(R.string.compare_with)) }
             }
-            if (isMarkdown && !(loc is Location.File && loc.asSource) && !(loc is Location.Diff && loc.asText)) {
-                Box {
-                    IconButton(onClick = { dirMenu = true }) {
-                        Icon(
-                            if (ui.dir == "ltr") Icons.Filled.FormatTextdirectionLToR else Icons.Filled.FormatTextdirectionRToL,
-                            stringResource(R.string.direction),
-                        )
-                    }
-                    DirectionMenu(dirMenu, direction, ui.dirSource == "frontmatter", onDismiss = { dirMenu = false }) {
-                        vm.setDirection(repo.id, path, it)
-                        dirMenu = false
-                    }
-                }
+            // سجلّ الملف في مكان زرّ الاتجاه (P4.40)، فيبقى ظاهراً في الملف وفي المقارنة؛ والاتجاه في ⋮
+            if (!isLocal && !localNew) {
+                IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
             }
             // قائمة ⋮ للملف (P4.34): لكل عنصر رمزه الذي في بقية التطبيق، في آخر سطره (أقصى اليسار بالعربية)؛
             // والعناصر في مجموعات، الأكثر استعمالاً أولاً، والاختيارات الطويلة (شكل المقارنة، الملاحظات
@@ -567,6 +566,20 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             }
                         }
                     }
+                    // اتجاه النص لهذا الملف (P4.40): كان زرّاً في الشريط، وصار صفحة من ⋮ ليظهر زرّ السجلّ مكانه
+                    MenuPage.DIRECTION -> {
+                        SubMenuHeader(stringResource(R.string.direction)) { menuPage = MenuPage.MAIN }
+                        val fromFile = ui.dirSource == "frontmatter"
+                        if (fromFile) DropdownMenuItem(text = { Text(stringResource(R.string.dir_from_file)) }, onClick = { close() }, enabled = false)
+                        for ((d, label) in DIRECTION_LABELS) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(label)) },
+                                leadingIcon = { RadioButton(selected = direction == d, onClick = null) },
+                                onClick = { close(); vm.setDirection(repo.id, path, d) },
+                                enabled = !fromFile,
+                            )
+                        }
+                    }
                     MenuPage.NOTES -> {
                         SubMenuHeader(stringResource(R.string.notes_shown)) { menuPage = MenuPage.MAIN }
                         for ((value, label) in NOTE_FILTERS) {
@@ -587,9 +600,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                     if (loc.asSource) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.Code,
                                 ) { close(); vm.replace(loc.copy(asSource = !loc.asSource)) }
                             }
-                            if (findable && !isLocal) {
-                                FileMenuItem(stringResource(R.string.file_history), Icons.Filled.History) { close(); vm.navigate(Location.History(repo.id, path, loc.rev)) }
-                            }
+                            if (directable) DirectionItem()
                             FileMenuItem(stringResource(if (panelOn) R.string.hide_files_tree else R.string.show_files_tree), Icons.Outlined.AccountTree) { close(); togglePanel() }
                         }
                         is Location.Diff -> {
@@ -603,6 +614,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             val layout = stringResource(DIFF_LAYOUTS.first { it.first == s.diffLayout }.second) +
                                 (if (s.diffLayout != DiffLayout.SIDE_BY_SIDE) " · " + stringResource(DIFF_INLINES.first { it.first == s.diffInline }.second) else "")
                             SubMenuItem(stringResource(R.string.diff_layout), layout, Icons.Outlined.VerticalSplit) { menuPage = MenuPage.LAYOUT }
+                            if (directable) DirectionItem()
                             if (findable) FileMenuItem(stringResource(R.string.find_in_file), Icons.Filled.Search) { close(); findOpen = true; findFocus = true }
                             if (!localNew) FileMenuItem(stringResource(R.string.compare_with), Icons.AutoMirrored.Filled.CompareArrows) { close(); picker = true }
                             if (loc.files) FileMenuItem(stringResource(R.string.swap_sides), Icons.Filled.SwapHoriz) { close(); vm.swapCompare(loc) }
@@ -621,7 +633,6 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                 old?.let { o -> FileMenuItem(stringResource(R.string.view_old_version), Icons.AutoMirrored.Outlined.InsertDriveFile) { close(); vm.navigate(o) } }
                                 new?.let { n -> FileMenuItem(stringResource(R.string.view_new_version), Icons.AutoMirrored.Filled.InsertDriveFile) { close(); vm.navigate(n) } }
                             }
-                            if (!localNew) FileMenuItem(stringResource(R.string.file_history), Icons.Filled.History) { close(); vm.navigate(Location.History(repo.id, path, loc.rev)) }
                             if (changesPanel) {
                                 FileMenuItem(stringResource(if (panelOn) R.string.hide_files_panel else R.string.show_files_panel), Icons.AutoMirrored.Filled.List) { close(); togglePanel() }
                             }
@@ -1122,23 +1133,6 @@ fun DeleteLocalDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit
     )
 }
 
-@Composable
-private fun DirectionMenu(expanded: Boolean, current: TextDirection, fromFile: Boolean, onDismiss: () -> Unit, onSelect: (TextDirection) -> Unit) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (fromFile) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.dir_from_file)) }, onClick = onDismiss, enabled = false)
-        }
-        for ((d, label) in listOf(TextDirection.AUTO to R.string.dir_auto, TextDirection.RTL to R.string.dir_rtl, TextDirection.LTR to R.string.dir_ltr)) {
-            DropdownMenuItem(
-                text = { Text(stringResource(label)) },
-                leadingIcon = { RadioButton(selected = current == d, onClick = null) },
-                onClick = { onSelect(d) },
-                enabled = !fromFile,
-            )
-        }
-    }
-}
-
 /** إحصاءات المقارنة: مضاف / معدّل / محذوف. */
 @Composable
 private fun DiffInfoBar(stats: io.github.ehabshweiki.docsreader.web.DiffStats?, loading: Boolean) {
@@ -1307,7 +1301,9 @@ private fun share(context: Context, url: String) {
 }
 
 /** صفحات قائمة ⋮ للملف: الرئيسية، وشكل المقارنة، والملاحظات المعروضة (P4.34). */
-private enum class MenuPage { MAIN, LAYOUT, NOTES }
+private enum class MenuPage { MAIN, LAYOUT, NOTES, DIRECTION }
+
+private val DIRECTION_LABELS = listOf(TextDirection.AUTO to R.string.dir_auto, TextDirection.RTL to R.string.dir_rtl, TextDirection.LTR to R.string.dir_ltr)
 
 /**
  * عنصر في قائمة ⋮ للملف: رمزه في أقصى يسار السطر بأي لغة (P4.34، P4.37)؛ في الواجهة العربية هو

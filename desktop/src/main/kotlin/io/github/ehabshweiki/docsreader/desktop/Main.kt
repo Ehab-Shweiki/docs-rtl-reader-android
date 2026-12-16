@@ -783,12 +783,12 @@ private fun ViewerBar(
         } else if (!(loc is Location.Diff && loc.localNew)) {
             TextButton(onClick = { compareOpen = true }) { Text("مقارنة مع…", maxLines = 1, softWrap = false) }
         }
-        // اتجاه النص لهذا الملف وحده (P5.9)
-        if (loc is Location.File || loc is Location.Diff) DirectionButton(model, shownDir, dirFromFile)
-        // الملف المحلي خارج git: لا سجلّ له
+        // السجلّ قبل الاتجاه (P4.40)، كما في أندرويد حيث أخذ مكانه؛ والملف المحلي خارج git: لا سجلّ له
         if (!(loc is Location.File && loc.local)) {
             TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) "إخفاء السجلّ" else "السجلّ", maxLines = 1, softWrap = false) }
         }
+        // اتجاه النص لهذا الملف وحده (P5.9)
+        if (loc is Location.File || loc is Location.Diff) DirectionButton(model, shownDir, dirFromFile)
         // ملاحظة سريعة على العبارة المظلَّلة في العارض، وقائمة ما يُرسم من الملاحظات
         if (model.notable) {
             // وضع التعليق: نقرة على فقرة أو سطر تختاره للتعليق (يُرسل إلى GitHub لمستودع عليه)
