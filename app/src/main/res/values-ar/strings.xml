@@ -184,6 +184,11 @@
     <string name="diff_layout_inline">موحّد</string>
     <string name="diff_layout_split">جنباً إلى جنب</string>
     <string name="diff_layout_hint">التلقائي يعرض النسخة القديمة والجديدة جنباً إلى جنب حين تكون الصفحة عريضة (جهاز لوحي بالعرض، نافذة سطح المكتب)، وموحّدةً في الهاتف.</string>
+    <string name="diff_inline">المقارنة الموحّدة</string>
+    <string name="diff_inline_line">في السطر</string>
+    <string name="diff_inline_under">تحت السطر</string>
+    <string name="diff_inline_hint">في السطر: الكلمات المحذوفة والمضافة معاً في سطر واحد. تحت السطر: السطر أو البند أو الصف القديم، ثم الجديد تحته مباشرة.</string>
+    <string name="diff_layout_under">موحّد، تحت السطر</string>
     <string name="table_fit_off">تمرير</string>
     <string name="table_fit_screen">عرض الشاشة</string>
     <string name="table_fit_factor">الشاشة ×</string>

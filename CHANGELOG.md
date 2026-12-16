@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.29 Two inline layouts of a comparison
+
+- **Inline, under the line**: each changed paragraph, list item, table row or line of code is the
+  old one, then the new one right under it, each with its own changed words; unchanged parts once.
+  **In the line** stays as before, and is the default.
+- Chosen in the ⋮ of a comparison and in *Settings*; on the desktop in a *شكل المقارنة* menu in the
+  viewer's bar; the export offers both inline layouts and side by side.
+
 ### P4.28 Open on GitHub where the user is
 
 - **Open on GitHub opens what is open**: the folder, the file at its version and lines, a commit's

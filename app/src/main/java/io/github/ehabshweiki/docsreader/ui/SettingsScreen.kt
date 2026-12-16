@@ -36,6 +36,7 @@ import io.github.ehabshweiki.docsreader.BuildConfig
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.background.UpdateNotifications
 import io.github.ehabshweiki.docsreader.core.BackgroundUpdates
+import io.github.ehabshweiki.docsreader.core.DiffInline
 import io.github.ehabshweiki.docsreader.core.DiffLayout
 import io.github.ehabshweiki.docsreader.core.TableFit
 import io.github.ehabshweiki.docsreader.core.TextDirection
@@ -48,6 +49,12 @@ internal val DIFF_LAYOUTS = listOf(
     DiffLayout.AUTO to R.string.diff_layout_auto,
     DiffLayout.INLINE to R.string.diff_layout_inline,
     DiffLayout.SIDE_BY_SIDE to R.string.diff_layout_split,
+)
+
+/** المقارنة الموحّدة: في السطر أو تحته (P4.29). */
+internal val DIFF_INLINES = listOf(
+    DiffInline.IN_LINE to R.string.diff_inline_line,
+    DiffInline.UNDER to R.string.diff_inline_under,
 )
 
 @Composable
@@ -114,6 +121,17 @@ fun SettingsScreen(env: ScreenEnv) {
                 }
             }
             Text(stringResource(R.string.diff_layout_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.diff_inline), style = MaterialTheme.typography.titleSmall)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                DIFF_INLINES.forEachIndexed { i, (value, label) ->
+                    SegmentedButton(
+                        selected = s.diffInline == value,
+                        onClick = { vm.updateSettings { it.copy(diffInline = value) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, DIFF_INLINES.size),
+                    ) { Text(stringResource(label), maxLines = 1) }
+                }
+            }
+            Text(stringResource(R.string.diff_inline_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleSmall)
             val themes = listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

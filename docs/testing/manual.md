@@ -995,3 +995,16 @@ A repository on GitHub, on a phone, and the last two cases on the desktop ([repo
 | MT-501 | The history's ⋮ → *Open on GitHub*; a commit's long press → *Open on GitHub*; a commit's changes → the ↗ button | The file's history on GitHub; the commit's page, twice | not run |
 | MT-502 | Desktop: a file open, Ctrl+Shift+G; then the ↗ button in the viewer's bar; F1 | The file on GitHub, twice; F1 lists Ctrl+Shift+G | not run |
 | MT-503 | Desktop: right click a folder and a file in the sidebar, and a commit in the history | *فتح على GitHub* in each; each opens its page | not run |
+
+## Two inline layouts of a comparison (P4.29)
+
+On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.29.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-504 | Compare this repository's README with an older commit, inline; ⋮ → *Under the line* | Each changed paragraph shows the old one, then the new one right under it; unchanged paragraphs once | not run |
+| MT-505 | Same, a changed list item and a changed table row | The old item, then the new item under it, its unchanged sub-items once; the old row, then the new row under it | not run |
+| MT-506 | A changed code fence, under the line; then *In the line* | Under: the old line struck, the new one under it with its changed words; in the line: one line with both | not run |
+| MT-507 | *Automatic* on the phone held upright, under the line; turn it sideways on a tablet | Upright: under the line; sideways (wide): side by side; the ⋮ hides the inline choice when *Side by side* is chosen | not run |
+| MT-508 | Export the comparison: *Inline, under the line*, then *Inline*, then *Side by side* | Each page in its layout, whatever the page shows | not run |
+| MT-509 | Desktop: a comparison, *شكل المقارنة* → *تحت السطر*; the settings; the export's chips | The comparison drawn under the line; the same choice in the settings; the export under the line | not run |

@@ -221,6 +221,7 @@ fun ExportDialog(model: DesktopModel, viewer: ChromiumViewer, onClose: () -> Uni
                     Text("شكل المقارنة", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(layout == "inline", { layout = "inline" }, label = { Text("موحّد") })
+                        FilterChip(layout == "under", { layout = "under" }, label = { Text("موحّد، تحت السطر") })
                         FilterChip(layout == "split", { layout = "split" }, label = { Text("جنباً إلى جنب") })
                     }
                 }

@@ -1,5 +1,13 @@
 package io.github.ehabshweiki.docsreader.desktop
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
@@ -59,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.isTraySupported
 import io.github.ehabshweiki.docsreader.core.BackgroundUpdates
+import io.github.ehabshweiki.docsreader.core.DiffInline
 import io.github.ehabshweiki.docsreader.core.DiffLayout
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.SearchOptions
@@ -349,7 +358,8 @@ fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSett
                     Switch(settings.wrapCode, { c -> onChange { it.copy(wrapCode = c) } })
                 }
                 Choice("الجداول العريضة", settings.tableFit, listOf(TableFit.SCREEN to "بعرض الصفحة", TableFit.FACTOR to "×${settings.tableFactor}", TableFit.OFF to "تمرير أفقي")) { v -> onChange { it.copy(tableFit = v) } }
-                Choice("شكل المقارنة", settings.diffLayout, listOf(DiffLayout.AUTO to "تلقائي", DiffLayout.INLINE to "موحّد", DiffLayout.SIDE_BY_SIDE to "جنباً إلى جنب")) { v -> onChange { it.copy(diffLayout = v) } }
+                Choice("شكل المقارنة", settings.diffLayout, DIFF_LAYOUTS) { v -> onChange { it.copy(diffLayout = v) } }
+                Choice("المقارنة الموحّدة", settings.diffInline, DIFF_INLINES) { v -> onChange { it.copy(diffInline = v) } }
                 Choice("تفصيل المقارنة", settings.granularity, listOf("word" to "إبراز الكلمات", "block" to "أشرطة الهامش فقط")) { v -> onChange { it.copy(granularity = v) } }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 // التحديث في الخلفية (P5.4): الإعداد نفسه الذي في أندرويد، بلا خيار الشبكة غير المحسوبة
@@ -377,3 +387,43 @@ fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSett
         },
     )
 }
+
+/** المقارنة الموحّدة (P4.29): الكلمات في السطر نفسه، أو القديم ثم الجديد تحته مباشرة. */
+val DIFF_INLINES = listOf(DiffInline.IN_LINE to "في السطر", DiffInline.UNDER to "تحت السطر")
+
+/** أشكال المقارنة بأسمائها، في الإعدادات وفي قائمة شريط العارض. */
+val DIFF_LAYOUTS = listOf(DiffLayout.AUTO to "تلقائي", DiffLayout.INLINE to "موحّد", DiffLayout.SIDE_BY_SIDE to "جنباً إلى جنب")
+
+/**
+ * زر «شكل المقارنة» في شريط العارض: تلقائي أو موحّد أو جنباً إلى جنب، والموحّدة في السطر أو تحته،
+ * دون الخروج إلى الإعدادات (كقائمة ⋮ في أندرويد). يبقى لكل المقارنات.
+ */
+@Composable
+fun LayoutMenu(model: DesktopModel) {
+    var open by remember { mutableStateOf(false) }
+    val s = model.state.settings
+    Box {
+        TextButton(onClick = { open = true }) { Text("شكل المقارنة", maxLines = 1, softWrap = false) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for ((value, label) in DIFF_LAYOUTS) {
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { RadioButton(selected = s.diffLayout == value, onClick = null) },
+                    onClick = { open = false; model.updateSettings { it.copy(diffLayout = value) } },
+                )
+            }
+            if (s.diffLayout != DiffLayout.SIDE_BY_SIDE) {
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("المقارنة الموحّدة", style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+                for ((value, label) in DIFF_INLINES) {
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        leadingIcon = { RadioButton(selected = s.diffInline == value, onClick = null) },
+                        onClick = { open = false; model.updateSettings { it.copy(diffInline = value) } },
+                    )
+                }
+            }
+        }
+    }
+}
+

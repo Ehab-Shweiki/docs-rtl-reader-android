@@ -320,6 +320,8 @@ data class ViewSettings(
     val tableFactor: Float = 1.5f,
     /** شكل المقارنة: تلقائي (جنباً إلى جنب في الصفحة العريضة)، موحّد، أو جنباً إلى جنب دائماً. */
     val diffLayout: DiffLayout = DiffLayout.AUTO,
+    /** المقارنة الموحّدة (ومنها التلقائية في الصفحة الضيقة): الكلمات في السطر نفسه، أو القديم ثم الجديد تحته. */
+    val diffInline: DiffInline = DiffInline.IN_LINE,
     /** خيارات البحث في النص (تعبير نمطي، كلمة كاملة، حالة الأحرف): في الملفات وداخل الملف المفتوح. */
     val searchOptions: SearchOptions = SearchOptions(),
     /** أي الملاحظات السريعة تُرسم على الملف أو المقارنة. */
@@ -339,6 +341,21 @@ enum class DiffLayout {
         INLINE -> "inline"
         SIDE_BY_SIDE -> "split"
     }
+}
+
+/**
+ * المقارنة الموحّدة (P4.29): في السطر (الكلمات المحذوفة والمضافة معاً في سطر واحد)، أو تحت السطر (القديم
+ * ثم الجديد تحته مباشرة، سطراً بسطر وبنداً ببند وصفاً بصف).
+ */
+@Serializable
+enum class DiffInline {
+    IN_LINE, UNDER;
+
+    /** القيمة التي يفهمها العارض. */
+    val viewerValue: String get() = if (this == UNDER) "under" else "line"
+
+    /** شكل التصدير الموحّد الذي يطابقها. */
+    val exportValue: String get() = if (this == UNDER) "under" else "inline"
 }
 
 /** كيف يُلاءَم جدول أعرض من الشاشة: تُقصَّر أعمدته الأطول أولاً حتى يبلغ العرض المستهدف. */

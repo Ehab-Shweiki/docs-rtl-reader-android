@@ -1477,6 +1477,41 @@ await check('an issue or pull request page is drawn from the text it is given, n
   await shot('10-issue-page');
 });
 
+// ───────── الموحّدة تحت السطر (P4.29) ─────────
+await check('inline under the line: each changed row is the old row and the new one under it, and the layout is reported', async () => {
+  await page.setViewportSize({ width: 400, height: 760 });
+  await open({ kind: 'mdDiff', path: 'docs/terms.md', baseRev: 'old', basePath: 'docs/terms.md', style: { ...diffStyle('inline'), diffInline: 'under' } });
+  assert.equal((await last('rendered')).layout, 'under');
+  assert.equal(await page.locator('table').count(), 1, 'one table');
+  const kinds = await page.locator('table tr').evaluateAll((trs) => trs.map((tr) => tr.className.replace('code-line', '').trim()));
+  // الصف الذي كان يُدمج في السطر صار القديم ثم الجديد تحته
+  assert.deepEqual(kinds, ['', 'diff-removed', 'diff-added', '', 'diff-removed', 'diff-added']);
+  assert.deepEqual(await page.locator('tr.diff-removed').last().locator('del').allTextContents(), ['لها']);
+  assert.deepEqual(await page.locator('tr.diff-added').last().locator('ins').allTextContents(), ['للمشروع']);
+  // التلقائي في صفحة ضيقة موحّد، فيأخذ الشكل نفسه
+  await open({ kind: 'mdDiff', path: 'docs/terms.md', baseRev: 'old', basePath: 'docs/terms.md', style: { ...diffStyle('auto'), diffInline: 'under' } });
+  assert.equal((await last('rendered')).layout, 'under');
+  await shot('11-under-table');
+});
+
+await check('a long comparison under the line: every changed paragraph old then new; exported in either inline layout from the other', async () => {
+  const req = { kind: 'mdDiff', path: 'samples/10-compare.md', baseRev: 'old', basePath: 'samples/10-compare.md' };
+  const count = () => page.evaluate(() => ({
+    split: document.querySelectorAll('#content .diff-modified-split').length,
+  }));
+  await open({ ...req, style: diffStyle('inline') });
+  const inline = await count();
+  await open({ ...req, style: { ...diffStyle('inline'), diffInline: 'under' } });
+  const under = await count();
+  assert.ok(under.split > inline.split, `more blocks old then new: ${JSON.stringify({ inline, under })}`);
+  // تصدير «في السطر» من المعروض تحته: يُرسم في نسخة مخفية، والمعروض لا يتغيّر
+  const lineHtml = await exported({ layout: 'inline' });
+  const underHtml = await exported({ layout: 'under' });
+  const splits = (h) => (h.match(/diff-modified-split/g) || []).length;
+  assert.ok(splits(underHtml) > splits(lineHtml), `${splits(underHtml)} > ${splits(lineHtml)}`);
+  assert.deepEqual(await count(), under, 'the page shown did not change');
+});
+
 await check('back to a page with diagrams returns to where it was, after the diagrams that are drawn late grow it', async () => {
   const doc = { kind: 'markdown', path: 'samples/03-diagrams.md' };
   const drawn = () => page.waitForFunction(() => {

@@ -3,7 +3,7 @@
  * (Markdown منسّق، شيفرة ملوّنة، مقارنة منسّقة أو مقارنة شيفرة)، ويبلّغ التطبيق بالروابط والتمرير.
  */
 import { createRenderer } from '../core/renderer';
-import { renderDiff, Granularity } from '../core/diff';
+import { renderDiff, DiffLayout, Granularity } from '../core/diff';
 import { Direction, dominantDirection, stripFrontMatter } from '../core/rtl';
 import { renderCode, renderCodeDiff } from '../core/code';
 import { createComments } from './comments';
@@ -44,6 +44,8 @@ export interface OpenRequest {
     tableFactor?: number;
     /** المقارنة: موحّدة، أو جنباً إلى جنب، أو تلقائياً (جنباً إلى جنب حين تكون الصفحة عريضة). */
     diffLayout?: 'auto' | 'inline' | 'split';
+    /** المقارنة الموحّدة: الكلمات المتغيرة في السطر نفسه، أو القديم ثم الجديد تحته (P4.29). */
+    diffInline?: 'line' | 'under';
   };
   /** عروض أعمدة ثبّتها المستخدم في جداول هذا الملف (بمضاعفات حجم الخط). */
   tableWidths?: SavedWidths;
@@ -78,6 +80,8 @@ let current: OpenRequest | undefined;
 const SPLIT_MIN_WIDTH = 840;
 /** ما عُرضت به المقارنة الحالية؛ undefined لغير المقارنات. */
 let renderedSplit: boolean | undefined;
+/** شكل المقارنة المعروضة (موحّدة في السطر أو تحته، أو جنباً إلى جنب)، لتصديرها بشكل آخر. */
+let renderedLayout: DiffLayout | undefined;
 /** ما تغيّر في المقارنة المعروضة، والنسخة التي تُفهم بها روابط المعروض (القديمة لملف محذوف). */
 let shownStats: RenderResult['stats'];
 let linkBase: { rev: string; path: string } | undefined;
@@ -85,6 +89,11 @@ let linkBase: { rev: string; path: string } | undefined;
 function splitFor(req: OpenRequest): boolean {
   const l = req.style?.diffLayout;
   return l === 'split' || (l !== 'inline' && window.innerWidth >= SPLIT_MIN_WIDTH);
+}
+
+/** الشكل الذي تُرسم به مقارنة [req]: جنباً إلى جنب، وإلا الموحّد الذي اختاره المستخدم. */
+function layoutFor(req: OpenRequest): DiffLayout {
+  return splitFor(req) ? 'split' : req.style?.diffInline === 'under' ? 'under' : 'inline';
 }
 let suppressScrollReport = false;
 
@@ -225,14 +234,15 @@ interface RenderResult {
   dirSource?: 'auto' | 'frontmatter' | 'manual';
   stats?: { added: number; removed: number; modified: number };
   missing?: boolean;
-  layout?: 'split' | 'inline';
+  layout?: DiffLayout;
 }
 
 /**
- * يرسم [req] في [el]: الصفحة نفسها، أو عنصر مخفي يُصدَّر منه المستند بشكل مقارنة آخر ([split]) دون
+ * يرسم [req] في [el]: الصفحة نفسها، أو عنصر مخفي يُصدَّر منه المستند بشكل مقارنة آخر ([layout]) دون
  * أن يتغيّر ما يراه المستخدم.
  */
-async function render(req: OpenRequest, el: HTMLElement = content, split: boolean = splitFor(req)): Promise<RenderResult> {
+async function render(req: OpenRequest, el: HTMLElement = content, layout: DiffLayout = layoutFor(req)): Promise<RenderResult> {
+  const split = layout === 'split';
   const md = createRenderer({
     allowHtml: true,
     resolveResource: (src) => resolveResource(src, req.rev, req.path),
@@ -240,8 +250,11 @@ async function render(req: OpenRequest, el: HTMLElement = content, split: boolea
   const shown = el.id === 'content'; // الصفحة نفسها، لا نسخة التصدير
   const content = el; // ما يلي يكتب في [el]
   content.className = '';
-  if (shown) renderedSplit = req.kind === 'mdDiff' || req.kind === 'codeDiff' ? split : undefined;
-  const layout = split ? 'split' : 'inline';
+  if (shown) {
+    const diff = req.kind === 'mdDiff' || req.kind === 'codeDiff';
+    renderedSplit = diff ? split : undefined;
+    renderedLayout = diff ? layout : undefined;
+  }
 
   if (req.kind === 'image') {
     content.className = 'image-view';
@@ -565,13 +578,16 @@ async function exportPage(id: number, req: ExportRequest): Promise<void> {
     let source = content;
     let stats = shownStats;
     // مقارنة تُصدَّر بالشكل الآخر: تُرسم في نسخة مخفية، والمعروض لا يتغيّر
-    const split = req.layout === undefined ? undefined : req.layout === 'split';
-    if (split !== undefined && renderedSplit !== undefined && split !== renderedSplit) {
+    const layout = req.layout;
+    // الشيفرة سطراً بسطر في الشكلين الموحّدين، فلا تُرسم من جديد بينهما
+    const same = layout === renderedLayout || (shown.kind === 'codeDiff' && layout !== 'split' && renderedLayout !== 'split');
+    if (layout !== undefined && renderedLayout !== undefined && !same) {
+      const split = layout === 'split';
       other = document.createElement('div');
       other.setAttribute('aria-hidden', 'true');
       other.style.cssText = `position:absolute;left:-20000px;top:0;visibility:hidden;width:${split ? Math.max(1000, content.clientWidth) : content.clientWidth}px`;
       document.body.appendChild(other);
-      const result = await render(shown, other, split);
+      const result = await render(shown, other, layout);
       if (current !== shown) throw new Error('another document was opened');
       const theme = shown.style?.theme === 'dark' ? 'dark' : 'light';
       if (other.classList.contains('markdown-body') && other.querySelector(RICH_SELECTOR)) {

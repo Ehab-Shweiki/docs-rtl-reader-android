@@ -112,6 +112,7 @@ import io.github.ehabshweiki.docsreader.core.PageExport
 import io.github.ehabshweiki.docsreader.core.TreeFile
 import io.github.ehabshweiki.docsreader.core.TreeFolder
 import io.github.ehabshweiki.docsreader.core.TreeRow
+import io.github.ehabshweiki.docsreader.core.DiffLayout
 import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.RemoteMark
@@ -570,6 +571,17 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                     onClick = { menu = false; vm.updateSettings { it.copy(diffLayout = value) } },
                                 )
                             }
+                            // الموحّدة في السطر أو تحته (P4.29): لا معنى لها إن كانت جنباً إلى جنب دائماً
+                            if (env.state.settings.diffLayout != DiffLayout.SIDE_BY_SIDE) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.diff_inline), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+                                for ((value, label) in DIFF_INLINES) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(label)) },
+                                        leadingIcon = { RadioButton(selected = env.state.settings.diffInline == value, onClick = null) },
+                                        onClick = { menu = false; vm.updateSettings { it.copy(diffInline = value) } },
+                                    )
+                                }
+                            }
                             HorizontalDivider()
                             if (loc.files) {
                                 // كل ملف من الجهتين يُفتح وحده بنسخته
@@ -950,7 +962,7 @@ private fun ExportDialog(
                 Text(stringResource(R.string.export_note))
                 if (layout != null) {
                     Text(stringResource(R.string.diff_layout), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
-                    for ((value, label) in listOf("inline" to R.string.diff_layout_inline, "split" to R.string.diff_layout_split)) {
+                    for ((value, label) in listOf("inline" to R.string.diff_layout_inline, "under" to R.string.diff_layout_under, "split" to R.string.diff_layout_split)) {
                         Row(
                             Modifier.fillMaxWidth().clickable { onLayout(value) },
                             verticalAlignment = Alignment.CenterVertically,

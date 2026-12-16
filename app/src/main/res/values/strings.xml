@@ -184,6 +184,11 @@
     <string name="diff_layout_inline">Inline</string>
     <string name="diff_layout_split">Side by side</string>
     <string name="diff_layout_hint">Automatic shows the old and the new version side by side when the page is wide (a tablet held sideways, a desktop window), and inline on a phone.</string>
+    <string name="diff_inline">Inline comparison</string>
+    <string name="diff_inline_line">In the line</string>
+    <string name="diff_inline_under">Under the line</string>
+    <string name="diff_inline_hint">Inline: the removed and the added words together in one line. Under: the old line, item or row, then the new one right under it.</string>
+    <string name="diff_layout_under">Inline, under the line</string>
     <string name="table_fit_off">Scroll</string>
     <string name="table_fit_screen">Fit screen</string>
     <string name="table_fit_factor">Screen ×</string>

@@ -28,7 +28,17 @@ export interface DiffStats {
 export type Granularity = 'word' | 'block';
 
 /** موحّد: التغييرات في مكانها من المستند الجديد. جنباً إلى جنب: القديم في عمود والجديد في آخر. */
-export type DiffLayout = 'inline' | 'split';
+/**
+ * شكل المقارنة: موحّد بالكلمات المتغيرة في السطر نفسه (inline)، أو موحّد بالقديم ثم الجديد تحته مباشرة
+ * سطراً بسطر وبنداً ببند وصفاً بصف (under)، أو جنباً إلى جنب (split).
+ */
+export type DiffLayout = 'inline' | 'under' | 'split';
+
+/**
+ * في الشكل «تحت السطر» يُرسم كل ما تغيّر قديماً ثم جديداً تحته، ولا تُدمج كلماته في سطر واحد. يُضبط
+ * طوال رسم مقارنة واحدة ([renderDiff])، فتقرؤه دوال الدمج كلها (الجدول والقائمة والبند والسياج).
+ */
+let under = false;
 
 // محارف من «منطقة الاستخدام الخاص» في يونيكود تُستعمل علامات مؤقتة داخل نص Markdown.
 const INS_S = '';
@@ -364,7 +374,7 @@ function renderTableDiff(
   const inlineEnv = { ...env, references: { ...(refs || {}) } };
   const fits = (cell: string) => markersToHtml(md.renderInline(cell, inlineEnv)) !== undefined;
   const changedRow = (old: string[], cells: string[], line: number): MergedRow[] =>
-    side || !words || mergeCells(old, cells).every(fits)
+    side || !words || (!under && mergeCells(old, cells).every(fits))
       ? [{ cells, old, kind: 'mod', line }]
       : [
           { cells: old, kind: 'removed', pair: { side: 'old', other: cells } },
@@ -777,7 +787,11 @@ function mergeFence(oSrc: string | undefined, nSrc: string | undefined, side?: '
     if (s.kind === 'eq') add(side === 'old' ? ob[s.r] : nb[s.a], 1 + s.a);
     else if (s.kind === 'pair') {
       if (side) add(markSide(ob[s.r], nb[s.a], side), 1 + s.a);
-      else add(mergeWithMarkers(ob[s.r], nb[s.a]), 1 + s.a);
+      else if (under) {
+        // تحت السطر: السطر القديم كله محذوفاً، وتحته الجديد بكلماته المضافة
+        add(wrapCode(ob[s.r], DEL_S, DEL_E));
+        add(markSide(ob[s.r], nb[s.a], 'new'), 1 + s.a);
+      } else add(mergeWithMarkers(ob[s.r], nb[s.a]), 1 + s.a);
     } else if (s.kind === 'removed') {
       if (side !== 'new') add(wrapCode(ob[s.r], DEL_S, DEL_E));
     } else if (side !== 'old') add(wrapCode(nb[s.a], INS_S, INS_E), 1 + s.a);
@@ -940,8 +954,8 @@ function mergeBody(
       } else emit(side === 'old' ? linesAt(markSide(o!.src, n!.src, 'old')) : linesAt(markSide(o!.src, n!.src, 'new'), n), n!.type, gap);
       continue;
     }
-    const both = mergeWithMarkers(o!.src, n!.src);
-    if (markersToHtml(md.render(both, { ...env, noLines: true })) !== undefined) {
+    const both = under ? undefined : mergeWithMarkers(o!.src, n!.src);
+    if (both !== undefined && markersToHtml(md.render(both, { ...env, noLines: true })) !== undefined) {
       emit(linesAt(both, n), n!.type, gap);
       continue;
     }
@@ -1040,6 +1054,16 @@ export function renderDiff(
   layout: DiffLayout = 'inline',
 ): DiffRenderResult {
   if (layout === 'split') return renderSplit(md, oldText, newText, env, granularity);
+  under = layout === 'under';
+  try {
+    return renderUnified(md, oldText, newText, env, granularity);
+  } finally {
+    under = false;
+  }
+}
+
+/** المقارنة الموحّدة، بالكلمات في السطر أو بالقديم ثم الجديد تحته ([under]). */
+function renderUnified(md: MarkdownIt, oldText: string, newText: string, env: RenderEnv, granularity: Granularity): DiffRenderResult {
   // نحلل المستندين كاملين أولاً لجمع تعريفات الروابط المرجعية
   const oldEnv: RenderEnv = { ...env };
   md.parse(oldText, oldEnv);
@@ -1096,7 +1120,7 @@ export function renderDiff(
         return;
       }
     }
-    if (granularity === 'word' && o.type === n.type && !wholeBlock(n)) {
+    if (granularity === 'word' && !under && o.type === n.type && !wholeBlock(n)) {
       const merged = mergeWithMarkers(o.src, n.src);
       const html = md.render(merged, {
         ...env,

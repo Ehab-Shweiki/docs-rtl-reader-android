@@ -11,7 +11,7 @@ export interface ExportRequest {
   /** أسماء ما تغيّر بلغة التطبيق؛ بدونها لا يُكتب سطر ما تغيّر. */
   statLabels?: { added: string; removed: string; modified: string };
   /** شكل المقارنة في الصفحة؛ بدونه كما تُعرض. */
-  layout?: 'inline' | 'split';
+  layout?: 'inline' | 'under' | 'split';
   /**
    * تفاصيل المستودع: روابط ملفاته إلى صفحاتها على المنصة. false: تبقى نصوص الروابط بلا عنوان
    * ولا مسار، فلا يظهر من أي مستودع هي (الرأس يكتبه التطبيق بلا تفاصيل أيضاً). الافتراض true.

@@ -142,6 +142,12 @@ class ModelTest {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
         val s = AppState(settings = ViewSettings(diffLayout = DiffLayout.SIDE_BY_SIDE))
         assertEquals(DiffLayout.SIDE_BY_SIDE, json.decodeFromString(AppState.serializer(), json.encodeToString(AppState.serializer(), s)).settings.diffLayout)
+        // الموحّدة: في السطر أو تحته (P4.29)؛ ما حُفظ قبلها في السطر
+        assertEquals(listOf("line", "under"), DiffInline.entries.map { it.viewerValue })
+        assertEquals(listOf("inline", "under"), DiffInline.entries.map { it.exportValue })
+        val under = AppState(settings = ViewSettings(diffInline = DiffInline.UNDER))
+        assertEquals(DiffInline.UNDER, json.decodeFromString(AppState.serializer(), json.encodeToString(AppState.serializer(), under)).settings.diffInline)
+        assertEquals(DiffInline.IN_LINE, json.decodeFromString(AppState.serializer(), "{}").settings.diffInline)
     }
 
     @Test
