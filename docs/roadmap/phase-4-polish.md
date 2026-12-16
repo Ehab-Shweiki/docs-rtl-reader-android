@@ -53,7 +53,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 - The steps above done, each with its records. ✅ (2026-12-14)
 - Version 0.3.0 published. ✅ (2026-12-14, by the release workflow from its release commit)
 - P4.18 - P4.23 published as 0.3.1 (2026-12-15, by the release workflow from its release commit)
-- P4.24 - P4.36 published as 0.3.2 (2026-12-16, by the release workflow from its release commit)
+- P4.24 - P4.36 published as 0.3.2. ✅ (2026-12-16, by the release workflow from its release commit `54f009f`)
 
 ## Plan changes
 
@@ -92,7 +92,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-16 | release | 0.3.2: `versionName` 0.3.2, `versionCode` 6, the notes [0.3.2.md](../releases/0.3.2.md) with P4.24 - P4.36 and the Windows installer; the release workflow publishes it from this commit, with the APKs and the MSI |
+| this commit | 2026-12-16 | records | 0.3.2 published by the release workflow from `54f009f`: the tag `v0.3.2`, the two APKs (versionCode 6, signed for sideloading), the MSI and `sha256sums.txt`; `main` moved forward to `54f009f` |
+| `54f009f` | 2026-12-16 | release | 0.3.2: `versionName` 0.3.2, `versionCode` 6, the notes [0.3.2.md](../releases/0.3.2.md) with P4.24 - P4.36 and the Windows installer; the release workflow publishes it from this commit, with the APKs and the MSI |
 | `8b7218f` | 2026-12-16 | P4.36 | Android: `PageExporter.open` (`ACTION_VIEW` on the saved document with read permission), `vm.sayTapToRun`, `UiMessage.tap` and the snackbar's `MessageVisuals` (a tap on the message performs its action), the string `export_no_viewer`; desktop: `MessageAction.tap`, `say(…, tap = true)`, `DesktopModel.openFile` (`Desktop.open`), the message bar clickable with a hand cursor; the export test extended ([report](../testing/reports/2026-12-16-p4.36.md)) |
 | `6f460b5` | 2026-12-16 | P4.35 | Viewer: `notes.reveal(id)` and the API's `revealNote` (scrolls to the note's first drawn phrase, else its mark, in the middle, and focuses it), and `noteStates` carries `drawn`; core: `ButtonsSpot` and `AppState.viewerButtons` (a fraction of the free room, the physical left and top; outside `ViewSettings`, so a move does not render the file again), 1 test new; Android: `MovableButtons` (a drag past the touch slop moves the column and cancels the tap, the place saved when the finger is lifted), the viewer's buttons moved from the scaffold's slot over the WebView, `vm.moveViewerButtons`, `NoteList`'s *Go to* (`note_go_to`) for a drawn note, closing the list then `revealNote`; desktop: *الانتقال إليها* in the notes pane, which stays open; 1 viewer check new ([report](../testing/reports/2026-12-16-p4.35.md)) |
 | `e0238ce` | 2026-12-16 | P4.34 | `ViewerScreen`: the ⋮ menu rebuilt in groups with `FileMenuItem` (the icon as `trailingIcon`), `SubMenuItem` and `SubMenuHeader` for its two pages (`MenuPage`: the layout and inline choices, the notes shown), reset to the main page on each opening; the strings `view_text_diff` new and `view_rendered` in Arabic «عرض المنسّق», `rendered` and `text_diff` gone; desktop: `DesktopModel.replace` (the view changed in place, as Android's), the bar's *عرض فروق النص* / *عرض المنسّق* for a Markdown comparison (the layout menu hidden for a text diff) and *عرض المصدر* / *عرض المنسّق* for a Markdown file; 1 desktop test new ([report](../testing/reports/2026-12-16-p4.34.md)) |

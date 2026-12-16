@@ -29,7 +29,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 ## Exit criteria
 
 - On Windows, the app reads, compares and comments as the phone does.
-- It is installed from an MSI attached to a release.
+- It is installed from an MSI attached to a release. ✅ (2026-12-16: `docs-rtl-reader-0.3.2.msi`, attached to 0.3.2 by the release workflow)
 - The owner has run it on their own Windows machine.
 
 ## Plan changes
@@ -69,6 +69,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
+| this commit | 2026-12-16 | release | The first MSI attached to a release: `docs-rtl-reader-0.3.2.msi` in 0.3.2, published by the release workflow from `54f009f` after the Windows job built it, installed it, ran it and uninstalled it |
 | `621f532` | 2026-12-15 | P5.6 | Records: the Windows job of `b300117` is green; the MSI installed in `%LOCALAPPDATA%\Docs RTL Reader`, the installed program passed the whole smoke on its own runtime, asked only the reserved names, and was uninstalled ([report](../testing/reports/2026-12-15-p5.6.md#windows)) |
 | `b300117` | 2026-12-15 | P5.6 | Fix: on `81fb15d` the MSI was built and installed in `%LOCALAPPDATA%\Docs RTL Reader`, and the installed program ran the smoke and left with 0, but its file of lines was empty: with no console, the copy of the lines wrote to the console first and stopped there. `Smoke.Tee` writes to the file first and leaves the console after it fails; a desktop test; the Windows script says how many lines it read ([report](../testing/reports/2026-12-15-p5.6.md#windows)) |
 | `81fb15d` | 2026-12-15 | P5.6 | Fix: on `b807b49` WiX said why the MSI was not built, `ICE64` on the folder `Programs`. `installationPath` is one folder, `Docs RTL Reader`, apart from the data; `tools/desktop-smoke.ps1` looks for the program there ([report](../testing/reports/2026-12-15-p5.6.md#windows)) |
