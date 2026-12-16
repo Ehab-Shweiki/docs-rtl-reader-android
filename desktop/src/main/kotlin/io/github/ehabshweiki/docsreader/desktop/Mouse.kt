@@ -124,6 +124,8 @@ fun fileMenu(model: DesktopModel, path: String, isDir: Boolean, local: Boolean =
             add(ContextMenuItem("مقارنة الملف المفتوح به") { model.compareWith(path, local) })
         }
     }
+    // سجلّ المجلد في الشريط الجانبي (P5.7)
+    if (isDir && !local) add(ContextMenuItem("سجلّ المجلد") { model.commits.openLogLater(path) })
     add(ContextMenuItem("نسخ المسار") { model.copyPath(model.selectedId, path) })
     // الملف أو المجلد في الفرع على موقع المستودع وباسمه (P4.28، P4.33)؛ الملف المحلي ليس هناك
     if (!local) model.selected?.let { entry ->

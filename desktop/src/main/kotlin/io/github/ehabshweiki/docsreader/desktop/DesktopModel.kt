@@ -152,6 +152,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     /** التعليقات: تُكتب على الجهاز، وتُرسل إلى GitHub، ونقاشاته تُقرأ منه (P5.3، الجزء الثاني). */
     val comments = DesktopComments(this)
 
+    /** سجلّ المستودع والمجلد والملفات التي غيّرها commit (P5.7). */
+    val commits = DesktopCommits(this)
+
     /** التحديث في الخلفية: فحص في موعده ما دام التطبيق يعمل، وإشعار بما تغيّر (P5.4). */
     val background = DesktopBackground(this)
 
@@ -513,6 +516,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         if (notes.any { it.repoId == id }) saveNotes(notes.filterNot { it.repoId == id })
         comments.forget(id)
         if (updateFiles?.repoId == id) updateFiles = null
+        commits.forget(id)
         if (selectedId == id) {
             selectedId = null
             entries = emptyList()
@@ -1076,6 +1080,10 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     fun closeDetails() {
         details = null
+    }
+
+    fun showDetails(d: Details) {
+        details = d
     }
 
     /**

@@ -55,6 +55,9 @@ class DesktopGitHub(private val model: DesktopModel) {
         pane == Pane.UPDATE -> if (model.updateFiles?.repoId == entry.id) Pane.UPDATE else Pane.FILES
         // تعليقات المستودع تُكتب وتُعرض لأي مستودع؛ إرسالها لمستودعات GitHub وحدها
         pane == Pane.COMMENTS -> Pane.COMMENTS
+        // سجلّ المستودع وملفات commit منه (P5.7)، لأي مستودع، ما داما له
+        pane == Pane.LOG -> if (model.commits.log?.repoId == entry.id) Pane.LOG else Pane.FILES
+        pane == Pane.COMMIT -> if (model.commits.changes?.repoId == entry.id) Pane.COMMIT else Pane.FILES
         !onGitHub(entry) -> Pane.FILES
         pane == Pane.CHANGES && pullFiles == null -> Pane.PULLS
         else -> pane
@@ -191,7 +194,7 @@ class DesktopGitHub(private val model: DesktopModel) {
     // ───── الـ Issues والـ Pull Requests ─────
 
     /** ما في الشريط الجانبي: الملفات، أو الـ Issues، أو الـ PRs، أو ملفات PR، أو التعليقات، أو ما تغيّر في آخر تحديث. */
-    enum class Pane { FILES, ISSUES, PULLS, CHANGES, COMMENTS, UPDATE }
+    enum class Pane { FILES, ISSUES, PULLS, CHANGES, COMMENTS, UPDATE, LOG, COMMIT }
 
     var pane by mutableStateOf(Pane.FILES)
 

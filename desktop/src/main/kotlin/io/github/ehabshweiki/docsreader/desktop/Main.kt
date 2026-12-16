@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -629,6 +630,14 @@ private fun Sidebar(model: DesktopModel, focus: AppFocus, onOpenAccount: () -> U
                     UpdateFilesPane(model, Modifier.fillMaxWidth().weight(0.65f))
                     return@Column
                 }
+                DesktopGitHub.Pane.LOG -> {
+                    LogPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.COMMIT -> {
+                    CommitFilesPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
                 DesktopGitHub.Pane.FILES -> {}
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -641,6 +650,10 @@ private fun Sidebar(model: DesktopModel, focus: AppFocus, onOpenAccount: () -> U
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelLarge.copy(textDirection = directionOf(crumbs)),
                 )
+                // سجلّ المجلد المفتوح، أو المستودع كله في جذره (P5.7)
+                IconButton(onClick = { scope.launch { model.commits.openLog(if (model.treeMode) "" else model.dir) } }) {
+                    Icon(Icons.Filled.History, if (model.dir.isEmpty() || model.treeMode) "سجلّ المستودع" else "سجلّ هذا المجلد")
+                }
                 IconButton(onClick = { model.setTreeMode(!model.treeMode) }) {
                     Icon(if (model.treeMode) Icons.AutoMirrored.Filled.List else Icons.Filled.AccountTree, if (model.treeMode) "قائمة المجلد (Ctrl+Shift+E)" else "شجرة الملفات (Ctrl+Shift+E)")
                 }

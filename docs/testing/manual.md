@@ -1130,3 +1130,15 @@ On a phone in English, and the last case on the desktop ([report](reports/2026-1
 | MT-559 | Long-press a row → *Make it the reference*; tap a row above it and one below it; ⋮ → *Back to the latest as the reference* | The shade and the tag *reference* move to that row; each tap compares with it, the older as the base; then the first row is *current* again | not run |
 | MT-560 | Long-press a row → *Compare this file with another commit…*; tap another row | The banner says *this file*; the result is this file alone between the two versions (not a list of changed files), the older as the base | not run |
 | MT-561 | Desktop: open a file, السجلّ; click an older row; right-click a row → *مقارنة هذا الملف مع commit آخر…*, click another | The first row shaded *الحالية*; the click compares with it; the banner, then the file between the two versions | not run |
+
+## The desktop app: history and commits (P5.7)
+
+On Windows ([report](reports/2026-12-16-p5.7.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-562 | A repository → the chip *السجلّ* | Its commits, newest first, each with author, date, id, number, its lines and Σ; ⋮ changes what shows; a shallow copy shows no numbers and says why | not run |
+| MT-563 | Click a commit; switch قائمة, شجرة, الـ commit كاملاً; filter Markdown alone; click a changed file, then an unchanged one in the whole tree | The files it changed with totals; the tree with folder sums; every file with the changed marked; the filter's count *يظهر x من y*; a comparison with the parent, then the file at that version | not run |
+| MT-564 | Click the title of a commit's files; then back | The comparison's details (range, both sides, the newer's message); back returns to the log | not run |
+| MT-565 | Right-click a commit → *مقارنة مع commit آخر…*, click an older one; right-click → *اجعله مرجع الأعداد التراكمية* | The files changed between the two with *بينهما N commits*; the chosen row shaded *المرجع* and Σ counted to it | not run |
+| MT-566 | Right-click a folder in the files list → *سجلّ المجلد*; the history button beside the path | The commits that touched that folder only; at the root, the repository's | not run |

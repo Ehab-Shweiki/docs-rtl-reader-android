@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.7 The desktop app: history and commits
+
+- **The log** of the repository or of a folder in the sidebar, with each commit's counts, the
+  cumulative counts up to a chosen reference, and the numbers on the branch.
+- **A commit's files** beside what is opened: a list, a tree, or the whole commit with the changed
+  files marked; the file filter and the totals; the comparison's details on its title.
+- **Any two commits compared** from the log.
+
 ### P4.39 A file's history: a tap compares with the current version
 
 - **A tap in a file's history** opens the file compared from that commit's version to the

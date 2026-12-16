@@ -240,6 +240,12 @@ fun PaneChips(model: DesktopModel) {
             FilterChip(selected = pane == DesktopGitHub.Pane.ISSUES, onClick = { gh.pane = DesktopGitHub.Pane.ISSUES; scope.launch { gh.loadList() } }, label = { Text("Issues") })
             FilterChip(selected = pane == DesktopGitHub.Pane.PULLS || pane == DesktopGitHub.Pane.CHANGES, onClick = { gh.pane = DesktopGitHub.Pane.PULLS; scope.launch { gh.loadList() } }, label = { Text("PRs") })
         }
+        // سجلّ المستودع، وملفات commit منه (P5.7)
+        FilterChip(
+            selected = pane == DesktopGitHub.Pane.LOG || pane == DesktopGitHub.Pane.COMMIT,
+            onClick = { scope.launch { model.commits.openLog() } },
+            label = { Text("السجلّ") },
+        )
         FilterChip(
             selected = pane == DesktopGitHub.Pane.COMMENTS,
             onClick = { gh.pane = DesktopGitHub.Pane.COMMENTS },

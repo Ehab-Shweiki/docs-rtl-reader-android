@@ -242,6 +242,70 @@ class DesktopModelTest {
     }
 
     @Test
+    fun theRepositorysLogOpensACommitsFilesAndComparesAnyTwoCommits() {
+        val m = added()
+        val id = m.selectedId!!
+        val c = m.commits
+        runBlocking { c.openLog() }
+        assertEquals(DesktopGitHub.Pane.LOG, m.github.paneFor(m.selected!!))
+        val log = c.log!!
+        assertEquals(commits.reversed(), log.commits.map { it.id })
+        assertEquals(mapOf(commits[0] to 1, commits[1] to 2, commits[2] to 3), log.numbers)
+        // أعداد كل commit، والتراكمية حتى المرجع (الأحدث، ثم ما اختير)
+        assertEquals(1 to 1, c.ownCounts(log.commits[1]))
+        assertNull(c.cumulativeCounts(0))
+        assertEquals(3 to 1, c.cumulativeCounts(2))
+        c.useReference(log.commits[1])
+        assertEquals(1, c.referenceIndex())
+        assertEquals(2 to 0, c.cumulativeCounts(0))
+        c.useReference(log.commits[0])
+        assertNull(c.reference)
+
+        // نقرة على commit: ما غيّره، في الشريط الجانبي، وزرّ الرجوع إلى السجلّ
+        runBlocking { c.tap(log.commits[0]) }
+        val three = c.changes!!
+        assertEquals(DesktopGitHub.Pane.COMMIT, m.github.paneFor(m.selected!!))
+        assertEquals(commits[1] to commits[2], three.from to three.to)
+        assertEquals(listOf("docs/guide.md"), three.files.map { it.path })
+        assertEquals(2 to 0, c.totals(c.shown()))
+        c.openChange(three.files[0])
+        assertEquals(commits[1], (m.location as Location.Diff).baseRev)
+        c.back()
+        assertEquals(DesktopGitHub.Pane.LOG, m.github.paneFor(m.selected!!))
+
+        // مقارنة commitين: الأقدم أصل أياً اختير أولاً، وبينهما commit واحد
+        c.startPick(log.commits[0])
+        runBlocking { c.tap(log.commits[2]) }
+        assertNull(c.pick)
+        val range = c.changes!!
+        assertEquals(commits[0] to commits[2], range.from to range.to)
+        assertEquals(1, range.between)
+        assertEquals(listOf("README.md", "docs/guide.md"), range.files.map { it.path }.sorted())
+
+        // الـ commit كاملاً: كل ملفاته، وما تغيّر يُفتح مقارنةً والباقي بنسخته
+        runBlocking { c.tap(log.commits[0]); c.loadAllFiles() }
+        assertEquals(2, c.allFiles!!.second.size)
+        assertEquals(mapOf("docs/guide.md" to io.github.ehabshweiki.docsreader.core.ChangeKind.MODIFIED), c.marks())
+        c.openTreeFile("README.md")
+        assertEquals(Location.File(id, "README.md", commits[2]), m.location)
+
+        // الوصف: المدى والجهتان؛ وأول commit مقارنةً بالجذر
+        runBlocking { c.describe() }
+        assertEquals("#2 ${commits[1].take(7)} → #3 ${commits[2].take(7)}", m.details!!.rows.toMap()["النسختان"])
+        runBlocking { c.describe(log.commits[2]) }
+        assertEquals("الجذر (أول commit)", m.details!!.rows.toMap()["المقارنة مع"])
+
+        // سجلّ مجلد: ما مسّه وحده
+        runBlocking { c.openLog("docs") }
+        assertEquals(listOf(commits[2], commits[0]), c.log!!.commits.map { it.id })
+        assertEquals("سجلّ المجلد: docs", c.log!!.title)
+        // وحذف المستودع ينساه
+        m.remove(id)
+        assertNull(c.log)
+        assertNull(c.changes)
+    }
+
+    @Test
     fun aScrollMessageIsKeptInTheTabSoBackReturnsToIt() {
         val m = added()
         m.onMessage(buildJsonObject { put("type", "scroll"); put("y", 420) })
