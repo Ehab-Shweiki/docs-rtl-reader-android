@@ -42,6 +42,51 @@ class FileHistoryTest {
         assertEquals("a000000 أول نسخة من الدليل", d.baseLabel)
     }
 
+    /** سجلّ ملف أُعيدت تسميته: d وc باسمه الجديد، وb وa باسمه القديم؛ الأحدث أولاً. */
+    private val log = listOf(
+        fc("d", "docs/new.md", "c", "رابعة"),
+        fc("c", "docs/new.md", "b", "ثالثة"),
+        fc("b", "docs/old.md", "a", "ثانية"),
+        fc("a", "docs/old.md", null, "أولى"),
+    )
+
+    @Test
+    fun aTapComparesThatVersionWithTheCurrentFileAndOnTheCurrentShowsWhatItsCommitChanged() {
+        // المرجع الحالي (أول السجلّ): الملف المفتوح نفسه برأس الفرع مقارنةً بنسخة السطر الملموس وبمساره فيها
+        val d = FileHistory.tap("r", "docs/new.md", null, log, 2)!!
+        assertEquals(FileHistory.withCurrent("r", "docs/new.md", null, log[2]), d)
+        assertNull(d.rev)
+        assertEquals("docs/old.md", d.basePath)
+        // والمفتوح بنسخة محددة يبقى بها
+        assertEquals("c1", FileHistory.tap("r", "docs/new.md", "c1", log, 3)!!.rev)
+        // لمسة على الحالية نفسها: ما غيّره commitها
+        assertEquals(FileHistory.withPrevious("r", log[0], log[1]), FileHistory.tap("r", "docs/new.md", null, log, 0))
+        assertNull(FileHistory.tap("r", "docs/new.md", null, log, 9))
+    }
+
+    @Test
+    fun withAnotherReferenceATapComparesTheTwoVersionsOlderFirst() {
+        // المرجع السطر 1: لمسة على أقدم منه أو أحدث، والأقدم أصل في الحالين
+        val older = FileHistory.tap("r", "docs/new.md", null, log, 3, refIndex = 1)!!
+        assertEquals(log[1].commit.id to log[3].commit.id, older.rev to older.baseRev)
+        assertEquals("docs/new.md" to "docs/old.md", older.path to older.basePath)
+        val newer = FileHistory.tap("r", "docs/new.md", null, log, 0, refIndex = 1)!!
+        assertEquals(log[0].commit.id to log[1].commit.id, newer.rev to newer.baseRev)
+        // ولمسة على المرجع: ما غيّره commitه
+        assertEquals(FileHistory.withPrevious("r", log[1], log[2]), FileHistory.tap("r", "docs/new.md", null, log, 1, refIndex = 1))
+    }
+
+    @Test
+    fun anotherCommitComparesThisFileOnlyBetweenTheTwoVersionsWhicheverIsChosenFirst() {
+        val d = FileHistory.between("r", log[3], log[0], log)
+        assertEquals(Location.Diff("r", "docs/new.md", log[0].commit.id, baseRev = log[3].commit.id, basePath = "docs/old.md", baseLabel = "a000000 أولى"), d)
+        assertEquals(d, FileHistory.between("r", log[0], log[3], log))
+        // خارج السجلّ: الأقدم بوقته
+        val t1 = FileCommit(log[2].commit.copy(time = 1), "x.md")
+        val t2 = FileCommit(log[1].commit.copy(time = 2), "y.md")
+        assertEquals("x.md" to "y.md", FileHistory.between("r", t2, t1, emptyList()).let { it.basePath to it.path })
+    }
+
     @Test
     fun sinceLastReadIsOfferedOnlyWhenTheContentChanged() {
         val mark = ReadMark("c1", "blob1", 5)

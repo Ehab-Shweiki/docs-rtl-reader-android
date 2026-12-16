@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.39 A file's history: a tap compares with the current version
+
+- **A tap in a file's history** opens the file compared from that commit's version to the
+  current one; a tap on the current row shows what its commit changed.
+- **The current version is shaded** and tagged in the list, and is the reference of the
+  cumulative counts; another row made the reference takes the shade, and taps compare with it.
+- **Compare this file with another commit…** in a file's history compares that file alone between
+  the two versions, not every file the commits changed.
+- Desktop: the same click, shade and *another commit* in the history pane.
+
 ### P4.38 Two versions of one file, and the comparison's header
 
 - **View old version, View new version** in the ⋮ of a comparison of two versions of one file,

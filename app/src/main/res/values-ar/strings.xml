@@ -105,9 +105,12 @@
     <string name="compare_commits_title">مقارنة commits</string>
     <string name="history_compare_with">مقارنة مع commit آخر…</string>
     <string name="history_pick_banner">اختر الـ commit الآخر للمقارنة مع %1$s</string>
-    <string name="history_use_reference">اجعله مرجع الأعداد التراكمية</string>
-    <string name="history_reset_reference">الأعداد التراكمية مقابل الأحدث</string>
+    <string name="history_use_reference">اجعله المرجع (للأعداد التراكمية وللمس في سجلّ الملف)</string>
+    <string name="history_reset_reference">إعادة المرجع إلى الأحدث</string>
     <string name="history_reference_tag">المرجع</string>
+    <string name="history_compare_file_with">مقارنة هذا الملف مع commit آخر…</string>
+    <string name="history_pick_file_banner">اختر الـ commit الآخر لمقارنة هذا الملف مع %1$s</string>
+    <string name="history_current_tag">الحالية</string>
     <string name="history_counts_both">كل commit وتراكمي</string>
     <string name="history_counts_commit">كل commit وحده فقط</string>
     <string name="history_counts_cumulative">التراكمي فقط</string>

@@ -887,12 +887,29 @@ private fun Banners(model: DesktopModel) {
     }
 }
 
-/** سجلّ الملف المعروض: لمسة على commit تعرض ما غيّره، ومعه عرض نسخته ومقارنتها بالحالية. */
+/**
+ * سجلّ الملف المعروض: نقرة على commit تقارن نسخته بالحالية (أول السجلّ، مظلَّلة)، ونقرة على الحالية تعرض ما
+ * غيّره commitها (P4.39)؛ ومن قائمته مقارنة هذا الملف مع commit آخر، وما غيّره، وعرض نسخته، ووصف المقارنة.
+ */
 @Composable
 private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     Column(modifier) {
         Text("سجلّ الملف", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+        model.historyPick?.let { first ->
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "اختر الـ commit الآخر لمقارنة هذا الملف مع ${first.commit.shortId}",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                TextButton(onClick = model::cancelHistoryPick) { Text("إلغاء") }
+            }
+        }
         if (model.history.isEmpty()) {
             Text("لا سجلّ لهذا الملف في هذه النسخة.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
         }
@@ -900,6 +917,7 @@ private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
             itemsIndexed(model.history, key = { _, fc -> fc.commit.id + fc.path }) { i, fc ->
                 ContextMenuArea(items = {
                     buildList {
+                        add(ContextMenuItem("مقارنة هذا الملف مع commit آخر…") { model.startHistoryPick(fc) })
                         add(ContextMenuItem("مقارنة مع السابقة") { model.historyChanges(fc) })
                         add(ContextMenuItem("عرض هذه النسخة") { model.historyVersion(fc) })
                         if (i > 0) add(ContextMenuItem("مقارنة مع الحالية") { model.historyWithCurrent(fc) })
@@ -912,13 +930,20 @@ private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
                         }
                     }
                 }) {
-                Column(Modifier.fillMaxWidth().clickable { model.historyChanges(fc) }.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                // الحالية مظلَّلة وهي مرجع المقارنة؛ والمختار أولاً في «مع commit آخر» بلون آخر
+                val shade = when {
+                    model.historyPick?.commit?.id == fc.commit.id -> MaterialTheme.colorScheme.secondaryContainer
+                    i == 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    else -> androidx.compose.ui.graphics.Color.Transparent
+                }
+                Column(Modifier.fillMaxWidth().background(shade).clickable { model.historyTap(fc) }.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     Text(
                         fc.commit.shortMessage,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(fc.commit.shortMessage)),
                     )
+                    if (i == 0) Text("الحالية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     Text(
                         "${fc.commit.authorName} · ${formatTime(fc.commit.time)} · ${fc.commit.shortId}",
                         style = MaterialTheme.typography.bodySmall,
@@ -931,7 +956,6 @@ private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
                     Row {
                         TextButton(onClick = { model.historyChanges(fc) }) { Text("مقارنة مع السابقة") }
                         TextButton(onClick = { model.historyVersion(fc) }) { Text("عرض") }
-                        if (i > 0) TextButton(onClick = { model.historyWithCurrent(fc) }) { Text("مع الحالية") }
                     }
                 }
                 }

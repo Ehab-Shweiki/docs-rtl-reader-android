@@ -1118,3 +1118,15 @@ On a phone in English, and the last two cases on the desktop ([report](reports/2
 | MT-554 | History → long-press a commit → *Comparison details*; then the same on the first commit | The same order, the commit with its parent; the first commit says it is compared with the root and has no versions row | not run |
 | MT-555 | Desktop: compare two versions from the history; then two different files | *عرض النسخة القديمة* and *عرض النسخة الجديدة* in the bar, each opens its version; for two files *فتح «name»* for each | not run |
 | MT-556 | Desktop: click the comparison's title; then right-click a commit in the history → *وصف المقارنة* | A dialog with the details in the same order, its text selectable, *نسخ الوصف* copies it | not run |
+
+## A file's history: a tap compares with the current version (P4.39)
+
+On a phone in English, and the last case on the desktop ([report](reports/2026-12-16-p4.39.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-557 | Open a file changed in several commits → ⋮ → File history | The first row is shaded and tagged *current*; with cumulative counts on, the Σ of each row is against it | not run |
+| MT-558 | Tap an older row; back; tap the current row | The file compared from that version to the current one (the title's details say compared with that commit); then what the current row's commit changed | not run |
+| MT-559 | Long-press a row → *Make it the reference*; tap a row above it and one below it; ⋮ → *Back to the latest as the reference* | The shade and the tag *reference* move to that row; each tap compares with it, the older as the base; then the first row is *current* again | not run |
+| MT-560 | Long-press a row → *Compare this file with another commit…*; tap another row | The banner says *this file*; the result is this file alone between the two versions (not a list of changed files), the older as the base | not run |
+| MT-561 | Desktop: open a file, السجلّ; click an older row; right-click a row → *مقارنة هذا الملف مع commit آخر…*, click another | The first row shaded *الحالية*; the click compares with it; the banner, then the file between the two versions | not run |

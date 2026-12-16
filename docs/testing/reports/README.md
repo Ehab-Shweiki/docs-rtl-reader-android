@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-16 | P4.38 | 131 pass (no change) | 226 pass (3 new); desktop 60 pass (1 new) | not run (the emulator was not used) | MT-552 - MT-556 **not run** | [P4.38](2026-12-16-p4.38.md) |
+| this commit | 2026-12-16 | P4.39 | 131 pass (no change) | 229 pass (3 new); desktop 61 pass (1 new) | not run (the emulator was not used) | MT-557 - MT-561 **not run** | [P4.39](2026-12-16-p4.39.md) |
+| `5c1c2f4` | 2026-12-16 | P4.38 | 131 pass (no change) | 226 pass (3 new); desktop 60 pass (1 new) | not run (the emulator was not used) | MT-552 - MT-556 **not run** | [P4.38](2026-12-16-p4.38.md) |
 | `a8d58c7` | 2026-12-16 | P4.37 | 131 pass (no change); viewer page 78 pass (1 new) | 223 pass (1 new); desktop 59 pass | not run (the emulator was not used) | MT-546 - MT-551 **not run** | [P4.37](2026-12-16-p4.37.md) |
 | `a0af7d8` | 2026-12-16 | records 0.3.2 | not changed | not changed | - | the release workflow green on `54f009f`; the released APK downloaded: its SHA-256 matches `sha256sums.txt`, signed CN=Docs RTL Reader sideload, versionCode 6, versionName 0.3.2 | - |
 | `54f009f` | 2026-12-16 | release 0.3.2 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.2 --skip-tag` passes; CI green on every commit from `b300117` to `8b7218f`, the Windows `desktop` job too | - |

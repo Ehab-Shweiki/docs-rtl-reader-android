@@ -105,9 +105,12 @@
     <string name="compare_commits_title">Compare commits</string>
     <string name="history_compare_with">Compare with another commit…</string>
     <string name="history_pick_banner">Choose the other commit to compare with %1$s</string>
-    <string name="history_use_reference">Count changes from here (cumulative)</string>
-    <string name="history_reset_reference">Cumulative counts against the latest commit</string>
+    <string name="history_use_reference">Make it the reference (cumulative counts, and a tap in a file\'s history)</string>
+    <string name="history_reset_reference">Back to the latest as the reference</string>
     <string name="history_reference_tag">reference</string>
+    <string name="history_compare_file_with">Compare this file with another commit…</string>
+    <string name="history_pick_file_banner">Choose the other commit to compare this file with %1$s</string>
+    <string name="history_current_tag">current</string>
     <string name="history_counts_both">Each commit and cumulative</string>
     <string name="history_counts_commit">Each commit only</string>
     <string name="history_counts_cumulative">Cumulative only</string>

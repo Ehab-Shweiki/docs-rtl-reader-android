@@ -1252,7 +1252,8 @@ fun CommitRow(
     own: Pair<Int, Int>? = null,
     /** الأعداد التراكمية بينه وبين مرجع (يسبقها Σ). */
     cumulative: Pair<Int, Int>? = null,
-    isReference: Boolean = false,
+    /** وسم المرجع تحت أعداده («الحالية» أو «المرجع»)، والسطر مظلَّل به (P4.39). */
+    tag: String? = null,
     /** رقمه تراكمياً على الفرع. */
     number: Int? = null,
     selected: Boolean = false,
@@ -1275,18 +1276,22 @@ fun CommitRow(
                     )
                     if (own != null) LineCounts(own.first, own.second, Modifier.padding(start = 8.dp))
                 }
-                if (cumulative != null || isReference) {
+                if (cumulative != null || tag != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.weight(1f))
-                        if (isReference) {
-                            Text(stringResource(R.string.history_reference_tag), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        if (tag != null) {
+                            Text(tag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                         if (cumulative != null) LineCounts(cumulative.first, cumulative.second, Modifier.padding(start = 8.dp), prefix = "Σ")
                     }
                 }
             }
         },
-        colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
+        colors = when {
+            selected -> ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            tag != null -> ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+            else -> ListItemDefaults.colors()
+        },
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
     )
 }

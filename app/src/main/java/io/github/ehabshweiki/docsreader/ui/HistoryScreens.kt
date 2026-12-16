@@ -127,8 +127,10 @@ private enum class HistoryKind { REPO, DIR, FILE }
 
 /**
  * قائمة commits مشتركة بين سجلّ المستودع وسجلّ المجلد والملف:
- * - لمسة على commit تفتح تغييراته (وفي سجلّ ملف تفتح قائمة خياراته)، ولمسة مطوّلة تفتح قائمته في كل الأحوال.
- * - «مقارنة مع commit آخر» تنتظر لمسة على الآخر من القائمة نفسها، ثم تفتح كل ما بينهما.
+ * - لمسة على commit تفتح تغييراته، ولمسة مطوّلة تفتح قائمته. وفي سجلّ ملف (P4.39) تفتح اللمسة الملف مقارنةً
+ *   بين نسخته في ذلك الـ commit والمرجع، وهو النسخة الحالية (أول السجلّ، مظلَّلة) ما لم يُختر غيره.
+ * - «مقارنة مع commit آخر» تنتظر لمسة على الآخر من القائمة نفسها، ثم تفتح كل ما بينهما؛ وفي سجلّ ملف
+ *   الملف وحده بين النسختين.
  * - تحت كل commit أعداد السطور: لكل commit وحده، وتراكمية بين هذا الـ commit والمرجع (الأحدث ما لم يُختر
  *   غيره)، ومعها رقم الـ commit على الفرع. ما يظهر منها يضبطه زر الخيارات.
  */
@@ -216,7 +218,7 @@ private fun HistoryView(
             Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(R.string.history_pick_banner, first.commit.shortId),
+                        stringResource(if (kind == HistoryKind.FILE) R.string.history_pick_file_banner else R.string.history_pick_banner, first.commit.shortId),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                     )
@@ -231,6 +233,11 @@ private fun HistoryView(
             if (first.commit.id == other.commit.id) return
             val a = list.indexOfFirst { it.commit.id == first.commit.id }
             val b = list.indexOfFirst { it.commit.id == other.commit.id }
+            // في سجلّ ملف: الملف وحده بين النسختين، كلٌّ بمساره فيها (P4.39)
+            if (kind == HistoryKind.FILE) {
+                vm.navigate(FileHistory.between(repo.id, first, other, list))
+                return
+            }
             val (older, newer) = if (a > b) first to other else other to first
             vm.navigate(Location.Changes(repo.id, older.commit.id, newer.commit.id, context.getString(R.string.compare_commits_title)))
         }
@@ -251,19 +258,28 @@ private fun HistoryView(
                 Box {
                     CommitRow(
                         fc, own, cumulative,
-                        isReference = reference != null && i == refIndex,
+                        // في سجلّ ملف المرجع ظاهر دائماً: «الحالية» أول السجلّ، أو ما اختير مرجعاً
+                        tag = when {
+                            i != refIndex -> null
+                            kind == HistoryKind.FILE && reference == null -> stringResource(R.string.history_current_tag)
+                            reference != null -> stringResource(R.string.history_reference_tag)
+                            else -> null
+                        },
                         number = numbers[fc.commit.id],
                         selected = pick?.commit?.id == fc.commit.id,
                         onLongClick = { menuOf = fc.commit.id },
                     ) {
                         when {
                             pick != null -> finishPick(fc)
-                            kind == HistoryKind.FILE -> menuOf = fc.commit.id
+                            kind == HistoryKind.FILE -> FileHistory.tap(repo.id, scope, rev, list, i, refIndex)?.let(vm::navigate)
                             else -> changesOf(fc)
                         }
                     }
                     DropdownMenu(expanded = menuOf == fc.commit.id, onDismissRequest = { menuOf = null }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.history_compare_with)) }, onClick = { menuOf = null; pick = fc })
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (kind == HistoryKind.FILE) R.string.history_compare_file_with else R.string.history_compare_with)) },
+                            onClick = { menuOf = null; pick = fc },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.history_use_reference)) },
                             onClick = { menuOf = null; reference = fc.takeIf { i != 0 } },
@@ -283,7 +299,7 @@ private fun HistoryView(
                                 menuOf = null
                                 vm.navigate(FileHistory.withPrevious(repo.id, fc, previous))
                             })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.compare_current)) }, onClick = {
+                            if (i != 0) DropdownMenuItem(text = { Text(stringResource(R.string.compare_current)) }, onClick = {
                                 menuOf = null
                                 vm.navigate(FileHistory.withCurrent(repo.id, scope, rev, fc))
                             })

@@ -36,6 +36,41 @@ object FileHistory {
     )
 
     /**
+     * الملف وحده بين نسختين من سجلّه (P4.39، «مقارنة مع commit آخر» في سجلّ ملف): الأقدم أصل والأحدث وجهة،
+     * كلٌّ بمساره في الـ commit الخاص به فتتبع المقارنة إعادة التسمية. [list] السجلّ كما يُعرض (الأحدث أولاً)
+     * ومنه يُعرف الأقدم؛ فإن لم يكن أحدهما فيه فبوقته.
+     */
+    fun between(repoId: String, a: FileCommit, b: FileCommit, list: List<FileCommit>): Location.Diff {
+        val ia = list.indexOfFirst { it.commit.id == a.commit.id }
+        val ib = list.indexOfFirst { it.commit.id == b.commit.id }
+        val aOlder = if (ia >= 0 && ib >= 0) ia > ib else a.commit.time < b.commit.time
+        val (older, newer) = if (aOlder) a to b else b to a
+        return Location.Diff(
+            repoId,
+            newer.path,
+            newer.commit.id,
+            baseRev = older.commit.id,
+            basePath = older.path,
+            baseLabel = older.commit.shortId + " " + older.commit.shortMessage.take(40),
+        )
+    }
+
+    /**
+     * لمسة قصيرة على السطر [index] من سجلّ ملف (P4.39): الملف بين نسخته في ذلك الـ commit والمرجع. المرجع
+     * أول السجلّ ([refIndex] 0) ما لم يُختر غيره، وهو النسخة الحالية: الملف المفتوح نفسه ([path] بنسخة [rev]،
+     * null رأس الفرع)، فتبقى المقارنة عليه. ولمسة على المرجع نفسه تعرض ما غيّره commitه. null إن لم يكن السطر.
+     */
+    fun tap(repoId: String, path: String, rev: String?, list: List<FileCommit>, index: Int, refIndex: Int = 0): Location.Diff? {
+        val fc = list.getOrNull(index) ?: return null
+        val ref = list.getOrNull(refIndex) ?: list.firstOrNull() ?: return null
+        return when {
+            fc.commit.id == ref.commit.id -> withPrevious(repoId, fc, list.getOrNull(index + 1))
+            ref.commit.id == list.first().commit.id -> withCurrent(repoId, path, rev, fc)
+            else -> between(repoId, fc, ref, list)
+        }
+    }
+
+    /**
      * آخر قراءة تُعرض لها «ما تغيّر منذ آخر قراءة»: السابقة إن اختلف محتوى الملف المعروض الآن [blob] عمّا
      * قُرئ فيها. null إن لم يُقرأ الملف قبل الآن، أو لم يتغيّر، أو لم يكن للمعروض محتوى (مقارنة، ملف محلي).
      */

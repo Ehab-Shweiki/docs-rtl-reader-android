@@ -209,6 +209,39 @@ class DesktopModelTest {
     }
 
     @Test
+    fun aTapInTheHistoryComparesWithTheCurrentVersionAndAnotherCommitComparesThisFileOnly() {
+        // guide.md: أُنشئ في one وتغيّر في three؛ ونسخة رابعة تغيّره ثانية
+        write("docs/guide.md", "# دليل\n\nفقرة معدّلة.\n")
+        commit("four")
+        val m = added()
+        val id = m.selectedId!!
+        m.navigate(Location.File(id, "docs/guide.md"))
+        m.toggleHistory()
+        assertEquals(listOf(commits[3], commits[2], commits[0]), m.history.map { it.commit.id })
+        // نقرة على سطر أقدم: الملف برأس الفرع (الحالية) مقارنةً بنسخته فيه
+        m.historyTap(m.history[2])
+        assertEquals(Location.Diff(id, "docs/guide.md", null, baseRev = commits[0], basePath = "docs/guide.md", baseLabel = commits[0].take(7) + " one"), m.location)
+        // والسجلّ باقٍ كما هو، والحالية أوله
+        assertEquals(commits[3], m.history.first().commit.id)
+        // نقرة على الحالية: ما غيّره commitها
+        m.historyTap(m.history[0])
+        assertEquals(commits[2], (m.location as Location.Diff).baseRev)
+        // «مع commit آخر»: الملف وحده بين النسختين، الأقدم أصلاً أياً اختير أولاً
+        m.navigate(Location.File(id, "docs/guide.md"))
+        m.startHistoryPick(m.history[0])
+        m.historyTap(m.history[2])
+        assertNull(m.historyPick)
+        val between = m.location as Location.Diff
+        assertEquals(commits[3] to commits[0], between.rev to between.baseRev)
+        assertEquals("docs/guide.md", between.path)
+        // ويُلغى الاختيار إن عُرض ملف آخر
+        m.startHistoryPick(m.history[1])
+        m.navigate(Location.File(id, "README.md"))
+        m.loadHistory()
+        assertNull(m.historyPick)
+    }
+
+    @Test
     fun aScrollMessageIsKeptInTheTabSoBackReturnsToIt() {
         val m = added()
         m.onMessage(buildJsonObject { put("type", "scroll"); put("y", 420) })

@@ -263,6 +263,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     /** سجلّ الملف المعروض، الأحدث أولاً، حين تكون لوحة السجلّ مفتوحة. */
     var history by mutableStateOf<List<FileCommit>>(emptyList())
         private set
+    /** الـ commit الأول في «مقارنة هذا الملف مع commit آخر»، ينتظر نقرة على الآخر في السجلّ؛ null دون اختيار. */
+    var historyPick by mutableStateOf<FileCommit?>(null)
+        private set
     var showHistory by mutableStateOf(false)
         private set
     /** آخر قراءة للملف المعروض إن تغيّر بعدها: يُعرض شريط «تغيّر منذ قرأته». */
@@ -1011,6 +1014,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         } ?: entry?.branch
         history = if (entry == null || path == null || rev == null) emptyList()
         else runCatching { repoForId(entry.id)?.fileHistory(rev, path) }.getOrNull().orEmpty()
+        // اختيار «commit آخر» لسجلّ لم يعد معروضاً (ملف آخر) يُلغى
+        if (history.none { it.commit.id == historyPick?.commit?.id }) historyPick = null
     }
 
     fun historyVersion(fc: FileCommit) {
@@ -1023,6 +1028,33 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val entry = selected ?: return
         val older = history.getOrNull(history.indexOf(fc) + 1)
         navigate(FileHistory.withPrevious(entry.id, fc, older))
+    }
+
+    fun startHistoryPick(fc: FileCommit) {
+        historyPick = fc
+    }
+
+    fun cancelHistoryPick() {
+        historyPick = null
+    }
+
+    /**
+     * نقرة على سطر في السجلّ (P4.39): في أثناء الاختيار، الملف وحده بين النسختين؛ وإلا الملف بين نسخة السطر
+     * والنسخة الحالية (أول السجلّ، مظلَّلة)، ونقرة على الحالية نفسها تعرض ما غيّره commitها.
+     */
+    fun historyTap(fc: FileCommit) {
+        val entry = selected ?: return
+        historyPick?.let { first ->
+            historyPick = null
+            if (first.commit.id != fc.commit.id) navigate(FileHistory.between(entry.id, first, fc, history))
+            return
+        }
+        val (path, rev) = when (val l = location) {
+            is Location.File -> l.path to l.rev
+            is Location.Diff -> l.path to l.rev
+            else -> return
+        }
+        FileHistory.tap(entry.id, path, rev, history, history.indexOf(fc))?.let(::navigate)
     }
 
     /** الملف المعروض مقارنةً بنسخته في هذا الـ commit. */
