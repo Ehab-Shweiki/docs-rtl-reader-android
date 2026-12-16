@@ -108,6 +108,37 @@ function keepReadable(svg: SVGSVGElement | null): void {
   if (svg && width) svg.style.minWidth = `${Math.round(width * MIN_DIAGRAM_SCALE)}px`;
 }
 
+/**
+ * ألوان شجرة الملفات (`treeView-beta`) في السمة الداكنة. Mermaid 12.4 يكتب أسماءها وخطوطها بالأسود في كل
+ * سمة، وهي مرسومة على الصفحة مباشرة بلا خلفية، فتغيب في الصفحة الداكنة. ملفٌّ يختار ألوانها بنفسه يبقى له ذلك.
+ */
+export const DARK_TREE_VIEW = { labelColor: '#e6edf3', lineColor: '#9198a1', iconColor: '#9fb3bd', descriptionColor: '#7ec699' };
+
+/** لون النص والخطوط في الصفحة الداكنة، لما يرسمه Mermaid بلون ثابت لا يتبع السمة. */
+const DARK_INK = '#c9d1d9';
+const DARK_LINE = '#9198a1';
+
+/**
+ * ما يكتبه Mermaid 12.4 بلون ثابت داكن في كل سمة، فيغيب في الصفحة الداكنة:
+ * - اسم المرساة في خريطة وردلي (`wardley-beta`) بالأسود: يأخذ لون أسماء المكوّنات في الخريطة نفسها (لون
+ *   السمة)، أو لون النص إن لم يكن فيها غير المراسي.
+ * - علاقات C4 وأسماء حدوده بالرمادي `#444444` (نصاً وخطاً ورأس سهم): تأخذ لوني النص والخطوط. لون اختاره
+ *   الملف نفسه (`UpdateRelStyle` مثلاً) لا يُمسّ.
+ */
+function lightenFixedInk(svg: SVGSVGElement | null): void {
+  if (!svg) return;
+  const labels = Array.from(svg.querySelectorAll<SVGTextElement>('text.wardley-node-label'));
+  const anchors = labels.filter((t) => t.getAttribute('fill') === '#000');
+  if (anchors.length) {
+    const colour = labels.find((t) => !anchors.includes(t) && t.getAttribute('font-weight') !== 'bold')?.getAttribute('fill') ?? DARK_INK;
+    for (const t of anchors) t.setAttribute('fill', colour);
+  }
+  if (svg.getAttribute('aria-roledescription') === 'c4') {
+    for (const el of Array.from(svg.querySelectorAll('[fill="#444444"]'))) el.setAttribute('fill', el.tagName === 'text' ? DARK_INK : DARK_LINE);
+    for (const el of Array.from(svg.querySelectorAll('[stroke="#444444"]'))) el.setAttribute('stroke', DARK_LINE);
+  }
+}
+
 /** سطر الخطأ، ثم تفصيله كما كتبه Mermaid (موضع الخطأ والسهم تحته) بخط ثابت العرض. */
 function diagramError(message: string, label: (k: string, f: string) => string): HTMLElement {
   const [first, ...rest] = message.split('\n');
@@ -158,7 +189,10 @@ export async function enhance(root: HTMLElement, theme: 'light' | 'dark', stillC
     // الكاملة إن احتاجها مخطط في المستند، أو كانت قد حُمّلت من قبل (تكفي لكل شيء)؛ وإلا المصغّرة
     let file = sources.some(needsFullMermaid) || builds.has(MERMAID_FULL) ? MERMAID_FULL : MERMAID_TINY;
     const start = (m: Mermaid): Mermaid => {
-      m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: theme === 'dark' ? 'dark' : 'default', fontFamily: 'inherit' });
+      m.initialize({
+        startOnLoad: false, securityLevel: 'strict', theme: theme === 'dark' ? 'dark' : 'default', fontFamily: 'inherit',
+        ...(theme === 'dark' ? { themeVariables: { treeView: DARK_TREE_VIEW } } : {}),
+      });
       return m;
     };
     // معادلة داخل مخطط: KaTeX في النسخة الكاملة يحتاج أنماطه وخطوطه
@@ -189,6 +223,7 @@ export async function enhance(root: HTMLElement, theme: 'light' | 'dark', stillC
               box.className = 'mermaid-svg';
               box.innerHTML = svg;
               keepReadable(box.querySelector('svg'));
+              if (theme === 'dark') lightenFixedInk(box.querySelector('svg'));
               src.replaceWith(box);
             } catch (e) {
               // Mermaid يترك عنصر الخطأ في الصفحة: يُزال، ويبقى النص مع سطر يقول لماذا

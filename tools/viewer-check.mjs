@@ -86,6 +86,13 @@ const FILES = {
   ].join('\n') + '\n',
   // P4.30: مخطط تعرفه النسخة المصغّرة وحدها، ثم نوع لا تعرفه أيّ من النسختين
   'docs/flow.md': ['# مخطط', '', '```mermaid', 'flowchart LR', '  A[فتح] --> B[عرض]', '```', ''].join('\n'),
+  // ما يكتبه Mermaid بلون ثابت داكن في كل سمة: شجرة الملفات، والمرساة في وردلي، وعلاقات C4
+  'docs/dark.md': [
+    '# ألوان ثابتة', '',
+    '```mermaid', 'treeView-beta', '  "docs"', '    "guide.md"', '```', '',
+    '```mermaid', 'wardley-beta', '  anchor "القارئ" [0.95, 0.30]', '  component "الملف" [0.60, 0.60]', '  "القارئ" -> "الملف"', '```', '',
+    '```mermaid', 'C4Context', '  Person(user, "Reader")', '  System(app, "Docs Reader")', '  Rel(user, app, "Reads")', '```', '',
+  ].join('\n'),
   'docs/zen.md': ['# مخططان', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', '```mermaid', 'zenuml', '  A.method()', '```', ''].join('\n'),
   // P4.31: رسم مسطّح، ورسم ثلاثي الأبعاد بعده نص طويل يُمرَّر
   'docs/plot.md': ['# رسم', '', '```plotly', '{"data": [{"type": "box", "name": "أندرويد", "y": [1, 2, 3, 4, 9]}], "layout": {"title": {"text": "زمن الفتح"}}}', '```', '', 'بعد الرسم.', ''].join('\n'),
@@ -621,6 +628,35 @@ await check('a type the tiny build does not know is tried with the full build, a
   assert.equal(await blocks.nth(1).locator('.mermaid-src').count(), 1);
   assert.equal(await page.locator('script[src="mermaid.min.js"]').count(), 1, 'the full build was tried');
   assert.equal(await page.locator('body > [id^="dmmd-"], body > svg').count(), 0);
+});
+
+await check('in the dark theme what Mermaid writes in a fixed dark ink is light: the file tree, a wardley anchor, C4 relations', async () => {
+  const ink = () => page.evaluate(() => {
+    const light = (c) => { const [r, g, b] = (c.match(/\d+(\.\d+)?/g) ?? []).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+    const fill = (sel) => { const el = document.querySelector(sel); return el ? light(getComputedStyle(el).fill) : -1; };
+    return {
+      tree: fill('.treeView-node-label'),
+      line: (() => { const el = document.querySelector('.treeView-node-line'); return el ? light(getComputedStyle(el).stroke) : -1; })(),
+      anchor: fill('text.wardley-node-label[font-weight="bold"]'),
+      c4: document.querySelectorAll('svg[aria-roledescription="c4"] [fill="#444444"], svg[aria-roledescription="c4"] [stroke="#444444"]').length,
+      drawn: document.querySelectorAll('.mermaid-block .mermaid-svg svg').length,
+    };
+  });
+  const drawn = () => page.waitForFunction(() => document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error').length === 3, null, { timeout: 30000 });
+  await open({ kind: 'markdown', path: 'docs/dark.md', style: { fontSize: 16, lineHeight: 1.7, wrap: false, theme: 'dark' } });
+  await drawn();
+  const dark = await ink();
+  assert.equal(dark.drawn, 3);
+  assert.ok(dark.tree > 0.6, `the tree's names are light (${dark.tree})`);
+  assert.ok(dark.line > 0.4, `the tree's lines are light (${dark.line})`);
+  assert.ok(dark.anchor > 0.6, `the anchor's name is light (${dark.anchor})`);
+  assert.equal(dark.c4, 0, "no C4 relation left in Mermaid's fixed grey");
+  await shot('8c-mermaid-dark-ink');
+  // في السمة الفاتحة تبقى كما رسمها Mermaid
+  await open({ kind: 'markdown', path: 'docs/dark.md' });
+  await drawn();
+  const light = await ink();
+  assert.ok(light.tree < 0.2 && light.anchor < 0.2, 'dark on the light page');
 });
 
 await check('formulas are drawn by KaTeX with its fonts, before the app is told the page is ready', async () => {

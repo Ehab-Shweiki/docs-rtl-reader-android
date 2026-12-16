@@ -6,6 +6,11 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.30 fix: diagrams readable in the dark theme
+
+- The file tree diagram was black on the dark page; its names and lines are light now. So are a
+  wardley map's anchor and C4's relations, which Mermaid also draws in a fixed dark ink.
+
 ### P4.31 Charts in Markdown
 
 - **A ```` ```plotly ```` block draws an interactive chart** from Plotly's JSON: points and lines,

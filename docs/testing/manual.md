@@ -1018,7 +1018,7 @@ On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.30.
 | MT-510 | Open `samples/12-mermaid.md` | Every diagram drawn (18), none with an error line; the first may take a moment longer | not run |
 | MT-511 | In it: the mind map, the architecture diagram, the formula in a diagram | The mind map's branches, the services in their group, the formula drawn in the node and on the arrow | not run |
 | MT-512 | Open `samples/03-diagrams.md` | Twenty diagrams drawn, one broken on purpose with the line saying why | not run |
-| MT-513 | Both files in the dark theme | The diagrams dark | not run |
+| MT-513 | Both files in the dark theme | The diagrams dark, every name readable: the file tree's names and lines light, the wardley anchor's name, the C4 relations | not run |
 | MT-514 | Desktop: `samples/12-mermaid.md`, then a comparison of it with an older commit | Drawn as on the phone; in the comparison the changed diagram is drawn too | not run |
 
 ## Charts in Markdown (P4.31)

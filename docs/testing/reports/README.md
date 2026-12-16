@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-16 | P4.31 | 131 pass (8 new); viewer check 74 pass (5 new, 1 changed) | 213 pass; desktop 58 pass (1 new) | not run (the emulator was not used) | MT-515 - MT-520 **not run** | [P4.31](2026-12-16-p4.31.md) |
+| this commit | 2026-12-16 | P4.30 fix | 131 pass; viewer check 75 pass (1 new) | not run (no Kotlin changed) | not run (the emulator was not used) | MT-513 changed, **not run** | [P4.30 fix](2026-12-16-p4.30.md#fix-what-mermaid-writes-in-a-fixed-dark-ink) |
+| `96cc919` | 2026-12-16 | P4.31 | 131 pass (8 new); viewer check 74 pass (5 new, 1 changed) | 213 pass; desktop 58 pass (1 new) | not run (the emulator was not used) | MT-515 - MT-520 **not run** | [P4.31](2026-12-16-p4.31.md) |
 | `2002baf` | 2026-12-16 | P4.30 | 123 pass (4 new); viewer check 69 pass (2 new, 1 changed) | not run (no Kotlin changed) | not run (the emulator was not used) | MT-510 - MT-514 **not run** | [P4.30](2026-12-16-p4.30.md) |
 | `1d6ac63` | 2026-12-16 | P4.29 | 119 pass (5 new); viewer check 67 pass (2 new) | 213 pass (1 widened); desktop 57 pass (not changed) | not run (the emulator was not used) | MT-504 - MT-509 **not run** | [P4.29](2026-12-16-p4.29.md) |
 | `f6ef2a2` | 2026-12-15 | P4.28 | not changed | 213 pass (4 new); desktop 57 pass (1 widened) | not run (the emulator was not used) | MT-497 - MT-503 **not run** | [P4.28](2026-12-15-p4.28.md) |
