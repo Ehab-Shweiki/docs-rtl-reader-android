@@ -111,6 +111,11 @@ export function mermaidHtml(attrs: [string, string][] | null, src: string): stri
   return `<div${attrsWith(attrs, 'mermaid-block')}><pre class="mermaid-src">${escapeHtml(src.replace(MARKERS, ''))}</pre></div>\n`;
 }
 
+/** كتلة رسم بياني (```plotly): يظهر نصها إلى أن يُرسم (ويبقى ظاهراً إن تعذّر الرسم). */
+export function chartHtml(attrs: [string, string][] | null, src: string): string {
+  return `<div${attrsWith(attrs, 'chart-block')}><pre class="chart-src">${escapeHtml(src.replace(MARKERS, ''))}</pre></div>\n`;
+}
+
 export function mathPlugin(md: MarkdownIt): void {
   md.inline.ruler.after('escape', 'math_inline', mathInline);
   md.block.ruler.before('fence', 'math_block', mathBlock, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
@@ -121,5 +126,5 @@ export function mathPlugin(md: MarkdownIt): void {
   md.renderer.rules.math_block = (tokens, idx) => mathBlockHtml(tokens[idx].attrs, tokens[idx].content);
 }
 
-/** هل في HTML المعروض معادلة أو مخطط يحتاج الصفحة لرسمه؟ */
-export const RICH_SELECTOR = '.math[data-tex], .mermaid-block';
+/** هل في HTML المعروض معادلة أو مخطط أو رسم بياني يحتاج الصفحة لرسمه؟ */
+export const RICH_SELECTOR = '.math[data-tex], .mermaid-block, .chart-block';

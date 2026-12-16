@@ -16,6 +16,7 @@
 | [0007](0007-windows-desktop-is-a-target.md) | Windows desktop is a target: from phase 4 on, logic goes in `core`, platform services sit behind interfaces, every touch action has a mouse and keyboard way | accepted |
 | [0008](0008-application-id.md) | The application id and package `io.github.ehabshweiki.docsreader`: the owner's GitHub account name, not the repository's; what changing it costs | accepted |
 | [0009](0009-desktop-compose-and-jcef.md) | The desktop app: Compose for desktop over `core`, the same viewer in an embedded Chromium (JCEF) with its files inside the build, served from an intercepted origin; always `--no-first-run` | accepted |
+| [0010](0010-charts-plotly-partial-bundles.md) | Charts in Markdown: a ```` ```plotly ```` block of JSON (data, not code), drawn by Plotly's 2D and 3D partial bundles shipped in the app and loaded only for a document with a chart; its cloud buttons removed; preferred to the full Plotly, ECharts and Vega-Lite | accepted |
 
 Template: context (what forced a choice), decision, consequences, alternatives that
 were weighed.

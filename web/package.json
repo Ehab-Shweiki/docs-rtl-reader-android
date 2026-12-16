@@ -16,7 +16,9 @@
     "highlight.js": "^11.11.1",
     "katex": "^0.19.1",
     "markdown-it": "^14.1.0",
-    "mermaid": "^12.4.1"
+    "mermaid": "^12.4.1",
+    "plotly.js-cartesian-dist-min": "^4.3.1",
+    "plotly.js-gl3d-dist-min": "^4.3.1"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",

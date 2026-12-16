@@ -46,6 +46,8 @@ object ViewerRequests {
         put("tableReset", context.getString(R.string.label_table_reset))
         put("done", context.getString(R.string.done))
         put("diagramError", context.getString(R.string.label_diagram_error))
+        put("chartError", context.getString(R.string.label_chart_error))
+        put("chartTouch", context.getString(R.string.label_chart_touch))
     }
 
     fun direction(state: AppState, repoId: String, path: String): TextDirection = CoreRequests.direction(state, repoId, path)

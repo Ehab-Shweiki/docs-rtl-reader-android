@@ -262,6 +262,17 @@ body:not(.commenting) .markdown-body th { -webkit-user-select: none; user-select
 .math-display .katex-display { margin: 0.4em 0; }
 .math-src, .mermaid-src { text-align: left; }
 .mermaid-svg svg { max-width: 100%; height: auto; }
+/* الرسوم البيانية (Plotly): بعرض الصفحة؛ في وضع التعليق لا تأخذ اللمسة (تختار الكتلة) */
+.chart-block { position: relative; margin: 0 0 14px; }
+.chart-src { text-align: left; }
+.chart-plot { width: 100%; }
+.chart-img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.commenting .chart-plot { pointer-events: none; }
+.chart-error { margin: 6px 0 0; text-align: start; }
+/* غطاء الرسم الثلاثي الأبعاد في شاشة اللمس: السحب للصفحة، واللمسة تُطلق الرسم */
+.chart-shield { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 10px; border: 0; background: transparent; font: inherit; color: inherit; touch-action: pan-x pan-y; cursor: pointer; }
+.chart-shield span { padding: 3px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; }
+.chart-live .chart-shield { display: none; }
 .mermaid-error { margin: 6px 0 0; text-align: start; }
 .markdown-body .mermaid-error-detail { margin: 6px 0 0; padding: 0; background: none; color: inherit; border: 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 

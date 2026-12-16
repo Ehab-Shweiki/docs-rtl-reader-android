@@ -87,6 +87,9 @@ const FILES = {
   // P4.30: مخطط تعرفه النسخة المصغّرة وحدها، ثم نوع لا تعرفه أيّ من النسختين
   'docs/flow.md': ['# مخطط', '', '```mermaid', 'flowchart LR', '  A[فتح] --> B[عرض]', '```', ''].join('\n'),
   'docs/zen.md': ['# مخططان', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', '```mermaid', 'zenuml', '  A.method()', '```', ''].join('\n'),
+  // P4.31: رسم مسطّح، ورسم ثلاثي الأبعاد بعده نص طويل يُمرَّر
+  'docs/plot.md': ['# رسم', '', '```plotly', '{"data": [{"type": "box", "name": "أندرويد", "y": [1, 2, 3, 4, 9]}], "layout": {"title": {"text": "زمن الفتح"}}}', '```', '', 'بعد الرسم.', ''].join('\n'),
+  'docs/plot3d.md': ['# سطح', '', '```plotly', '{"data": [{"type": "surface", "z": [[1, 2, 3], [2, 3, 4], [3, 4, 6]]}], "layout": {"height": 360}}', '```', '', ...Array.from({ length: 60 }, (_, i) => `فقرة ${i + 1} بعد السطح.\n`)].join('\n'),
   'docs/wide.md': [
     '| ID | Description | Path |',
     '|---|---|---|',
@@ -598,7 +601,7 @@ await check('a rendered diff fits its tables too, under their own keys', async (
 // ───────── المعادلات والمخططات ─────────
 await check('a document without formulas or diagrams loads neither library', async () => {
   await open({ kind: 'markdown', path: 'docs/guide.md' });
-  assert.equal(await page.locator('script[src="katex.min.js"], script[src="mermaid.tiny.js"], script[src="mermaid.min.js"]').count(), 0);
+  assert.equal(await page.locator('script[src="katex.min.js"], script[src="mermaid.tiny.js"], script[src="mermaid.min.js"], script[src^="plotly"]').count(), 0);
 });
 
 await check('a diagram the tiny build knows loads the tiny build only', async () => {
@@ -659,6 +662,30 @@ await check('in the dark theme the diagram is drawn dark', async () => {
   assert.equal(await page.locator('.mermaid-block').first().locator('svg').count(), 1);
   await shot('8b-math-dark');
   await open({ kind: 'markdown', path: 'docs/math.md' });
+});
+
+// الرسم البياني قبل أن يُحمَّل جزؤه الثلاثي الأبعاد لأي ملف (P4.31)
+const chartsDone = () => page.waitForFunction(() => document.querySelectorAll('.chart-block').length === document.querySelectorAll('.chart-done, .chart-block .chart-error, .chart-failed').length, null, { timeout: 30000 });
+
+await check('a chart is drawn by the flat part of the library alone, in the colours of the page, and a finger drag scrolls the page', async () => {
+  await open({ kind: 'markdown', path: 'docs/plot.md' });
+  await chartsDone();
+  assert.equal(await page.locator('.chart-block.chart-done .chart-plot .main-svg').count() > 0, true, 'drawn');
+  assert.equal(await page.locator('.chart-block .chart-src').count(), 0, 'its JSON gone once drawn');
+  assert.equal(await page.locator('script[src="plotly-cartesian.min.js"]').count(), 1);
+  assert.equal(await page.locator('script[src="plotly-gl3d.min.js"]').count(), 0, 'the 3D part is not loaded for it');
+  const got = await page.evaluate(() => {
+    const gd = document.querySelector('.chart-plot');
+    return { title: gd.textContent.includes('زمن الفتح'), paper: gd._fullLayout.paper_bgcolor, font: gd._fullLayout.font.color, ink: getComputedStyle(document.getElementById('content')).color, drag: gd._fullLayout.dragmode };
+  });
+  assert.ok(got.title, 'the Arabic title is drawn');
+  assert.equal(got.paper.replace(/\s/g, ''), 'rgba(0,0,0,0)', 'a clear background');
+  assert.equal(got.font, got.ink, "the page's own text colour");
+  assert.equal(got.drag, false, 'on a touch screen a drag is the page’s');
+  // لا زر يرفع الرسم إلى Plotly على الشبكة؛ يبقى التكبير والتحريك والإرجاع
+  const buttons = await page.evaluate(() => Array.from(document.querySelectorAll('.chart-plot .modebar-btn')).map((x) => x.getAttribute('data-title')));
+  assert.deepEqual(buttons, ['Zoom', 'Pan', 'Zoom in', 'Zoom out', 'Reset axes']);
+  await shot('12a-chart');
 });
 
 // ───────── المقارنة جنباً إلى جنب ─────────
@@ -825,31 +852,37 @@ await check('Ctrl+F asks the app for the find bar; F3 goes to the next match, Es
 await check('every sample file is drawn with only the errors it says it has on purpose', async () => {
   const dir = path.join(root, 'samples');
   const mds = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
-  assert.ok(mds.length >= 13, 'the samples are there');
+  assert.ok(mds.length >= 14, 'the samples are there');
   for (const f of mds) {
     const src = fs.readFileSync(path.join(dir, f), 'utf8');
-    const want = /viewer-check: katex-errors=(\d+) mermaid-errors=(\d+)/.exec(src);
+    const want = /viewer-check: katex-errors=(\d+) mermaid-errors=(\d+)(?: chart-errors=(\d+))?/.exec(src);
     assert.ok(want, `${f} says what errors it expects`);
     await open({ kind: 'markdown', path: `samples/${f}` });
     // المخططات الكثيرة قد يتجاوز رسمها مهلة الأربع ثوانٍ قبل «rendered»: يُنتظر انتهاؤها
     await page.waitForFunction(() => {
       const all = document.querySelectorAll('.mermaid-block').length;
-      return all === document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error, .mermaid-failed').length;
+      const plots = document.querySelectorAll('.chart-block').length;
+      return (
+        all === document.querySelectorAll('.mermaid-block .mermaid-svg, .mermaid-block .mermaid-error, .mermaid-failed').length &&
+        plots === document.querySelectorAll('.chart-done, .chart-block .chart-error, .chart-failed').length
+      );
     }, null, { timeout: 30000 });
     const got = await page.evaluate(() => ({
       katex: document.querySelectorAll('.katex-error').length,
       mermaid: document.querySelectorAll('.mermaid-error').length,
-      failed: document.querySelectorAll('.math-failed, .mermaid-failed').length,
+      chart: document.querySelectorAll('.chart-error').length,
+      failed: document.querySelectorAll('.math-failed, .mermaid-failed, .chart-failed').length,
       math: document.querySelectorAll('.math').length,
       drawn: document.querySelectorAll('.math-done').length,
       images: Array.from(document.images).map((i) => i.complete && i.naturalWidth > 0),
     }));
     assert.equal(got.katex, Number(want[1]), `${f}: KaTeX errors`);
     assert.equal(got.mermaid, Number(want[2]), `${f}: Mermaid errors`);
+    assert.equal(got.chart, Number(want[3] ?? 0), `${f}: chart errors`);
     assert.equal(got.failed, 0, `${f}: a library failed to load`);
     assert.equal(got.drawn, got.math, `${f}: every formula drawn`);
     assert.ok(got.images.every(Boolean), `${f}: every image loaded`);
-    if (['02-math.md', '03-diagrams.md', '04-tables.md', '01-text.md', '12-mermaid.md'].includes(f) && shots) {
+    if (['02-math.md', '03-diagrams.md', '04-tables.md', '01-text.md', '12-mermaid.md', '13-charts.md'].includes(f) && shots) {
       await page.screenshot({ path: path.join(shots, `s-${f.replace('.md', '')}.png`), fullPage: true });
     }
   }
@@ -1144,6 +1177,64 @@ await check('raw HTML that tries to run a script runs neither in the viewer nor 
   } finally {
     await ctx.close();
   }
+});
+
+// ───────── الرسوم البيانية (P4.31) ─────────
+
+await check('in the dark theme the chart takes the dark page’s colours', async () => {
+  await open({ kind: 'markdown', path: 'docs/plot.md', style: { fontSize: 16, lineHeight: 1.7, wrap: false, theme: 'dark' } });
+  await chartsDone();
+  const got = await page.evaluate(() => {
+    const gd = document.querySelector('.chart-plot');
+    return { font: gd._fullLayout.font.color, ink: getComputedStyle(document.getElementById('content')).color, grid: gd._fullLayout.yaxis.gridcolor };
+  });
+  assert.equal(got.font, got.ink);
+  assert.match(got.grid, /255, ?255, ?255/, 'light grid lines');
+  await shot('12b-chart-dark');
+  await open({ kind: 'markdown', path: 'docs/plot.md' });
+  await chartsDone();
+});
+
+await check('a chart is picked for a comment on its own lines', async () => {
+  await page.evaluate(() => window.viewer.setCommentMode(true));
+  await clear();
+  await page.locator('.chart-block').first().tap();
+  assert.deepEqual(await last('select'), { type: 'select', line: 3, lineEnd: 5 });
+  await page.evaluate(() => window.viewer.setCommentMode(false));
+});
+
+await check('an exported page has the chart as an image, and asks for nothing outside it', async () => {
+  const html = await exported();
+  assert.match(html, /<img class="chart-img" alt="" src="data:image\/svg\+xml/);
+  assert.doesNotMatch(html, /class="chart-plot|plotly-cartesian\.min\.js/, 'no live chart, no library');
+  const { ctx, outside } = await openedAlone(html, 400);
+  assert.deepEqual(outside, []);
+  await ctx.close();
+});
+
+await check('a 3D chart loads the 3D part; on a touch screen a cover leaves the drag to the page until it is tapped, and comes back when the chart leaves the screen', async () => {
+  // صورة الصفحة كاملةً (فحص العيّنات) تُسقط محاكاة اللمس في Chromium: تُعاد، فالغطاء لشاشة اللمس وحدها
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'a touch screen');
+  await open({ kind: 'markdown', path: 'docs/plot3d.md' });
+  await chartsDone();
+  assert.equal(await page.locator('script[src="plotly-gl3d.min.js"]').count(), 1);
+  assert.equal(await page.locator('.chart-plot canvas').count() > 0, true, 'drawn with WebGL');
+  await page.waitForSelector('.chart-shield', { timeout: 5000 });
+  const shieldEl = page.locator('.chart-shield');
+  assert.equal(await shieldEl.isVisible(), true, 'covered');
+  await shot('12c-chart-3d');
+  await shieldEl.tap();
+  assert.equal(await page.locator('.chart-block.chart-live').count(), 1);
+  assert.equal(await shieldEl.isVisible(), false, 'tapped: the chart takes the drag');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForFunction(() => !document.querySelector('.chart-block.chart-live'), null, { timeout: 5000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  assert.equal(await shieldEl.isVisible(), true, 'covered again');
+  const html = await exported();
+  assert.match(html, /<img class="chart-img" alt="" src="data:image\/png;base64,/);
+  assert.doesNotMatch(html, /class="chart-shield/);
 });
 
 // ───────── الملاحظات السريعة (P4.21) ─────────

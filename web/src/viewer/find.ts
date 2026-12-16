@@ -16,7 +16,7 @@ export interface FindHost {
 /** أقصى عدد من التطابقات يُعلَّم: ما بعده يُعدّ ولا يُعلَّم، كي لا تثقل الصفحة. */
 const MAX_HITS = 2000;
 const BLOCK = 'p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote,dt,dd,summary,caption,figcaption,div';
-const SKIP = 'script,style,svg,.katex,.math-done .math-src,.cm-badge,.cm-badge-row,.nt-badge,.nt-badge-row,.tw-bar,.find-skip';
+const SKIP = 'script,style,svg,.katex,.chart-plot,.chart-shield,.math-done .math-src,.cm-badge,.cm-badge-row,.nt-badge,.nt-badge-row,.tw-bar,.find-skip';
 
 export function createFind(content: HTMLElement, host: FindHost) {
   let hits: HTMLElement[][] = [];

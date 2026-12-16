@@ -7,6 +7,8 @@
  * والمعادلات داخل المخطط. لا تُحمَّل الكاملة إلا لمستند فيه ما يحتاجها.
  */
 
+import { drawCharts } from './charts';
+
 interface Katex {
   render(tex: string, el: HTMLElement, opts: Record<string, unknown>): void;
 }
@@ -123,11 +125,13 @@ function diagramError(message: string, label: (k: string, f: string) => string):
   return note;
 }
 
-/** يرسم معادلات العنصر ومخططاته. `stillCurrent` يوقف الرسم إن فُتح مستند آخر في أثنائه. */
+/** يرسم معادلات العنصر ومخططاته ورسومه البيانية. `stillCurrent` يوقف الرسم إن فُتح مستند آخر في أثنائه. */
 export async function enhance(root: HTMLElement, theme: 'light' | 'dark', stillCurrent: () => boolean, label: (k: string, f: string) => string): Promise<void> {
   const math = Array.from(root.querySelectorAll<HTMLElement>('.math[data-tex]'));
   const charts = Array.from(root.querySelectorAll<HTMLElement>('.mermaid-block'));
+  const plots = Array.from(root.querySelectorAll<HTMLElement>('.chart-block'));
   const jobs: Promise<void>[] = [];
+  if (plots.length) jobs.push(drawCharts(root, plots, theme, stillCurrent, label).catch(() => plots.forEach((el) => el.classList.add('chart-failed'))));
 
   if (math.length) {
     jobs.push(

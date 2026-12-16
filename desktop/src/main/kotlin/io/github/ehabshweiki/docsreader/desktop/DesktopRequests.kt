@@ -31,6 +31,8 @@ object DesktopRequests {
         put("tableReset", "إعادة الجدول")
         put("done", "تم")
         put("diagramError", "تعذّر رسم المخطط")
+        put("chartError", "تعذّر رسم الرسم البياني")
+        put("chartTouch", "المس لتدوير الرسم")
     }
 
     /** يُستدعى خارج خيط الواجهة: يقرأ من git. */

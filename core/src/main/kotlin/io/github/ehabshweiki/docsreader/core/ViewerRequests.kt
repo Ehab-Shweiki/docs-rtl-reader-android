@@ -32,6 +32,7 @@ object ViewerRequests {
     val LABEL_KEYS = listOf(
         "frontMatter", "binary", "fileAdded", "fileDeleted", "missing", "folded",
         "colNarrower", "colWider", "colAuto", "colAutoHint", "tableReset", "done", "diagramError",
+        "chartError", "chartTouch",
     )
 
     /** بحث داخل الملف كما يفهمه العارض. */

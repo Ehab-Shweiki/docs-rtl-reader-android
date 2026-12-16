@@ -1032,8 +1032,8 @@ function renderListDiff(
 }
 
 const BLOCK_LEVEL_ONLY = /^(table|html_block|hr|math_block)$/;
-/** كتلة معادلة أو مخطط: تُقارَن كاملةً (القديمة والجديدة)، لا كلمةً كلمة داخل نصها. */
-const RICH_FENCE = /^\s*(?:`{3,}|~{3,})\s*(?:math|mermaid)\b/;
+/** كتلة معادلة أو مخطط أو رسم بياني: تُقارَن كاملةً (القديمة والجديدة)، لا كلمةً كلمة داخل نصها. */
+const RICH_FENCE = /^\s*(?:`{3,}|~{3,})\s*(?:math|mermaid|plotly)\b/;
 const wholeBlock = (b: Block): boolean => BLOCK_LEVEL_ONLY.test(b.type) || (b.type === 'fence' && RICH_FENCE.test(b.src));
 
 export interface DiffRenderResult {

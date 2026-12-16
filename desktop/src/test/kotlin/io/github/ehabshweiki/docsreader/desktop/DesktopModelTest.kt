@@ -476,4 +476,12 @@ class DesktopModelTest {
         assertEquals(emptyList<Any>(), m.notes)
         assertEquals(emptyList<Any>(), DesktopModel(base).notes)
     }
+
+    @Test
+    fun everyTextTheViewerWritesHasADesktopText() {
+        // P4.31: نصوص الرسوم البيانية مع نصوص العارض الأخرى؛ مفتاح بلا نص يظهر بالإنجليزية
+        val missing = io.github.ehabshweiki.docsreader.core.ViewerRequests.LABEL_KEYS.filter { it !in DesktopRequests.labels }
+        assertEquals(emptyList<String>(), missing)
+        assertTrue("chartTouch" in DesktopRequests.labels)
+    }
 }

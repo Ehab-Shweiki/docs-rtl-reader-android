@@ -35,7 +35,7 @@ type Post = (msg: Record<string, unknown>) => void;
 type View = 'new' | 'old';
 
 /** نص لا يُقرأ: الرسوم والمعادلات المرسومة والشارات. */
-const SKIP = 'script,style,svg,.katex,.math-done .math-src,.cm-badge,.cm-badge-row,.nt-badge,.nt-badge-row,.tw-bar,.tw-handle';
+const SKIP = 'script,style,svg,.katex,.chart-plot,.chart-shield,.math-done .math-src,.cm-badge,.cm-badge-row,.nt-badge,.nt-badge-row,.tw-bar,.tw-handle';
 /** ما في النسخة القديمة وحدها من المقارنة، وما في الجديدة وحدها. */
 const OLD_ONLY = 'del,.diff-removed,.sbs-old,tr.ln-del,[data-side="old"]';
 const NEW_ONLY = 'ins,.diff-added,.sbs-new,tr.ln-add,[data-side="new"]';

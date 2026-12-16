@@ -225,6 +225,8 @@
     <string name="label_table_reset">Reset table</string>
     <string name="done">Done</string>
     <string name="label_diagram_error">The diagram could not be drawn</string>
+    <string name="label_chart_error">The chart could not be drawn</string>
+    <string name="label_chart_touch">Tap to rotate the chart</string>
     <string name="cancelled">Cancelled</string>
     <string name="more">More</string>
     <string name="just_now">just now</string>

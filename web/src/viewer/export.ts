@@ -5,6 +5,7 @@
  */
 import { cleanDataUrl, ExportHead, exportDocument, fontFaces, inlineFonts, LOCAL_REV, MAX_IMAGE_BYTES, normalizeWeight, statsHtml, webLink } from '../core/export';
 import { resolveLink, RepoIdentity } from '../core/paths';
+import { chartImages } from './charts';
 
 export interface ExportRequest {
   head: ExportHead;
@@ -32,7 +33,7 @@ export interface ExportSource {
 }
 
 /** ما يُزال من النسخة: شارات التعليق والملاحظات وأدوات الجداول. */
-const DROP = '.cm-badge, .cm-badge-row, .nt-badge, .nt-badge-row, .tw-handle, .tw-bar';
+const DROP = '.cm-badge, .cm-badge-row, .nt-badge, .nt-badge-row, .tw-handle, .tw-bar, .chart-shield';
 /**
  * ما قد يعمل في الصفحة المصدَّرة دون إذن، أو يذهب بها إلى غيرها: يُزال، وسياسة الصفحة
  * ([exportCsp]) تمنعه أيضاً. في العارض تمنعه سياسة صفحته.
@@ -44,7 +45,9 @@ const URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 
 const STATE_CLASSES = ['cm-has', 'cm-sel', 'line-hl', 'flash', 'tw-col', 'tw-host', 'tw-fit', 'tw-sized', 'tw-break', 'find-current', 'nt-elem'];
 
 export async function buildExport(src: ExportSource, req: ExportRequest): Promise<string> {
+  const charts = await chartImages(src.content);
   const clone = src.content.cloneNode(true) as HTMLElement;
+  chartsAsImages(clone, charts);
   clean(clone);
   rewriteLinks(clone, req.details === false ? { ...src, repo: undefined, hidePaths: true } : src);
   await inlineImages(clone);
@@ -62,6 +65,23 @@ export async function buildExport(src: ExportSource, req: ExportRequest): Promis
     html: clone.innerHTML,
     stats: src.stats && req.statLabels ? statsHtml(src.stats, req.statLabels) : undefined,
     folds: !!clone.querySelector('tr.fold'),
+  });
+}
+
+/**
+ * الرسوم البيانية صور في الصفحة المصدَّرة: لا تحمل المكتبة، وسياستها تمنع السكربت. رسم لم تُؤخذ
+ * صورته يبقى بما رُسم منه.
+ */
+function chartsAsImages(root: HTMLElement, images: (string | undefined)[]): void {
+  root.querySelectorAll<HTMLElement>('.chart-block').forEach((block, i) => {
+    const plot = block.querySelector('.chart-plot');
+    const src = images[i];
+    if (!plot || !src) return;
+    const img = document.createElement('img');
+    img.className = 'chart-img';
+    img.alt = '';
+    img.src = src;
+    plot.replaceWith(img);
   });
 }
 

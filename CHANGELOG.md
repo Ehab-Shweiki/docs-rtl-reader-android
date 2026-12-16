@@ -6,6 +6,19 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.31 Charts in Markdown
+
+- **A ```` ```plotly ```` block draws an interactive chart** from Plotly's JSON: points and lines,
+  box, violin, heat map, histograms, contour, bars, pie, and in 3D surface, points and mesh. Hover
+  for a value, hide a series from the legend, zoom and pan from the chart's buttons.
+- The library is loaded from the app's own files only for a document with a chart, the 3D part
+  only for a 3D chart ([ADR-0010](docs/adr/0010-charts-plotly-partial-bundles.md)).
+- Charts take the page's colours in both themes. Plotly's buttons that send a chart to its cloud
+  are removed.
+- On a touch screen a finger drag over a chart scrolls the page; a 3D chart turns after a tap.
+- A chart is compared whole, picked for a comment on its lines, and exported as a picture.
+- **`samples/13-charts.md`**: 13 charts and one broken on purpose.
+
 ### P4.30 Every kind of Mermaid diagram
 
 - **Mind maps, architecture diagrams, the ELK layout and formulas inside a diagram** are drawn: the

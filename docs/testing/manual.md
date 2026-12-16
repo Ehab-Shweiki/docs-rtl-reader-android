@@ -1020,3 +1020,16 @@ On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.30.
 | MT-512 | Open `samples/03-diagrams.md` | Twenty diagrams drawn, one broken on purpose with the line saying why | not run |
 | MT-513 | Both files in the dark theme | The diagrams dark | not run |
 | MT-514 | Desktop: `samples/12-mermaid.md`, then a comparison of it with an older commit | Drawn as on the phone; in the comparison the changed diagram is drawn too | not run |
+
+## Charts in Markdown (P4.31)
+
+On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.31.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-515 | Open `samples/13-charts.md` | 13 charts drawn, the last block broken on purpose with the line saying why; the first chart may take a moment | not run |
+| MT-516 | In it: tap a point, a name in a legend, the zoom button then a drag, the reset button | The point's numbers; the series hidden and shown again; zoomed in, then back | not run |
+| MT-517 | Drag a finger up over a flat chart, then over the 3D surface; tap *المس لتدوير الرسم* and drag; scroll away and back | The page scrolls over both; after the tap the surface turns; the cover is back | not run |
+| MT-518 | The file in the dark theme | The charts' text, axes and grid readable on the dark page | not run |
+| MT-519 | ⋮ › Export, then open the file in a browser without the app | The charts are pictures in their places, the 3D surface too | not run |
+| MT-520 | Desktop: `samples/13-charts.md`, the buttons above a chart, the 3D surface turned with the mouse | Drawn as on the phone; no cover on the 3D chart; it turns with a drag | not run |

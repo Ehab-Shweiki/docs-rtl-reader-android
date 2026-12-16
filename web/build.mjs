@@ -31,6 +31,10 @@ if (test) {
   copyFileSync('node_modules/@mermaid-js/tiny/dist/mermaid.tiny.js', `${out}/mermaid.tiny.js`);
   // النسخة الكاملة: تُحمَّل بدل المصغّرة حين يحتاجها مخطط (خريطة ذهنية، معمارية، تخطيط ELK، معادلة في مخطط)
   copyFileSync('node_modules/mermaid/dist/mermaid.min.js', `${out}/mermaid.min.js`);
+  // الرسوم البيانية (Plotly): جزء مسطّح وجزء ثلاثي الأبعاد، كلٌّ يُحمَّل حين يحتاجه رسم
+  copyFileSync('node_modules/plotly.js-cartesian-dist-min/plotly-cartesian.min.js', `${out}/plotly-cartesian.min.js`);
+  copyFileSync('node_modules/plotly.js-gl3d-dist-min/plotly-gl3d.min.js', `${out}/plotly-gl3d.min.js`);
+  copyFileSync('node_modules/plotly.js-cartesian-dist-min/LICENSE', `${out}/plotly.LICENSE.txt`);
   // رخصتا المكتبتين (MIT) ترافقان نسختيهما في التطبيق
   copyFileSync('node_modules/katex/LICENSE', `${out}/katex.LICENSE.txt`);
   copyFileSync('node_modules/mermaid/LICENSE', `${out}/mermaid.LICENSE.txt`);

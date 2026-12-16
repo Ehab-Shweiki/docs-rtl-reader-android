@@ -9,7 +9,7 @@
 
 | Part | Language | Owns | Depends on | Tests |
 | --- | --- | --- | --- | --- |
-| [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones, formulas and diagrams. Bundled into one script the app ships as an asset; KaTeX and Mermaid are shipped beside it and loaded by the page only when a document has a formula or a diagram | markdown-it, diff, highlight.js, KaTeX, Mermaid (`@mermaid-js/tiny`) | `npm test` (Node) |
+| [`web/`](../web) | TypeScript | The **viewer**: Markdown rendering with per-block RTL, rendered and code diffs, syntax highlighting, link resolution, picking blocks and lines for a comment and marking the commented ones, formulas, diagrams and charts. Bundled into one script the app ships as an asset; KaTeX and Mermaid are shipped beside it and loaded by the page only when a document has a formula or a diagram | markdown-it, diff, highlight.js, KaTeX, Mermaid (`@mermaid-js/tiny`) | `npm test` (Node) |
 | [`core/`](../core) | Kotlin (JVM) | Everything that needs no Android: the git layer over JGit, the navigation model (locations, tabs, history), the saved state; the GitHub client; the sign-in with a GitHub App (device flow) and the session that renews its token; comments (model, store, following lines between versions, choosing the form and the text sent to GitHub, reading the comments on GitHub and placing them); quick notes (model, store, following an element's lines); the viewer's request for a location (`ViewerRequests`: the file or the two versions read from git, its kind, place and options; the platform gives its labels and origin) and the history's choices (`FileHistory`: a version, *with the previous*, *with the current*, *since last read*), so the app and the desktop decide alike | JGit, kotlinx.serialization | `./gradlew :core:test` |
 | [`app/`](../app) | Kotlin (Android) | The screens (Jetpack Compose), one WebView per tab, the bridge to the viewer; the encrypted token store (a `TokenVault` of `core`) | `core`, the built `web` bundle | on a device |
 | [`desktop/`](../desktop) | Kotlin (JVM, Compose for desktop) | The desktop app (phase 5, [ADR-0009](adr/0009-desktop-compose-and-jcef.md)): its window (`Main.kt`: a bar over the viewer, a file's history pane; `Panels.kt`: the tab strip, the search box and its results, the find bar, the settings dialog; `FilesPanels.kt`: the files tree, local rows, the export dialog; `NotesPanels.kt`: the quick notes' composer, list and menu; `GitHubPanels.kt`: the account window, the lists of issues and pull requests, a pull request's files, the bar over a page and the reply pane; `CommentPanels.kt`: the comment pane beside the viewer and the comments list in the sidebar), `DesktopModel` over `StateStore` and `RepoStorage` (a `Workspace` of tabs with back and forward, kept in the saved state; the history, two files compared, read marks, an update; a search of names or of text in the open folder; the files tree; local files; the export; quick notes; a `GitHubSession` over `DesktopVault`, with `DesktopGitHub` for the sign-in, the account's repositories, the issues and pull requests, a reply and a pull request's files; `DesktopComments` for the comments, kept in `comments.json` and `remote-comments.json`, sent and read through `core`; `DesktopBackground` for the check in the background and its notification), and `ChromiumViewer`, which runs the same viewer in an embedded Chromium (JCEF), serves it from an intercepted origin (`~local` from the local files) and drives its find and export; the data folder per system (`DesktopDirs`); a smoke mode that runs the real app on a file | `core`, the built `web` bundle (as resources), JCEF with Chromium's files of the build machine | JVM tests; `:desktop:smoke` runs the app (Xvfb on Linux, the `desktop` job on Windows) |
@@ -35,7 +35,7 @@ flowchart LR
   end
   subgraph web [web - viewer bundle]
     V[viewer.js<br/>render, diff, highlight, links]
-    RL[katex.min.js, mermaid.tiny.js<br/>loaded on demand;<br/>mermaid.min.js for the diagrams<br/>only the full build draws]
+    RL[katex.min.js, mermaid.tiny.js<br/>loaded on demand;<br/>mermaid.min.js for the diagrams<br/>only the full build draws;<br/>plotly-cartesian.min.js, plotly-gl3d.min.js<br/>for charts]
   end
   RM --> GR
   VM --> MD
@@ -252,10 +252,12 @@ GitHub (above).
 ## Security notes
 
 - Markdown from a repository is untrusted. The viewer page has a Content Security
-  Policy that forbids scripts other than the app's own files (the bundle, and KaTeX and
-  Mermaid shipped beside it), and the bridge accepts messages from the viewer's origin
-  only. KaTeX runs with `trust` off and Mermaid with `securityLevel: 'strict'`, so a
-  formula or a diagram cannot add links, HTML or scripts.
+  Policy that forbids scripts other than the app's own files (the bundle, and KaTeX,
+  Mermaid and Plotly shipped beside it), and the bridge accepts messages from the viewer's
+  origin only. KaTeX runs with `trust` off and Mermaid with `securityLevel: 'strict'`, so a
+  formula or a diagram cannot add links, HTML or scripts. A chart is JSON, never code; Plotly's
+  buttons that would send it to Plotly's cloud are removed and its cloud options forced off
+  ([ADR-0010](adr/0010-charts-plotly-partial-bundles.md)).
 - An issue's or pull request's text is as untrusted as a repository's Markdown, and is drawn by
   the same viewer under the same policy; `ItemDocs` escapes the title and the author. Its images
   load from where they point, as a file's do (`img-src *`); a request made without an account

@@ -6,7 +6,7 @@ import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import hljs from './hl';
 import { Direction, majorityDirection, Resolved } from './rtl';
-import { mathPlugin, mathBlockHtml, mermaidHtml } from './math';
+import { chartHtml, mathPlugin, mathBlockHtml, mermaidHtml } from './math';
 
 export interface RenderEnv {
   /** إزاحة أرقام الأسطر عند عرض كتلة منفردة من المستند. */
@@ -143,6 +143,7 @@ export function createRenderer(opts: RendererOptions): MarkdownIt {
     const lang = info.split(/\s+/)[0];
     if (lang === 'math') return mathBlockHtml(t.attrs, t.content);
     if (lang === 'mermaid') return mermaidHtml(t.attrs, t.content);
+    if (lang === 'plotly') return chartHtml(t.attrs, t.content);
     const body = options.highlight ? options.highlight(t.content, lang, '') : escapeHtml(t.content);
     const attrs = (t.attrs || []).map(([k, v]) => ` ${k}="${escapeHtml(v)}"`).join('');
     const cls = lang ? ` class="hljs language-${escapeHtml(lang)}"` : ' class="hljs"';
