@@ -59,7 +59,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 - P4.18 - P4.23 published as 0.3.1 (2026-12-15, by the release workflow from its release commit)
 - P4.24 - P4.36 published as 0.3.2. ✅ (2026-12-16, by the release workflow from its release commit `54f009f`)
 - P4.37 - P4.40 built, each with its records. ✅ (2026-12-16)
-- P4.37 - P4.40 published as 0.3.3 (2026-12-16, by the release workflow from its release commit)
+- P4.37 - P4.40 published as 0.3.3. ✅ (2026-12-16, by the release workflow from its release commit `8c92aa8`)
 
 ## Plan changes
 
@@ -102,7 +102,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-16 | release | 0.3.3: `versionName` 0.3.3, `versionCode` 7, the notes [0.3.3.md](../releases/0.3.3.md) with P4.37 - P4.40, P5.7 - P5.9, the new name and the known limits (sign-in on GitHub alone); the release workflow publishes it from this commit, with the APKs and the MSI |
+| this commit | 2026-12-16 | records | 0.3.3 published by the release workflow from `8c92aa8`: the tag `v0.3.3`, the two APKs (versionCode 7, signed for sideloading, named RepoLens RTL), the MSI `repo-lens-rtl-0.3.3.msi` and `sha256sums.txt`; `main` moved forward to `8c92aa8` |
+| `8c92aa8` | 2026-12-16 | release | 0.3.3: `versionName` 0.3.3, `versionCode` 7, the notes [0.3.3.md](../releases/0.3.3.md) with P4.37 - P4.40, P5.7 - P5.9, the new name and the known limits (sign-in on GitHub alone); the release workflow publishes it from this commit, with the APKs and the MSI |
 | `dd9c6e5` | 2026-12-16 | name | *RepoLens RTL* ([ADR-0011](../adr/0011-app-name.md)): Android's `app_name` in both languages, the desktop's `APP_TITLE`, the MSI's `packageName` `RepoLensRTL`, `installationPath` and `menuGroup` *RepoLens RTL* (the upgrade id kept), `tools/desktop-smoke.ps1` at the new place, the files and artifacts `repo-lens-rtl-*` in `build.yml` and `release.yml`, `USER_AGENT` `repo-lens-rtl`, the export's generator, the Gradle root project and the viewer's npm name; kept, with a note: the application id, the keys, the data folder and the Chromium policy key |
 | `0574899` | 2026-12-16 | P4.40 | Android: `commitDetails` in the new order (versions, repository, path, old, new, author, date, the newer's message; for one version the repository, the path, the commit `id  (short)`, its number, author, date, message), `TitleDetails` without the subtitle when there are details, `detail_versions` *Compared versions*, `detail_newer_message` *Message of the newer*; the viewer's bar: *History* where the direction was (not for a local file or a local new side), the direction a page of ⋮ (`MenuPage.DIRECTION`, `DirectionItem`), `DirectionMenu` and the ⋮ *History* items removed; desktop: `detailRows` in the same order, `VERSIONS_LABEL`, the details' subtitle dropped (kept for the storage), *السجلّ* before `DirectionButton`; the desktop test of the details updated ([report](../testing/reports/2026-12-16-p4.40.md)) |
 | `b619e07` | 2026-12-16 | P4.39 | Core: `FileHistory.tap` (a row of a file's history against the reference: the current file, the reference row, or what the reference's commit changed) and `FileHistory.between` (the file alone between two of its versions, the older as base); Android: a tap in a file's history opens `tap`, the reference row shaded and tagged *current* or *reference* (`CommitRow.tag`), *Compare this file with another commit…* opens `between`; desktop: a click in the history pane opens `tap`, the first row shaded *الحالية*, *مقارنة هذا الملف مع commit آخر…* with its banner ([report](../testing/reports/2026-12-16-p4.39.md)) |
