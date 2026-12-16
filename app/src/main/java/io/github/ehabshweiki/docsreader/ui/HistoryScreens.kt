@@ -207,6 +207,7 @@ private fun HistoryView(
                             onClick = { options = false; vm.openOnGitHub(repo, env.tab.current.location) },
                         )
                     }
+                    SettingsMenuItem { options = false }
                 }
             }
         },
@@ -382,6 +383,7 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
                 onExpandAll = { collapsed = emptySet() },
                 onCollapseAll = { collapsed = changeFolders(changes.orEmpty()) },
             )
+            SettingsOnlyMenu()
         },
     ) {
         val all = changes ?: return@ScreenScaffold

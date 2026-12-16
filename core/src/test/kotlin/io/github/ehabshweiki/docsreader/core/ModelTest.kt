@@ -148,6 +148,10 @@ class ModelTest {
         val under = AppState(settings = ViewSettings(diffInline = DiffInline.UNDER))
         assertEquals(DiffInline.UNDER, json.decodeFromString(AppState.serializer(), json.encodeToString(AppState.serializer(), under)).settings.diffInline)
         assertEquals(DiffInline.IN_LINE, json.decodeFromString(AppState.serializer(), "{}").settings.diffInline)
+        // خط الشطب على المحذوف (P4.32): ما حُفظ قبله بالخط
+        assertTrue(json.decodeFromString(AppState.serializer(), "{}").settings.strikeRemoved)
+        val plain = AppState(settings = ViewSettings(strikeRemoved = false))
+        assertFalse(json.decodeFromString(AppState.serializer(), json.encodeToString(AppState.serializer(), plain)).settings.strikeRemoved)
     }
 
     @Test

@@ -458,4 +458,19 @@
     <string name="gh_limited_sign_in">GitHub يحدّ الطلبات بلا حساب؛ تسجيل الدخول يرفع هذا الحد.</string>
     <string name="gh_issues_disabled">الـ Issues معطّلة في هذا المستودع.</string>
     <string name="gh_pull_not_found">تعذّر جلب الـ Pull Request رقم %1$d من GitHub.</string>
+    <!-- الإعدادات بتبويبات (P4.32) -->
+    <string name="settings_display">العرض</string>
+    <string name="settings_account">الحساب</string>
+    <string name="settings_general">عام</string>
+    <string name="display_text">النص</string>
+    <string name="display_compare">المقارنة</string>
+    <string name="display_lists">القوائم واللوحات</string>
+    <string name="strike_removed">خط الشطب على المحذوف</string>
+    <string name="strike_removed_hint">إن أُطفئ ظهر المحذوف بلونه الأحمر وحده، فيسهل قراءته.</string>
+    <string name="side_panel_setting">قائمة الملفات بجانب المقارنة</string>
+    <string name="tree_panel_setting">شجرة الملفات بجانب الملف</string>
+    <string name="changes_as_tree_setting">الملفات المتغيّرة شجرةً</string>
+    <string name="history_counts_title">أعداد السطور في السجلّ</string>
+    <string name="notes_current_short">الحالية</string>
+    <string name="notes_previous_short">السابقة</string>
 </resources>

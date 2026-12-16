@@ -1033,3 +1033,15 @@ On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.31.
 | MT-518 | The file in the dark theme | The charts' text, axes and grid readable on the dark page | not run |
 | MT-519 | ⋮ › Export, then open the file in a browser without the app | The charts are pictures in their places, the 3D surface too | not run |
 | MT-520 | Desktop: `samples/13-charts.md`, the buttons above a chart, the 3D surface turned with the mouse | Drawn as on the phone; no cover on the 3D chart; it turns with a drag | not run |
+
+## Display settings, and Settings from every screen (P4.32)
+
+On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.32.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-521 | Open a file, ⋮ › الإعدادات; change the font size; Back | Settings on the العرض tab; Back returns to the file, drawn at the new size, at the same place | not run |
+| MT-522 | From a folder, the history, a commit's changes, the comments, *Add repository* and an issue: ⋮ › الإعدادات, then Back | Each opens Settings and Back returns to it | not run |
+| MT-523 | Compare two versions of a file; Settings › العرض › turn off «خط الشطب على المحذوف»; Back | The removed text in its red colour without the line through it; turned on again, the line is back | not run |
+| MT-524 | With the strike off, ⋮ › Export, then open the file in a browser | The removed text without the line through it there too | not run |
+| MT-525 | Desktop: Ctrl+, › العرض › the strike switch, the line spacing, the tree beside the file; عام | The comparison and the file change at once; عام holds the background updates and the shortcuts | not run |

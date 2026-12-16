@@ -34,10 +34,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.docsreader.R
+import io.github.ehabshweiki.docsreader.SettingsTab
 import io.github.ehabshweiki.docsreader.core.Comment
 import io.github.ehabshweiki.docsreader.core.CommentTarget
 import io.github.ehabshweiki.docsreader.core.CommentText
-import io.github.ehabshweiki.docsreader.core.Location
 import io.github.ehabshweiki.docsreader.core.RemoteThread
 import io.github.ehabshweiki.docsreader.core.RepoEntry
 import io.github.ehabshweiki.docsreader.core.SentIndex
@@ -88,6 +88,7 @@ fun CommentsScreen(env: ScreenEnv) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send_all))
                 }
             }
+            SettingsOnlyMenu()
         },
     ) {
         if (groups.isEmpty()) {
@@ -100,7 +101,7 @@ fun CommentsScreen(env: ScreenEnv) {
             Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.send_sign_in), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.navigate(Location.Settings) }) { Text(stringResource(R.string.sign_in)) }
+                    TextButton(onClick = { vm.openSettings(SettingsTab.ACCOUNT) }) { Text(stringResource(R.string.sign_in)) }
                 }
             }
         }

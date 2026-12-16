@@ -888,6 +888,7 @@ private fun RepoMenu(
                 leadingIcon = { Icon(Icons.Outlined.SdStorage, null) },
                 onClick = { open = false; onStorage() },
             )
+            SettingsMenuItem { open = false }
         }
     }
 }

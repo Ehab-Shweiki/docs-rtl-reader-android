@@ -40,6 +40,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -73,6 +78,34 @@ import io.github.ehabshweiki.docsreader.core.FileKinds
 class Forward(val enabled: Boolean, val go: () -> Unit)
 
 val LocalForward = staticCompositionLocalOf { Forward(false) {} }
+
+/** فتح الإعدادات من أي شاشة: تضعه الشاشة الرئيسية (P4.32). */
+val LocalOpenSettings = staticCompositionLocalOf<() -> Unit> { {} }
+
+/**
+ * عنصر «الإعدادات» في آخر قائمة ⋮ لكل شاشة (P4.32): يفتحها على تبويب العرض (أو آخر تبويب فُتح)، والرجوع
+ * منها يعود إلى الشاشة نفسها.
+ */
+@Composable
+fun SettingsMenuItem(divider: Boolean = true, close: () -> Unit) {
+    val open = LocalOpenSettings.current
+    if (divider) HorizontalDivider()
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.settings)) },
+        leadingIcon = { Icon(Icons.Outlined.Settings, null) },
+        onClick = { close(); open() },
+    )
+}
+
+/** قائمة ⋮ لشاشة لا قائمة لها غير الإعدادات (التغييرات، التعليقات، إضافة مستودع). */
+@Composable
+fun SettingsOnlyMenu() {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { SettingsMenuItem(divider = false) { open = false } }
+    }
+}
 
 /** عدد التبويبات في مربع، كما في المتصفحات. */
 @Composable

@@ -43,6 +43,19 @@ object ViewerRequests {
         put("matchCase", o.matchCase)
     }
 
+    /** إعدادات العرض كما يقرؤها العارض (`style`)، لكل طلب. */
+    fun style(s: ViewSettings, dark: Boolean): JsonObject = buildJsonObject {
+        put("fontSize", s.fontSize)
+        put("lineHeight", s.lineHeight.toDouble())
+        put("wrap", s.wrapCode)
+        put("theme", if (dark) "dark" else "light")
+        put("tableFit", s.tableFit.name.lowercase())
+        put("tableFactor", s.tableFactor.toDouble())
+        put("diffLayout", s.diffLayout.viewerValue)
+        put("diffInline", s.diffInline.viewerValue)
+        put("strike", s.strikeRemoved)
+    }
+
     /** الإعدادات التي تغيّر العرض: خيارات البحث لا تعيده (يُعاد البحث وحده). */
     private fun viewKey(s: ViewSettings): String = s.copy(searchOptions = SearchOptions()).toString()
 
@@ -93,16 +106,7 @@ object ViewerRequests {
         val json = buildJsonObject {
             put("rawBase", rawBase)
             put("granularity", s.granularity)
-            put("style", buildJsonObject {
-                put("fontSize", s.fontSize)
-                put("lineHeight", s.lineHeight.toDouble())
-                put("wrap", s.wrapCode)
-                put("theme", if (dark) "dark" else "light")
-                put("tableFit", s.tableFit.name.lowercase())
-                put("tableFactor", s.tableFactor.toDouble())
-                put("diffLayout", s.diffLayout.viewerValue)
-                put("diffInline", s.diffInline.viewerValue)
-            })
+            put("style", style(s, dark))
             put("labels", labels)
             put("scrollY", scrollY)
             put("repo", entry.remote?.let { r -> buildJsonObject { put("host", r.host); put("owner", r.owner); put("name", r.name) } } ?: JsonObject(emptyMap()))
@@ -136,16 +140,7 @@ object ViewerRequests {
         fun JsonObjectBuilder.common() {
             put("rawBase", rawBase)
             put("granularity", s.granularity)
-            put("style", buildJsonObject {
-                put("fontSize", s.fontSize)
-                put("lineHeight", s.lineHeight.toDouble())
-                put("wrap", s.wrapCode)
-                put("theme", if (dark) "dark" else "light")
-                put("tableFit", s.tableFit.name.lowercase())
-                put("tableFactor", s.tableFactor.toDouble())
-                put("diffLayout", s.diffLayout.viewerValue)
-                put("diffInline", s.diffInline.viewerValue)
-            })
+            put("style", style(s, dark))
             put("labels", labels)
             put("scrollY", scrollY)
             put("repo", entry.remote?.let { r -> buildJsonObject { put("host", r.host); put("owner", r.owner); put("name", r.name) } } ?: JsonObject(emptyMap()))

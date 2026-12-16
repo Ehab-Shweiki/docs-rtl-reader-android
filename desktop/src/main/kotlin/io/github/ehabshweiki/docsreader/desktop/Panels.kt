@@ -1,5 +1,10 @@
 package io.github.ehabshweiki.docsreader.desktop
 
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import io.github.ehabshweiki.docsreader.core.NoteFilter
+import java.util.Locale
+import kotlin.math.roundToInt
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -337,55 +342,108 @@ private fun <T> Choice(label: String, value: T, choices: List<Pair<T, String>>, 
     }
 }
 
-/** إعدادات العرض نفسها التي في أندرويد ([ViewSettings])، ويُعاد رسم المعروض بها فوراً. */
+/** مفتاح بعنوانه في سطر، وتحته شرح إن كان. */
 @Composable
-fun SettingsDialog(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit, onShortcuts: () -> Unit, onClose: () -> Unit) {
+private fun Switched(label: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Switch(checked, onChange)
+    }
+    hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+}
+
+/** التبويب المعروض في الإعدادات، يبقى بين فتحها مرة وأخرى ما دام التطبيق يعمل. */
+private var settingsTab by mutableStateOf(0)
+
+/**
+ * إعدادات العرض نفسها التي في أندرويد ([ViewSettings])، ويُعاد رسم المعروض بها فوراً. في تبويبين كأندرويد
+ * (P4.32): العرض (النص والمقارنة واللوحات)، وعام (التحديث في الخلفية والاختصارات). الحساب في نافذته من الشريط.
+ */
+@Composable
+fun SettingsDialog(
+    settings: ViewSettings,
+    onChange: ((ViewSettings) -> ViewSettings) -> Unit,
+    onTreePanel: (Boolean) -> Unit,
+    onShortcuts: () -> Unit,
+    onClose: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text("تم") } },
         title = { Text("الإعدادات") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Choice("السمة", settings.theme, listOf(ThemeMode.SYSTEM to "النظام", ThemeMode.LIGHT to "فاتحة", ThemeMode.DARK to "داكنة")) { v -> onChange { it.copy(theme = v) } }
-                Choice("اتجاه النص الافتراضي", settings.defaultDirection, listOf(TextDirection.AUTO to "تلقائي", TextDirection.RTL to "من اليمين", TextDirection.LTR to "من اليسار")) { v -> onChange { it.copy(defaultDirection = v) } }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("حجم الخط: ${settings.fontSize}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(Shortcuts.FONT_MIN)) } }) { Text("−") }
-                    TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(Shortcuts.FONT_MAX)) } }) { Text("+") }
+            Column {
+                PrimaryTabRow(selectedTabIndex = settingsTab) {
+                    listOf("العرض", "عام").forEachIndexed { i, name ->
+                        Tab(selected = settingsTab == i, onClick = { settingsTab = i }, text = { Text(name) })
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("التفاف أسطر الشيفرة", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Switch(settings.wrapCode, { c -> onChange { it.copy(wrapCode = c) } })
+                androidx.compose.runtime.key(settingsTab) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
+                        if (settingsTab == 0) DisplaySettings(settings, onChange, onTreePanel) else GeneralSettings(settings, onChange, onShortcuts)
+                    }
                 }
-                Choice("الجداول العريضة", settings.tableFit, listOf(TableFit.SCREEN to "بعرض الصفحة", TableFit.FACTOR to "×${settings.tableFactor}", TableFit.OFF to "تمرير أفقي")) { v -> onChange { it.copy(tableFit = v) } }
-                Choice("شكل المقارنة", settings.diffLayout, DIFF_LAYOUTS) { v -> onChange { it.copy(diffLayout = v) } }
-                Choice("المقارنة الموحّدة", settings.diffInline, DIFF_INLINES) { v -> onChange { it.copy(diffInline = v) } }
-                Choice("تفصيل المقارنة", settings.granularity, listOf("word" to "إبراز الكلمات", "block" to "أشرطة الهامش فقط")) { v -> onChange { it.copy(granularity = v) } }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                // التحديث في الخلفية (P5.4): الإعداد نفسه الذي في أندرويد، بلا خيار الشبكة غير المحسوبة
-                val bg = settings.background
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("التحديث في الخلفية", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    Switch(bg.enabled, { on -> onChange { it.copy(background = it.background.copy(enabled = on)) } })
-                }
-                if (bg.enabled) {
-                    Choice("كل", bg.everyHours, BackgroundUpdates.HOURS.map { it to DesktopBackground.hoursLabel(it) }) { h -> onChange { it.copy(background = it.background.copy(everyHours = h)) } }
-                }
-                Text(
-                    if (isTraySupported) {
-                        "يُفحص كل مستودع في موعده ما دام التطبيق يعمل، ويُخبَر بما تغيّر بإشعار من ويندوز. وإغلاق النافذة يُبقي التطبيق في منطقة الإشعارات (بجانب الساعة)؛ و«خروج» من قائمة أيقونته يغلقه."
-                    } else {
-                        "يُفحص كل مستودع في موعده ما دامت النافذة مفتوحة، ويُخبَر بما تغيّر برسالة فيها."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                // قائمة الاختصارات وما تفعله الفأرة (P5.5)
-                TextButton(onClick = onShortcuts) { Text("لوحة المفاتيح والفأرة (F1)") }
             }
         },
     )
+}
+
+/** تبويب العرض: النص، ثم المقارنة (ومنها خط الشطب على المحذوف)، ثم اللوحات والملاحظات. */
+@Composable
+private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit, onTreePanel: (Boolean) -> Unit) {
+    SectionTitle("النص")
+    Choice("السمة", settings.theme, listOf(ThemeMode.SYSTEM to "النظام", ThemeMode.LIGHT to "فاتحة", ThemeMode.DARK to "داكنة")) { v -> onChange { it.copy(theme = v) } }
+    Choice("اتجاه النص الافتراضي", settings.defaultDirection, listOf(TextDirection.AUTO to "تلقائي", TextDirection.RTL to "من اليمين", TextDirection.LTR to "من اليسار")) { v -> onChange { it.copy(defaultDirection = v) } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("حجم الخط: ${settings.fontSize}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(Shortcuts.FONT_MIN)) } }) { Text("−") }
+        TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(Shortcuts.FONT_MAX)) } }) { Text("+") }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("تباعد الأسطر: ${String.format(Locale.ROOT, "%.1f", settings.lineHeight)}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        TextButton(onClick = { onChange { it.copy(lineHeight = ((it.lineHeight * 10).roundToInt() - 1).coerceAtLeast(12) / 10f) } }) { Text("−") }
+        TextButton(onClick = { onChange { it.copy(lineHeight = ((it.lineHeight * 10).roundToInt() + 1).coerceAtMost(24) / 10f) } }) { Text("+") }
+    }
+    Switched("التفاف أسطر الشيفرة", settings.wrapCode) { c -> onChange { it.copy(wrapCode = c) } }
+    Choice("الجداول العريضة", settings.tableFit, listOf(TableFit.SCREEN to "بعرض الصفحة", TableFit.FACTOR to "×${settings.tableFactor}", TableFit.OFF to "تمرير أفقي")) { v -> onChange { it.copy(tableFit = v) } }
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    SectionTitle("المقارنة")
+    Choice("شكل المقارنة", settings.diffLayout, DIFF_LAYOUTS) { v -> onChange { it.copy(diffLayout = v) } }
+    Choice("المقارنة الموحّدة", settings.diffInline, DIFF_INLINES) { v -> onChange { it.copy(diffInline = v) } }
+    Choice("تفصيل المقارنة", settings.granularity, listOf("word" to "إبراز الكلمات", "block" to "أشرطة الهامش فقط")) { v -> onChange { it.copy(granularity = v) } }
+    Switched("خط الشطب على المحذوف", settings.strikeRemoved, "إن أُطفئ ظهر المحذوف بلونه الأحمر وحده، فيسهل قراءته.") { c -> onChange { it.copy(strikeRemoved = c) } }
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    SectionTitle("اللوحات والملاحظات")
+    Switched("شجرة الملفات بجانب الملف", settings.treePanel, onChange = onTreePanel)
+    Choice("الملاحظات المعروضة", settings.noteFilter, listOf(NoteFilter.CURRENT to "الحالية", NoteFilter.PREVIOUS to "السابقة", NoteFilter.BOTH to "كلاهما")) { v -> onChange { it.copy(noteFilter = v) } }
+}
+
+/** تبويب عام: التحديث في الخلفية، والاختصارات. */
+@Composable
+private fun GeneralSettings(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit, onShortcuts: () -> Unit) {
+    // التحديث في الخلفية (P5.4): الإعداد نفسه الذي في أندرويد، بلا خيار الشبكة غير المحسوبة
+    val bg = settings.background
+    Switched("التحديث في الخلفية", bg.enabled) { on -> onChange { it.copy(background = it.background.copy(enabled = on)) } }
+    if (bg.enabled) {
+        Choice("كل", bg.everyHours, BackgroundUpdates.HOURS.map { it to DesktopBackground.hoursLabel(it) }) { h -> onChange { it.copy(background = it.background.copy(everyHours = h)) } }
+    }
+    Text(
+        if (isTraySupported) {
+            "يُفحص كل مستودع في موعده ما دام التطبيق يعمل، ويُخبَر بما تغيّر بإشعار من ويندوز. وإغلاق النافذة يُبقي التطبيق في منطقة الإشعارات (بجانب الساعة)؛ و«خروج» من قائمة أيقونته يغلقه."
+        } else {
+            "يُفحص كل مستودع في موعده ما دامت النافذة مفتوحة، ويُخبَر بما تغيّر برسالة فيها."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    // قائمة الاختصارات وما تفعله الفأرة (P5.5)
+    TextButton(onClick = onShortcuts) { Text("لوحة المفاتيح والفأرة (F1)") }
 }
 
 /** المقارنة الموحّدة (P4.29): الكلمات في السطر نفسه، أو القديم ثم الجديد تحته مباشرة. */

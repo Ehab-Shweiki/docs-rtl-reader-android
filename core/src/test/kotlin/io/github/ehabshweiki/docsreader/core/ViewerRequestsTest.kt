@@ -87,6 +87,23 @@ class ViewerRequestsTest {
     }
 
     @Test
+    fun theDisplaySettingsAreSentAsTheViewerReadsThemTheSameForAFileAComparisonAndAPage() {
+        val s = ViewSettings(fontSize = 18, wrapCode = true, diffInline = DiffInline.UNDER, strikeRemoved = false)
+        val state = AppState(repos = listOf(entry), settings = s)
+        val style = ViewerRequests.style(s, dark = true)
+        assertEquals("18", style.str("fontSize"))
+        assertEquals("under", style.str("diffInline"))
+        assertEquals("dark", style.str("theme"))
+        assertFalse(style["strike"]!!.jsonPrimitive.boolean)
+        // الأصل: بخط الشطب
+        assertTrue(ViewerRequests.style(ViewSettings(), dark = false)["strike"]!!.jsonPrimitive.boolean)
+        assertEquals(style, build(Location.File("r1", "README.md"), state)!!.json["style"])
+        assertEquals(style, build(Location.Diff("r1", "README.md", c2, baseRev = c1), state)!!.json["style"])
+        val page = ViewerRequests.document(state, repo, entry, "#1", "نص", "v1", 0, labels, raw, dark = true)!!
+        assertEquals(style, page.json["style"])
+    }
+
+    @Test
     fun theKindFollowsTheFileAndTheSourceOfMarkdownIsCode() {
         assertEquals("code", build(Location.File("r1", "src/App.kt"))!!.json.str("kind"))
         assertEquals("image", build(Location.File("r1", "img/a.png"))!!.json.str("kind"))
@@ -156,6 +173,9 @@ class ViewerRequestsTest {
         assertEquals(k, build(Location.File("r1", "README.md"), searched)!!.key)
         val bigger = base.copy(settings = base.settings.copy(fontSize = 20))
         assertNotEquals(k, build(Location.File("r1", "README.md"), bigger)!!.key)
+        // المحذوف بلونه وحده (P4.32): يُعاد العرض به
+        val plain = base.copy(settings = base.settings.copy(strikeRemoved = false))
+        assertNotEquals(k, build(Location.File("r1", "README.md"), plain)!!.key)
         assertTrue(k.contains(c2))
         assertNotNull(ViewerRequests.LABEL_KEYS.firstOrNull { it == "missing" })
     }

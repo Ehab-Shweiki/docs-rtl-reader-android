@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.32 Display settings, and Settings from every screen
+
+- **Settings in tabs**: Display, Account and General. Display holds every display option: the
+  text, the comparison, and the lists and panels.
+- **Strike through removed text** can be turned off: removed text then shows in its red colour
+  alone, in the page and in its export.
+- **Settings is the last item of every screen's ⋮ menu**, and Back returns to that screen. A
+  message asking to sign in opens it on the Account tab.
+- The desktop's settings get the Display and General tabs and the same switch.
+
 ### P4.30 fix: diagrams readable in the dark theme
 
 - The file tree diagram was black on the dark page; its names and lines are light now. So are a

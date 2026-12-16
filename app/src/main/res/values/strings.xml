@@ -458,4 +458,19 @@
     <string name="gh_limited_sign_in">GitHub limits requests without an account. Sign in to read more.</string>
     <string name="gh_issues_disabled">Issues are turned off for this repository.</string>
     <string name="gh_pull_not_found">Could not fetch pull request #%1$d from GitHub.</string>
+    <!-- الإعدادات بتبويبات (P4.32) -->
+    <string name="settings_display">Display</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_general">General</string>
+    <string name="display_text">Text</string>
+    <string name="display_compare">Comparison</string>
+    <string name="display_lists">Lists and panels</string>
+    <string name="strike_removed">Strike through removed text</string>
+    <string name="strike_removed_hint">Off: removed text shows in its red colour alone, easier to read.</string>
+    <string name="side_panel_setting">Files list beside a comparison</string>
+    <string name="tree_panel_setting">Files tree beside a file</string>
+    <string name="changes_as_tree_setting">Changed files as a tree</string>
+    <string name="history_counts_title">Line counts in history</string>
+    <string name="notes_current_short">Current</string>
+    <string name="notes_previous_short">Previous</string>
 </resources>

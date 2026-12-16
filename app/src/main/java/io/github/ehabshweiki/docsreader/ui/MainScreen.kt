@@ -84,7 +84,8 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
     BackHandler(enabled = tab.canGoBack) { vm.back() }
 
     val env = ScreenEnv(vm, state, tab, pool) { showTabs = true }
-    CompositionLocalProvider(LocalForward provides Forward(tab.canGoForward) { vm.forward() }) {
+    val openSettings = remember(vm) { { vm.openSettings() } }
+    CompositionLocalProvider(LocalForward provides Forward(tab.canGoForward) { vm.forward() }, LocalOpenSettings provides openSettings) {
     Box(Modifier.fillMaxSize()) {
         when (val loc = tab.location) {
             Location.Home -> HomeScreen(env)

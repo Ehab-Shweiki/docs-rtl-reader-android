@@ -635,6 +635,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                     webUrl(repo, rev ?: repo.branch, path)?.takeIf { !isLocal && !localNew }?.let { url ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.share_link)) }, onClick = { menu = false; share(context, url) })
                     }
+                    SettingsMenuItem { menu = false }
                 }
             }
         },

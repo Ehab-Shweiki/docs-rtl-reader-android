@@ -15,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -24,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,14 +36,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.docsreader.BuildConfig
+import io.github.ehabshweiki.docsreader.SettingsTab
 import io.github.ehabshweiki.docsreader.R
 import io.github.ehabshweiki.docsreader.background.UpdateNotifications
 import io.github.ehabshweiki.docsreader.core.BackgroundUpdates
 import io.github.ehabshweiki.docsreader.core.DiffInline
 import io.github.ehabshweiki.docsreader.core.DiffLayout
+import io.github.ehabshweiki.docsreader.core.HistoryCounts
+import io.github.ehabshweiki.docsreader.core.NoteFilter
 import io.github.ehabshweiki.docsreader.core.TableFit
 import io.github.ehabshweiki.docsreader.core.TextDirection
 import io.github.ehabshweiki.docsreader.core.ThemeMode
+import io.github.ehabshweiki.docsreader.core.ViewSettings
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -57,10 +65,51 @@ internal val DIFF_INLINES = listOf(
     DiffInline.UNDER to R.string.diff_inline_under,
 )
 
+/** الخيار من قائمة واحدة: أزرار متجاورة، وتحتها شرح إن كان. */
+@Composable
+private fun <T> Choice(title: Int, value: T, options: List<Pair<T, Int>>, hint: Int? = null, onPick: (T) -> Unit) {
+    Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { i, (v, label) ->
+            SegmentedButton(
+                selected = value == v,
+                onClick = { onPick(v) },
+                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+            ) { Text(stringResource(label), maxLines = 1) }
+        }
+    }
+    hint?.let { Hint(it) }
+}
+
+@Composable
+private fun Switched(label: Int, checked: Boolean, hint: Int? = null, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+    hint?.let { Hint(it) }
+}
+
+@Composable
+private fun Hint(text: Int) {
+    Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Section(title: Int) {
+    Text(stringResource(title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+}
+
+/**
+ * الإعدادات في ثلاثة تبويبات (P4.32): العرض (كل ما يغيّر شكل الملف والمقارنة والقوائم)، والحساب، وعام (التحديث
+ * في الخلفية والإصدار). تُفتح من ⋮ في كل شاشة على تبويب العرض، ومن رسائل الدخول على الحساب؛ والرجوع منها
+ * يعود إلى حيث كانت.
+ */
 @Composable
 fun SettingsScreen(env: ScreenEnv) {
     val vm = env.vm
     val s = env.state.settings
+    val tab by vm.settingsTab.collectAsStateWithLifecycle()
     ScreenScaffold(
         title = stringResource(R.string.settings),
         canGoBack = env.tab.canGoBack,
@@ -68,100 +117,99 @@ fun SettingsScreen(env: ScreenEnv) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
     ) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AccountSection(vm, env.state.account)
-            HorizontalDivider()
-            Text(stringResource(R.string.font_size, s.fontSize))
-            Slider(
-                value = s.fontSize.toFloat(),
-                onValueChange = { v -> vm.updateSettings { it.copy(fontSize = v.roundToInt()) } },
-                valueRange = 12f..26f,
-                steps = 13,
-            )
-            Text(stringResource(R.string.line_height, String.format(Locale.ROOT, "%.1f", s.lineHeight)))
-            Slider(
-                value = s.lineHeight,
-                onValueChange = { v -> vm.updateSettings { it.copy(lineHeight = (v * 10).roundToInt() / 10f) } },
-                valueRange = 1.2f..2.4f,
-                steps = 11,
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.wrap_code), Modifier.weight(1f))
-                Switch(checked = s.wrapCode, onCheckedChange = { c -> vm.updateSettings { it.copy(wrapCode = c) } })
+        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+            for (t in SettingsTab.entries) {
+                Tab(
+                    selected = tab == t,
+                    onClick = { vm.settingsTab.value = t },
+                    text = { Text(stringResource(SETTINGS_TABS.getValue(t)), maxLines = 1) },
+                )
             }
-            TableSettings(s.tableFit, s.tableFactor) { fit, factor -> vm.updateSettings { it.copy(tableFit = fit, tableFactor = factor) } }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.show_line_counts), Modifier.weight(1f))
-                Switch(checked = s.showLineCounts, onCheckedChange = { c -> vm.updateSettings { it.copy(showLineCounts = c) } })
-            }
-            HorizontalDivider()
-            Text(stringResource(R.string.diff_detail), style = MaterialTheme.typography.titleSmall)
-            val gran = listOf("word" to R.string.highlight_words, "block" to R.string.margin_bars_only)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                gran.forEachIndexed { i, (value, label) ->
-                    SegmentedButton(
-                        selected = s.granularity == value,
-                        onClick = { vm.updateSettings { it.copy(granularity = value) } },
-                        shape = SegmentedButtonDefaults.itemShape(i, gran.size),
-                    ) { Text(stringResource(label)) }
+        }
+        // لكل تبويب موضع تمريره
+        key(tab) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (tab) {
+                    SettingsTab.DISPLAY -> DisplaySettings(s) { f -> vm.updateSettings(f) }
+                    SettingsTab.ACCOUNT -> AccountSection(vm, env.state.account)
+                    SettingsTab.GENERAL -> {
+                        BackgroundSettings(s.background) { b -> vm.updateSettings { it.copy(background = b) } }
+                        HorizontalDivider()
+                        Text(stringResource(R.string.about), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
-            Text(stringResource(R.string.diff_layout), style = MaterialTheme.typography.titleSmall)
-            val layouts = DIFF_LAYOUTS
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                layouts.forEachIndexed { i, (value, label) ->
-                    SegmentedButton(
-                        selected = s.diffLayout == value,
-                        onClick = { vm.updateSettings { it.copy(diffLayout = value) } },
-                        shape = SegmentedButtonDefaults.itemShape(i, layouts.size),
-                    ) { Text(stringResource(label), maxLines = 1) }
-                }
-            }
-            Text(stringResource(R.string.diff_layout_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.diff_inline), style = MaterialTheme.typography.titleSmall)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                DIFF_INLINES.forEachIndexed { i, (value, label) ->
-                    SegmentedButton(
-                        selected = s.diffInline == value,
-                        onClick = { vm.updateSettings { it.copy(diffInline = value) } },
-                        shape = SegmentedButtonDefaults.itemShape(i, DIFF_INLINES.size),
-                    ) { Text(stringResource(label), maxLines = 1) }
-                }
-            }
-            Text(stringResource(R.string.diff_inline_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleSmall)
-            val themes = listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                themes.forEachIndexed { i, (value, label) ->
-                    SegmentedButton(
-                        selected = s.theme == value,
-                        onClick = { vm.updateSettings { it.copy(theme = value) } },
-                        shape = SegmentedButtonDefaults.itemShape(i, themes.size),
-                    ) { Text(stringResource(label), maxLines = 1) }
-                }
-            }
-            Text(stringResource(R.string.default_direction), style = MaterialTheme.typography.titleSmall)
-            val dirs = listOf(TextDirection.AUTO to R.string.dir_auto, TextDirection.RTL to R.string.dir_rtl, TextDirection.LTR to R.string.dir_ltr)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                dirs.forEachIndexed { i, (value, label) ->
-                    SegmentedButton(
-                        selected = s.defaultDirection == value,
-                        onClick = { vm.updateSettings { it.copy(defaultDirection = value) } },
-                        shape = SegmentedButtonDefaults.itemShape(i, dirs.size),
-                    ) { Text(stringResource(label), maxLines = 1) }
-                }
-            }
-            HorizontalDivider()
-            BackgroundSettings(s.background) { b -> vm.updateSettings { it.copy(background = b) } }
-            HorizontalDivider()
-            Text(stringResource(R.string.about), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
+
+private val SETTINGS_TABS = mapOf(
+    SettingsTab.DISPLAY to R.string.settings_display,
+    SettingsTab.ACCOUNT to R.string.settings_account,
+    SettingsTab.GENERAL to R.string.settings_general,
+)
+
+/**
+ * تبويب العرض: النص، ثم المقارنة (ومنها خط الشطب على المحذوف)، ثم القوائم واللوحات. ما كان منها في قوائم
+ * ⋮ (أعداد السجلّ، الملاحظات المعروضة، اللوحات الجانبية) يبقى هناك أيضاً، والقيمة واحدة.
+ */
+@Composable
+private fun DisplaySettings(s: ViewSettings, update: ((ViewSettings) -> ViewSettings) -> Unit) {
+    Section(R.string.display_text)
+    Text(stringResource(R.string.font_size, s.fontSize))
+    Slider(
+        value = s.fontSize.toFloat(),
+        onValueChange = { v -> update { it.copy(fontSize = v.roundToInt()) } },
+        valueRange = 12f..26f,
+        steps = 13,
+    )
+    Text(stringResource(R.string.line_height, String.format(Locale.ROOT, "%.1f", s.lineHeight)))
+    Slider(
+        value = s.lineHeight,
+        onValueChange = { v -> update { it.copy(lineHeight = (v * 10).roundToInt() / 10f) } },
+        valueRange = 1.2f..2.4f,
+        steps = 11,
+    )
+    Choice(R.string.theme, s.theme, listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)) { v -> update { it.copy(theme = v) } }
+    Choice(R.string.default_direction, s.defaultDirection, listOf(TextDirection.AUTO to R.string.dir_auto, TextDirection.RTL to R.string.dir_rtl, TextDirection.LTR to R.string.dir_ltr)) { v -> update { it.copy(defaultDirection = v) } }
+    Switched(R.string.wrap_code, s.wrapCode) { c -> update { it.copy(wrapCode = c) } }
+    TableSettings(s.tableFit, s.tableFactor) { fit, factor -> update { it.copy(tableFit = fit, tableFactor = factor) } }
+
+    HorizontalDivider()
+    Section(R.string.display_compare)
+    Choice(R.string.diff_layout, s.diffLayout, DIFF_LAYOUTS, hint = R.string.diff_layout_hint) { v -> update { it.copy(diffLayout = v) } }
+    Choice(R.string.diff_inline, s.diffInline, DIFF_INLINES, hint = R.string.diff_inline_hint) { v -> update { it.copy(diffInline = v) } }
+    Choice(R.string.diff_detail, s.granularity, listOf("word" to R.string.highlight_words, "block" to R.string.margin_bars_only)) { v -> update { it.copy(granularity = v) } }
+    Switched(R.string.strike_removed, s.strikeRemoved, hint = R.string.strike_removed_hint) { c -> update { it.copy(strikeRemoved = c) } }
+    Switched(R.string.side_panel_setting, s.sidePanel) { c -> update { it.copy(sidePanel = c) } }
+
+    HorizontalDivider()
+    Section(R.string.display_lists)
+    Switched(R.string.show_line_counts, s.showLineCounts) { c -> update { it.copy(showLineCounts = c) } }
+    Choice(R.string.history_counts_title, s.historyCounts, HISTORY_COUNTS) { v -> update { it.copy(historyCounts = v) } }
+    Switched(R.string.history_numbers, s.showCommitNumbers) { c -> update { it.copy(showCommitNumbers = c) } }
+    Switched(R.string.changes_as_tree_setting, s.changesAsTree) { c -> update { it.copy(changesAsTree = c) } }
+    Switched(R.string.tree_panel_setting, s.treePanel) { c -> update { it.copy(treePanel = c) } }
+    Choice(R.string.notes_shown, s.noteFilter, NOTE_FILTERS_SHORT) { v -> update { it.copy(noteFilter = v) } }
+}
+
+/** أعداد السطور في السجلّ: في الإعدادات وفي ⋮ السجلّ. */
+internal val HISTORY_COUNTS = listOf(
+    HistoryCounts.BOTH to R.string.history_counts_both,
+    HistoryCounts.COMMIT to R.string.history_counts_commit,
+    HistoryCounts.CUMULATIVE to R.string.history_counts_cumulative,
+)
+
+/** الملاحظات المعروضة بأسماء قصيرة تسعها أزرار متجاورة (الشرح في ⋮ العارض). */
+private val NOTE_FILTERS_SHORT = listOf(
+    NoteFilter.CURRENT to R.string.notes_current_short,
+    NoteFilter.PREVIOUS to R.string.notes_previous_short,
+    NoteFilter.BOTH to R.string.notes_both,
+)
 
 /** ملاءمة الجداول العريضة: تمرير كما كانت، أو عرض الشاشة، أو مضاعف منه بمعامل يختاره المستخدم. */
 @Composable

@@ -1663,6 +1663,23 @@ await check('a long comparison under the line: every changed paragraph old then 
   assert.deepEqual(await count(), under, 'the page shown did not change');
 });
 
+await check('the removed text is struck through unless the setting asks for its colour alone, in the page and in its export', async () => {
+  const req = { kind: 'mdDiff', path: 'docs/guide.md', baseRev: 'old', basePath: 'docs/guide.md' };
+  const lines = () => page.evaluate(() => Array.from(document.querySelectorAll('#content del.diff-del, #content .diff-block.diff-removed'))
+    .map((el) => getComputedStyle(el).textDecorationLine));
+  await open({ ...req, style: diffStyle('inline') });
+  const struck = await lines();
+  assert.ok(struck.length > 0 && struck.every((l) => l === 'line-through'), `struck: ${struck}`);
+  await open({ ...req, style: { ...diffStyle('inline'), strike: false } });
+  const plain = await lines();
+  assert.equal(plain.length, struck.length);
+  assert.ok(plain.every((l) => l === 'none'), `colour alone: ${plain}`);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#content del.diff-del')).backgroundColor === 'rgba(0, 0, 0, 0)'), false, 'its colour stays');
+  assert.match(await exported(), /<body class="[^"]*\bno-strike\b/, 'the export keeps it');
+  await open({ ...req, style: diffStyle('split') });
+  assert.equal(await page.evaluate(() => document.body.classList.contains('no-strike')), false, 'back to struck when the setting is not sent');
+});
+
 await check('back to a page with diagrams returns to where it was, after the diagrams that are drawn late grow it', async () => {
   const doc = { kind: 'markdown', path: 'samples/03-diagrams.md' };
   const drawn = () => page.waitForFunction(() => {

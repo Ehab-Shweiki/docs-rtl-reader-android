@@ -148,7 +148,7 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
             if (folder != null) {
                 FolderMenu(onRename = { renameFor = folder }, onRemove = { removeFor = folder })
             } else {
-                IconButton(onClick = { vm.navigate(Location.Settings) }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
+                IconButton(onClick = { vm.openSettings() }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
             }
         },
         floatingActionButton = {
@@ -424,6 +424,7 @@ private fun FolderMenu(onRename: () -> Unit, onRemove: () -> Unit) {
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.rename_folder)) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onRename() })
             DropdownMenuItem(text = { Text(stringResource(R.string.remove_folder)) }, leadingIcon = { Icon(Icons.Outlined.FolderOff, null) }, onClick = { menu = false; onRemove() })
+            SettingsMenuItem { menu = false }
         }
     }
 }

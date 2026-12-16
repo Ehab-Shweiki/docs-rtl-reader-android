@@ -111,6 +111,7 @@ fun IssuesScreen(env: ScreenEnv, loc: Location.Issues) {
                         onClick = { menu = false; vm.openUrl(web) },
                     )
                     DropdownMenuItem(text = { Text(stringResource(R.string.copy_link)) }, onClick = { menu = false; vm.copyToClipboard(web) })
+                    SettingsMenuItem { menu = false }
                 }
             }
         },
@@ -333,6 +334,7 @@ fun IssueScreen(env: ScreenEnv, loc: Location.Issue) {
                         onClick = { menu = false; vm.openUrl(web) },
                     )
                     DropdownMenuItem(text = { Text(stringResource(R.string.copy_link)) }, onClick = { menu = false; vm.copyToClipboard(web) })
+                    SettingsMenuItem { menu = false }
                 }
             }
         },

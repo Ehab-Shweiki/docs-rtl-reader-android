@@ -113,6 +113,7 @@ fun AddRepoScreen(env: ScreenEnv) {
         tabCount = env.tabCount,
         onShowTabs = env.showTabs,
         avoidKeyboard = true,
+        actions = { SettingsOnlyMenu() },
     ) {
         LazyColumn(state = listState, contentPadding = PaddingValues(vertical = 12.dp)) {
             item(key = "link") {

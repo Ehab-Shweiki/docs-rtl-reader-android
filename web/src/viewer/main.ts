@@ -46,6 +46,8 @@ export interface OpenRequest {
     diffLayout?: 'auto' | 'inline' | 'split';
     /** المقارنة الموحّدة: الكلمات المتغيرة في السطر نفسه، أو القديم ثم الجديد تحته (P4.29). */
     diffInline?: 'line' | 'under';
+    /** المحذوف في المقارنة بخط شطب فوق لونه (الأصل)، أو بلونه وحده (false، P4.32). */
+    strike?: boolean;
   };
   /** عروض أعمدة ثبّتها المستخدم في جداول هذا الملف (بمضاعفات حجم الخط). */
   tableWidths?: SavedWidths;
@@ -154,6 +156,7 @@ function applyStyle(s: OpenRequest['style']): void {
     `.markdown-body{font-size:${Number(s.fontSize) || 16}px;line-height:${Number(s.lineHeight) || 1.7};${family}}` +
     `.code{font-size:${Math.round((Number(s.fontSize) || 16) * 0.82)}px}`;
   document.body.classList.toggle('wrap', !!s.wrap);
+  document.body.classList.toggle('no-strike', s.strike === false);
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
   tables.setFit(s.tableFit, s.tableFactor);
 }

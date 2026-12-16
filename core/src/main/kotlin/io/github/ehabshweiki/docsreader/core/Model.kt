@@ -322,6 +322,8 @@ data class ViewSettings(
     val diffLayout: DiffLayout = DiffLayout.AUTO,
     /** المقارنة الموحّدة (ومنها التلقائية في الصفحة الضيقة): الكلمات في السطر نفسه، أو القديم ثم الجديد تحته. */
     val diffInline: DiffInline = DiffInline.IN_LINE,
+    /** المحذوف في المقارنة بخط شطب فوق لونه، أو بلونه وحده (P4.32). */
+    val strikeRemoved: Boolean = true,
     /** خيارات البحث في النص (تعبير نمطي، كلمة كاملة، حالة الأحرف): في الملفات وداخل الملف المفتوح. */
     val searchOptions: SearchOptions = SearchOptions(),
     /** أي الملاحظات السريعة تُرسم على الملف أو المقارنة. */

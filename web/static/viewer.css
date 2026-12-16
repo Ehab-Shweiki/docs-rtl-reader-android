@@ -115,6 +115,8 @@ li.diff-mod { border-inline-start-color: var(--diff-modified-line); }
 ins.diff-ins { text-decoration: none; background: var(--diff-added-strong); border-radius: 2px; }
 del.diff-del { background: var(--diff-removed-strong); text-decoration: line-through; text-decoration-color: var(--diff-removed-line); border-radius: 2px; }
 pre ins.diff-ins, pre del.diff-del { display: inline; }
+/* المحذوف بلونه وحده، بلا خط الشطب (P4.32): خيار في الإعدادات، ويبقى في الصفحة المصدَّرة */
+.no-strike del.diff-del, .no-strike .diff-block.diff-removed, .no-strike .diff-modified-split .diff-removed, .no-strike .sbs-removed .sbs-del { text-decoration: none; }
 .flash { animation: flash 1s ease-out; }
 @keyframes flash { from { outline: 2px solid var(--link); } to { outline: 2px solid transparent; } }
 

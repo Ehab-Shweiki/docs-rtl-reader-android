@@ -93,6 +93,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 enum class OpKind { CLONE, FETCH }
 
+/** تبويبات الإعدادات (P4.32). */
+enum class SettingsTab { DISPLAY, ACCOUNT, GENERAL }
+
 /**
  * نتيجة آخر قراءة لتعليقات GitHub: الـ Pull Request المفتوح للفرع (null إن لم يكن له) وعدد تعليقات المراجعة،
  * وعدد تعليقات الـ commits (null إن فشلت قراءتها).
@@ -258,7 +261,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // حساب في الحالة بلا رمز يُفتح (نسخة احتياطية على جهاز آخر، مفتاح مُسح): يُطلب الدخول من جديد
             if (_state.value.account != null && !session.signedIn()) {
                 _state.update { it.copy(account = null) }
-                message(str(R.string.sign_in_again), str(R.string.sign_in)) { navigate(Location.Settings) }
+                message(str(R.string.sign_in_again), str(R.string.sign_in)) { openSettings(SettingsTab.ACCOUNT) }
             }
         }
         @OptIn(FlowPreview::class)
@@ -347,6 +350,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ───────── التبويبات والتنقل ─────────
 
     val activeTab: Tab? get() = _state.value.workspace.activeTab
+
+    /** تبويب الإعدادات المعروض: يبقى ما اختير آخر مرة، ورسائل الدخول تفتح على الحساب. */
+    val settingsTab = MutableStateFlow(SettingsTab.DISPLAY)
+
+    /**
+     * يفتح الإعدادات من أي شاشة (P4.32): تُدفع على سجلّ التبويب فيعود الرجوع منها إلى حيث كانت. وإن كانت
+     * الإعدادات هي المعروضة اكتفى بتبديل التبويب.
+     */
+    fun openSettings(tab: SettingsTab? = null) {
+        tab?.let { settingsTab.value = it }
+        if (activeTab?.location != Location.Settings) navigate(Location.Settings)
+    }
 
     fun navigate(location: Location, newTab: Boolean = false, background: Boolean = false) {
         if (newTab) {
@@ -594,7 +609,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val entry = repoEntry(repoId) ?: return
         val remote = entry.remote ?: return
         if (_state.value.account == null) {
-            message(str(R.string.gh_sign_in_to_reply), str(R.string.sign_in)) { navigate(Location.Settings) }
+            message(str(R.string.gh_sign_in_to_reply), str(R.string.sign_in)) { openSettings(SettingsTab.ACCOUNT) }
             done(false)
             return
         }
@@ -887,7 +902,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun reportGitFailure(e: Throwable, url: String) {
         val kind = gitErrorKind(e)
         val onGitHub = GitCredentials.forUrl(url, "-", endpoints) != null
-        val openAccount: () -> Unit = { navigate(Location.Settings) }
+        val openAccount: () -> Unit = { openSettings(SettingsTab.ACCOUNT) }
         when {
             kind == GitErrorKind.NETWORK -> message(str(R.string.error_network))
             kind == GitErrorKind.OTHER -> message(str(R.string.error_generic, e.message ?: e.javaClass.simpleName))
@@ -916,7 +931,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.account == null) return
         val lapsed = session.lapsed
         signOut()
-        message(str(if (lapsed) R.string.sign_in_lapsed else R.string.token_rejected), str(R.string.sign_in)) { navigate(Location.Settings) }
+        message(str(if (lapsed) R.string.sign_in_lapsed else R.string.token_rejected), str(R.string.sign_in)) { openSettings(SettingsTab.ACCOUNT) }
     }
 
     /**
@@ -1136,7 +1151,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun sendComments(ids: List<String>, asIssue: Boolean? = false) {
         if (_state.value.account == null) {
-            message(str(R.string.send_sign_in), str(R.string.sign_in)) { navigate(Location.Settings) }
+            message(str(R.string.send_sign_in), str(R.string.sign_in)) { openSettings(SettingsTab.ACCOUNT) }
             return
         }
         _comments.update { list -> CommentQueue.enqueue(list, ids, asIssue, ::canSend) }
@@ -1242,7 +1257,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             github?.kind == GitHubErrorKind.UNAUTHORIZED -> signedOutByGitHub()
             // صلاحية ناقصة: يُقال مرة مع التحديث. انقطاع الاتصال لا يُذكر: المحفوظ يبقى معروضاً
             github?.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission != null ->
-                message(str(R.string.comments_read_permission, github.requiredPermission.orEmpty()), str(R.string.github_account)) { navigate(Location.Settings) }
+                message(str(R.string.comments_read_permission, github.requiredPermission.orEmpty()), str(R.string.github_account)) { openSettings(SettingsTab.ACCOUNT) }
         }
     }
 

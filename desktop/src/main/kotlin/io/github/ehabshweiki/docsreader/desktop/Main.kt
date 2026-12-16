@@ -403,7 +403,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             TopBar(onAdd = { url -> scope.launch { model.add(url) } }, busy = model.progress != null, focus = focus, onSettings = { settingsOpen = true }) {
                 AccountButton(model) { accountOpen = true }
             }
-            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }) { settingsOpen = false }
+            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onTreePanel = model::setTreeMode, onShortcuts = { settingsOpen = false; helpOpen = true }) { settingsOpen = false }
             if (helpOpen) ShortcutsDialog { helpOpen = false }
             if (accountOpen) AccountDialog(model) { accountOpen = false }
             if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
