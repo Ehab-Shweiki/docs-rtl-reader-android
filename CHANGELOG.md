@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.33 The repository's own site, and a path with its repository
+
+- ***Open on GitHub* follows the repository's site** and is named after it: *Open on GitLab*,
+  *on Bitbucket*, *on Codeberg*, *on Gitea*, *on Forgejo*, or the server's name. It opens the
+  folder, the file and its lines, the history, the commit or the comparison in that site's own
+  links; an unknown site opens the repository's page. A repository not on GitHub had no button.
+- **A copied path starts with the repository's name**, from *Copy path* and from the path bar.
+- The desktop's button, Ctrl+Shift+G and its right-click menus do the same.
+
 ### P4.32 Display settings, and Settings from every screen
 
 - **Settings in tabs**: Display, Account and General. Display holds every display option: the

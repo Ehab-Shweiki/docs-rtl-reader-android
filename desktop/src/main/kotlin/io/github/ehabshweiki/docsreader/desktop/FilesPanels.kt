@@ -91,7 +91,7 @@ fun FileTreePane(model: DesktopModel, modifier: Modifier) {
                     when (r) {
                         is TreeFolder -> listOf(
                             ContextMenuItem(if (r.open) "طيّ" else "فتح") { model.toggleFolder(r.path) },
-                            ContextMenuItem("نسخ المسار") { copy(r.path) },
+                            ContextMenuItem("نسخ المسار") { model.copyPath(model.selectedId, r.path) },
                         )
                         is TreeFile -> fileMenu(model, r.path, isDir = false, local = r.local) { model.openTreeFile(r) }
                     }

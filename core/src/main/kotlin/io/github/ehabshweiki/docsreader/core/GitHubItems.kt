@@ -239,9 +239,7 @@ object GitHubLinks {
         listOf("repo:${remote.owner}/${remote.name}", if (pulls) "is:pr" else "is:issue", if (closed) "is:closed" else "is:open", words.trim())
             .filter { it.isNotEmpty() }.joinToString(" ")
 
-    /** مسار أو مرجع في رابط صفحة: كل جزء مُرمَّز وحده (المسافة والعربية)، والشرطة المائلة بينها كما هي. */
-    private fun segments(s: String): String =
-        s.split('/').joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+    private fun segments(s: String): String = WebLinks.segments(s)
 
     /** المجلد [path] في [ref] (فرع أو commit)، أو جذره إن كان فارغاً. */
     fun tree(web: String, remote: RemoteIdentity, ref: String, path: String = ""): String =
@@ -286,47 +284,25 @@ object GitHubLinks {
      * صفحة GitHub لما هو مفتوح في التبويب [loc] من المستودع [entry] (P4.28): المجلد، أو الملف وسطوره، أو
      * المقارنة على ملفها، أو السجلّ، أو التغييرات، أو الـ Issues. ما بلا نسخة (null) هو آخر الفرع، فيُفتح
      * باسم الفرع. [parentOf] أول أصل لـ commit: مقارنة الـ commit بأصله تُفتح صفحتَه (فيها رسالته
-     * وتعليقاته) بدل صفحة مقارنة. null لما لا صفحة له (الصفحة الرئيسية، الإعدادات).
+     * وتعليقاته) بدل صفحة مقارنة. null لما لا صفحة له (الصفحة الرئيسية، الإعدادات). والمطابقة نفسها
+     * لكل المواقع في [WebLinks] (P4.33).
      */
     fun at(web: String, entry: RepoEntry, loc: Location, parentOf: (String) -> String? = { null }): String? {
         val remote = entry.remote ?: return null
-        fun ref(rev: String?) = rev?.takeIf { it != LocalFiles.REV } ?: entry.branch
-        fun dir(path: String) = path.substringBeforeLast('/', "")
-        return when (loc) {
-            is Location.Dir ->
-                if (loc.path.isEmpty() && loc.rev == null) repo(web, remote) else tree(web, remote, ref(loc.rev), loc.path)
-            // ملف محلي ليس على GitHub: مجلده في الفرع
-            is Location.File ->
-                if (loc.local) tree(web, remote, entry.branch, dir(loc.path))
-                else blob(web, remote, ref(loc.rev), loc.path, loc.line, loc.lineEnd, plain = loc.asSource)
-            is Location.Diff -> diff(web, remote, entry, loc, parentOf)
-            is Location.History -> commits(web, remote, ref(loc.rev), loc.path)
-            is Location.Log -> commits(web, remote, ref(loc.rev))
-            is Location.Changes -> {
-                val from = loc.fromRev
-                if (from == null || parentOf(loc.toRev) == from) commit(web, remote, loc.toRev) else compare(web, remote, from, loc.toRev)
-            }
-            is Location.Issues -> list(web, remote, loc.pulls, loc.closed, loc.query)
-            // GitHub يحوّل /issues/N إلى /pull/N إن كان Pull Request
-            is Location.Issue -> item(web, remote, loc.number, pull = false)
-            else -> null
-        }
+        return WebLinks.at(pages(web, remote), entry, loc, parentOf)
     }
 
-    private fun diff(web: String, remote: RemoteIdentity, entry: RepoEntry, loc: Location.Diff, parentOf: (String) -> String?): String {
-        val head = loc.rev ?: entry.branch
-        val basePath = loc.basePath ?: loc.path
-        return when {
-            // ملفان مختلفان: لا صفحة على GitHub تقارنهما، فالملف الجديد (أو الأصل إن كان الجديد محلياً)
-            loc.files || loc.localNew || loc.localBase ->
-                if (!loc.localNew) blob(web, remote, head, loc.path)
-                else if (!loc.localBase && loc.baseRev != null) blob(web, remote, loc.baseRev, basePath)
-                else tree(web, remote, entry.branch, loc.path.substringBeforeLast('/', ""))
-            // ملف أُضيف: لا أصل له
-            loc.baseRev == null -> blob(web, remote, head, loc.path)
-            loc.rev != null && parentOf(loc.rev) == loc.baseRev -> commit(web, remote, loc.rev, loc.path)
-            else -> compare(web, remote, loc.baseRev, head, loc.path)
-        }
+    /** صفحات GitHub بصيغته، وعلى صفحة الـ commit والمقارنة مرساة الملف. */
+    internal fun pages(web: String, remote: RemoteIdentity): WebLinks.SitePages = object : WebLinks.SitePages {
+        override fun home() = repo(web, remote)
+        override fun tree(ref: String, path: String) = tree(web, remote, ref, path)
+        override fun blob(ref: String, path: String, line: Int?, lineEnd: Int?, plain: Boolean) = blob(web, remote, ref, path, line, lineEnd, plain)
+        override fun commits(ref: String, path: String) = commits(web, remote, ref, path)
+        override fun commit(sha: String, path: String?) = commit(web, remote, sha, path)
+        override fun compare(base: String, head: String, path: String?) = compare(web, remote, base, head, path)
+        override fun issues(pulls: Boolean, closed: Boolean, query: String) = list(web, remote, pulls, closed, query)
+        // GitHub يحوّل /issues/N إلى /pull/N إن كان Pull Request
+        override fun issue(number: Int) = item(web, remote, number, pull = false)
     }
 
     /** للمستودع Issues وPull Requests في التطبيق: مستودع على GitHub (أو على الخادم الوهمي في الاختبارات). */

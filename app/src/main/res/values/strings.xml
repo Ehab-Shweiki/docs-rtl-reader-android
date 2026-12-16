@@ -473,4 +473,6 @@
     <string name="history_counts_title">Line counts in history</string>
     <string name="notes_current_short">Current</string>
     <string name="notes_previous_short">Previous</string>
+    <!-- موقع المستودع: GitHub أو GitLab أو غيرهما (P4.33) -->
+    <string name="open_on_site">Open on %1$s</string>
 </resources>

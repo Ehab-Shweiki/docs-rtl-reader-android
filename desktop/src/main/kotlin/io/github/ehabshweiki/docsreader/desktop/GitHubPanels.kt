@@ -384,7 +384,7 @@ fun PullFilesPane(model: DesktopModel, modifier: Modifier) {
             }
         }
         val shown = (model.location as? Location.Diff)?.takeIf { it.rev == p.to }?.path
-        ChangedFilesList(p.files, shown, onNewTab = { f -> gh.openPullFile(f, newTab = true) }) { f -> gh.openPullFile(f, newTab = ctrl()) }
+        ChangedFilesList(p.files, shown, onCopy = { model.copyPath(p.repoId, it) }, onNewTab = { f -> gh.openPullFile(f, newTab = true) }) { f -> gh.openPullFile(f, newTab = ctrl()) }
     }
 }
 
@@ -393,14 +393,14 @@ fun PullFilesPane(model: DesktopModel, modifier: Modifier) {
  * قائمة فيها فتحه في تبويب جديد ([onNewTab]) ونسخ مساره.
  */
 @Composable
-fun ChangedFilesList(files: List<FileChange>, shown: String?, onNewTab: ((FileChange) -> Unit)? = null, onOpen: (FileChange) -> Unit) {
+fun ChangedFilesList(files: List<FileChange>, shown: String?, onCopy: (String) -> Unit, onNewTab: ((FileChange) -> Unit)? = null, onOpen: (FileChange) -> Unit) {
     LazyColumn(Modifier.fillMaxSize()) {
         items(files, key = { it.path }) { f ->
             ContextMenuArea(items = {
                 buildList {
                     add(ContextMenuItem("فتح") { onOpen(f) })
                     onNewTab?.let { add(ContextMenuItem("فتح في تبويب جديد") { it(f) }) }
-                    add(ContextMenuItem("نسخ المسار") { copy(f.path) })
+                    add(ContextMenuItem("نسخ المسار") { onCopy(f.path) })
                 }
             }) {
             Row(
@@ -447,7 +447,7 @@ fun UpdateFilesPane(model: DesktopModel, modifier: Modifier) {
             }
         }
         val shown = (model.location as? Location.Diff)?.takeIf { it.rev == u.to && it.repoId == u.repoId }?.path
-        ChangedFilesList(u.files, shown, onNewTab = { f -> model.openUpdateFile(f, newTab = true) }) { f -> model.openUpdateFile(f, newTab = ctrl()) }
+        ChangedFilesList(u.files, shown, onCopy = { model.copyPath(u.repoId, it) }, onNewTab = { f -> model.openUpdateFile(f, newTab = true) }) { f -> model.openUpdateFile(f, newTab = ctrl()) }
     }
 }
 

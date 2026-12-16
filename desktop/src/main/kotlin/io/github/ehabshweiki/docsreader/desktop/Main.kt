@@ -788,9 +788,9 @@ private fun ViewerBar(
             NotesMenu(model, onAllNotes)
         }
         IconButton(onClick = onExport, enabled = model.canExport) { Icon(Icons.Filled.SaveAlt, "تصدير صفحة HTML… (Ctrl+S)") }
-        // الملف بنسخته وسطوره، أو المقارنة على ملفها، على GitHub (P4.28)
-        if (model.github.hasPageHere()) {
-            IconButton(onClick = { model.github.pageHere()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "فتح على GitHub (Ctrl+Shift+G)") }
+        // الملف بنسخته وسطوره، أو المقارنة على ملفها، على موقع المستودع وباسمه (P4.28، P4.33)
+        model.github.siteHere()?.let { site ->
+            IconButton(onClick = { model.github.pageHere()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "فتح على ${site.name} (Ctrl+Shift+G)") }
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -870,7 +870,7 @@ private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
                         add(ContextMenuItem("نسخ معرّف الـ commit") { copy(fc.commit.id) })
                         model.selected?.let { entry ->
                             model.github.pageAt(entry, Location.Changes(entry.id, null, fc.commit.id))?.let { url ->
-                                add(ContextMenuItem("فتح على GitHub") { model.browse(url) })
+                                add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) })
                             }
                         }
                     }

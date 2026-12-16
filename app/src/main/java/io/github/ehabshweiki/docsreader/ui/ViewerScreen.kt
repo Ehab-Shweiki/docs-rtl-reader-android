@@ -114,6 +114,7 @@ import io.github.ehabshweiki.docsreader.core.TreeFolder
 import io.github.ehabshweiki.docsreader.core.TreeRow
 import io.github.ehabshweiki.docsreader.core.DiffLayout
 import io.github.ehabshweiki.docsreader.core.Location
+import io.github.ehabshweiki.docsreader.core.WebLinks
 import io.github.ehabshweiki.docsreader.core.ReadMark
 import io.github.ehabshweiki.docsreader.core.RemoteMark
 import io.github.ehabshweiki.docsreader.core.RepoEntry
@@ -627,12 +628,13 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         HorizontalDivider()
                     }
                     if (canExport) DropdownMenuItem(text = { Text(stringResource(R.string.export_page)) }, onClick = { menu = false; exportAsk = true })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; copyText(context, path) })
-                    // الملف بنسخته وسطوره، أو المقارنة على ملفها، على GitHub (P4.28)
-                    if (vm.onGitHub(repo)) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.open_on_github)) }, onClick = { menu = false; vm.openOnGitHub(repo, loc) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; vm.copyPath(repo.id, path) })
+                    // الملف بنسخته وسطوره، أو المقارنة على ملفها، على موقع المستودع وباسمه (P4.28، P4.33)
+                    val site = vm.site(repo)
+                    if (site != null) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.open_on_site, site.name)) }, onClick = { menu = false; vm.openOnWeb(repo, loc) })
                     }
-                    webUrl(repo, rev ?: repo.branch, path)?.takeIf { !isLocal && !localNew }?.let { url ->
+                    site?.let { WebLinks.file(it, rev ?: repo.branch, path) }?.takeIf { !isLocal && !localNew }?.let { url ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.share_link)) }, onClick = { menu = false; share(context, url) })
                     }
                     SettingsMenuItem { menu = false }
@@ -938,7 +940,7 @@ private fun TreeMenuItems(
         }
         is TreeFolder -> DropdownMenuItem(text = { Text(stringResource(R.string.open_folder)) }, onClick = { done(); vm.navigate(Location.Dir(repoId, r.path, rev)) })
     }
-    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { done(); vm.copyToClipboard(r.path) })
+    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { done(); vm.copyPath(repoId, r.path) })
 }
 
 /**
@@ -1026,7 +1028,9 @@ private fun LinkMenuSheet(env: ScreenEnv, m: LinkMenu, current: CompareSide?) {
                 items += item(stringResource(R.string.open_in_new_tab)) { vm.navigate(l, newTab = true, background = true) }
                 val other = CompareSide.of(l)
                 if (current != null && other != null) items += item(stringResource(R.string.compare_open_with_link)) { vm.compareFiles(current, other) }
-                if (m.url == null) items += item(stringResource(R.string.copy_path)) { vm.copyToClipboard(title) }
+                if (m.url == null) items += item(stringResource(R.string.copy_path)) {
+                    vm.copyPath(l.repoId, when (l) { is Location.File -> l.path; is Location.Dir -> l.path; else -> title })
+                }
             }
             m.url?.let { url ->
                 items += item(stringResource(R.string.open_in_browser)) { vm.openUrl(url) }
@@ -1244,9 +1248,3 @@ private fun share(context: Context, url: String) {
     context.startActivity(Intent.createChooser(send, null))
 }
 
-/** رابط الملف على المنصة (GitHub/GitLab/Gitea لها الصيغة نفسها تقريباً). */
-fun webUrl(repo: RepoEntry, rev: String, path: String): String? {
-    val r = repo.remote ?: return null
-    val sep = if (r.host.contains("gitlab")) "/-/blob/" else "/blob/"
-    return "https://${r.host}/${r.owner}/${r.name}$sep$rev/" + path.split('/').joinToString("/") { android.net.Uri.encode(it) }
-}

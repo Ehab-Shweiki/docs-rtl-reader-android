@@ -355,9 +355,9 @@ In a folder two or more levels deep. The text chosen is a `core` test (4,
 
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
-| MT-179 | In `docs/adr/x`, long-press the part `docs` in the path bar, then paste somewhere | The device buzzes; the pasted text is `docs`, not `docs/adr/x`. Before Android 13 a message "Copied: docs" shows; from Android 13 the system's own confirmation | not run |
-| MT-180 | Long-press the middle part `adr` | `docs/adr` (up to it, nothing after), with no `/` at the start | not run |
-| MT-181 | Long-press the **last** part (the open folder, now bold) | The whole open path is copied; a tap on it does nothing. Before this step it was a disabled button that answered no press | not run |
+| MT-179 | In `docs/adr/x`, long-press the part `docs` in the path bar, then paste somewhere | The device buzzes; the pasted text is the repository's name then `docs` (`handbook/docs`, since P4.33), not `…/docs/adr/x`. Before Android 13 a message "Copied: …" shows; from Android 13 the system's own confirmation | not run |
+| MT-180 | Long-press the middle part `adr` | The repository's name then `docs/adr` (up to it, nothing after) | not run |
+| MT-181 | Long-press the **last** part (the open folder, now bold) | The repository's name and the whole open path are copied; a tap on it does nothing. Before this step it was a disabled button that answered no press | not run |
 | MT-182 | Long-press the repository name at the start of the bar | The repository's name is copied | not run |
 | MT-183 | Tap a part | That folder opens, as before | not run |
 | MT-184 | A folder with Arabic names and a space in a name | They are copied exactly | not run |
@@ -1045,3 +1045,15 @@ On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.32.
 | MT-523 | Compare two versions of a file; Settings › العرض › turn off «خط الشطب على المحذوف»; Back | The removed text in its red colour without the line through it; turned on again, the line is back | not run |
 | MT-524 | With the strike off, ⋮ › Export, then open the file in a browser | The removed text without the line through it there too | not run |
 | MT-525 | Desktop: Ctrl+, › العرض › the strike switch, the line spacing, the tree beside the file; عام | The comparison and the file change at once; عام holds the background updates and the shortcuts | not run |
+
+## The repository's own site, and a path with its repository (P4.33)
+
+On a phone, and the last case on the desktop ([report](reports/2026-12-16-p4.33.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-526 | Add a public repository from gitlab.com; open a folder two levels down, ⋮ | *فتح على GitLab*; it opens that folder on GitLab, on the branch | not run |
+| MT-527 | In it, a Markdown file opened at a line from the search in files, ⋮ → *فتح على GitLab*; then a comparison of a version with the one before it | The file's source with its line marked; the commit's page | not run |
+| MT-528 | The same with a repository from bitbucket.org and one from codeberg.org | *فتح على Bitbucket* and *فتح على Codeberg*, each opening the folder, the file and the commit there | not run |
+| MT-529 | In any repository: ⋮ → *Copy path* on a file, a long press on a file → *Copy path*, then paste | The repository's name first, then the path (`handbook/docs/guide.md`) | not run |
+| MT-530 | Desktop: a GitLab repository; the ↗ button in the bar (its tooltip), Ctrl+Shift+G, right click a file → *نسخ المسار* | *فتح على GitLab (Ctrl+Shift+G)*, opening the shown page; the path pasted with the repository's name first | not run |

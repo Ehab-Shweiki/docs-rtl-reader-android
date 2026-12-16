@@ -25,7 +25,7 @@ enum class Shortcut(val label: String) {
     COMMENT("وضع التعليق"),
     NOTE("ملاحظة على العبارة المحدَّدة"),
     EXPORT("تصدير صفحة HTML"),
-    GITHUB("المعروض على GitHub: الملف أو المجلد أو المقارنة"),
+    GITHUB("المعروض على موقع المستودع (GitHub أو GitLab أو غيرهما): الملف أو المجلد أو المقارنة"),
     SETTINGS("الإعدادات"),
     ZOOM_IN("تكبير الخط"),
     ZOOM_OUT("تصغير الخط"),

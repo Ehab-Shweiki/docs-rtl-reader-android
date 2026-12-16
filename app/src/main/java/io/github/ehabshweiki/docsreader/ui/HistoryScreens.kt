@@ -198,13 +198,13 @@ private fun HistoryView(
                     if (reference != null) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.history_reset_reference)) }, onClick = { options = false; reference = null })
                     }
-                    // سجلّ الملف أو المجلد أو المستودع نفسه على GitHub (P4.28)
-                    if (vm.onGitHub(repo)) {
+                    // سجلّ الملف أو المجلد أو المستودع نفسه على موقعه (P4.28، P4.33)
+                    vm.site(repo)?.let { site ->
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.open_on_github)) },
+                            text = { Text(stringResource(R.string.open_on_site, site.name)) },
                             leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
-                            onClick = { options = false; vm.openOnGitHub(repo, env.tab.current.location) },
+                            onClick = { options = false; vm.openOnWeb(repo, env.tab.current.location) },
                         )
                     }
                     SettingsMenuItem { options = false }
@@ -289,10 +289,10 @@ private fun HistoryView(
                             })
                         }
                         DropdownMenuItem(text = { Text(stringResource(R.string.copy_commit_id)) }, onClick = { menuOf = null; copyText(context, fc.commit.id) })
-                        if (vm.onGitHub(repo)) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.open_on_github)) }, onClick = {
+                        vm.site(repo)?.let { site ->
+                            DropdownMenuItem(text = { Text(stringResource(R.string.open_on_site, site.name)) }, onClick = {
                                 menuOf = null
-                                vm.openOnGitHub(repo, Location.Changes(repo.id, null, fc.commit.id))
+                                vm.openOnWeb(repo, Location.Changes(repo.id, null, fc.commit.id))
                             })
                         }
                     }
@@ -375,8 +375,8 @@ fun ChangesScreen(env: ScreenEnv, loc: Location.Changes) {
         ),
         actions = {
             // الـ commit أو المقارنة على GitHub (P4.28)
-            if (vm.onGitHub(repo)) {
-                IconButton(onClick = { vm.openOnGitHub(repo, loc) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.open_on_github)) }
+            vm.site(repo)?.let { site ->
+                IconButton(onClick = { vm.openOnWeb(repo, loc) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.open_on_site, site.name)) }
             }
             FilesOptions(
                 env, withViewToggle = true, withCounts = true,
@@ -487,7 +487,7 @@ private fun ChangeItem(c: FileChange, depth: Int, showDir: Boolean, counts: Bool
         if (!target.deleted) {
             DropdownMenuItem(text = { Text(stringResource(R.string.view_version)) }, onClick = { menu = false; vm.navigate(Location.File(target.repoId, target.path, target.rev)) })
         }
-        DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; vm.copyToClipboard(c.path) })
+        DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { menu = false; vm.copyPath(target.repoId, c.path) })
     }
     }
 }

@@ -364,9 +364,10 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 github = if (vm.onGitHub(repo)) GitHubEntry(
                     onIssues = { vm.navigate(Location.Issues(repo.id)) },
                     onPulls = { vm.navigate(Location.Issues(repo.id, pulls = true)) },
-                    // المجلد المفتوح بنسخته، لا صفحة المستودع وحدها (P4.28)
-                    onWeb = { vm.openOnGitHub(repo, loc) },
                 ) else null,
+                // المجلد المفتوح بنسخته، لا صفحة المستودع وحدها (P4.28)، على موقع المستودع وباسمه (P4.33)
+                site = vm.site(repo)?.name,
+                onWeb = { vm.openOnWeb(repo, loc) },
             )
         },
     ) {
@@ -611,7 +612,7 @@ private fun EntryMenuItems(
     if (side != null && picking == null) {
         DropdownMenuItem(text = { Text(stringResource(R.string.compare_with_file)) }, onClick = { close(); vm.startComparePick(side) })
     }
-    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { close(); vm.copyToClipboard(path) })
+    DropdownMenuItem(text = { Text(stringResource(R.string.copy_path)) }, onClick = { close(); vm.copyPath(target?.repoId ?: side?.repoId, path) })
 }
 
 /** صف في الشجرة أو في نتائج البحث. [parent]: مجلده داخل المسار المفتوح، يُعرض في النتائج وحدها. */
@@ -827,7 +828,7 @@ private fun Crumb(text: String, current: Boolean, onClick: () -> Unit, onLongCli
 }
 
 /** ما يفتحه المستودع على GitHub من قائمته: الـ Issues والـ Pull Requests في التطبيق، وصفحته في المتصفح. */
-private class GitHubEntry(val onIssues: () -> Unit, val onPulls: () -> Unit, val onWeb: () -> Unit)
+private class GitHubEntry(val onIssues: () -> Unit, val onPulls: () -> Unit)
 
 /**
  * قائمة المستودع في شاشة الملفات (⋮): الـ Issues والـ Pull Requests إن كان على GitHub، وشجرة الملفات الجانبية، وتبديل الفرع
@@ -841,6 +842,9 @@ private fun RepoMenu(
     onAddLocal: (() -> Unit)?,
     onStorage: () -> Unit,
     github: GitHubEntry? = null,
+    /** اسم موقع المستودع على الزر («فتح على GitLab»)، أو null لمستودع بلا موقع. */
+    site: String? = null,
+    onWeb: () -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -857,13 +861,15 @@ private fun RepoMenu(
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallMerge, null) },
                     onClick = { open = false; github.onPulls() },
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.open_on_github)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
-                    onClick = { open = false; github.onWeb() },
-                )
-                HorizontalDivider()
             }
+            if (site != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.open_on_site, site)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
+                    onClick = { open = false; onWeb() },
+                )
+            }
+            if (github != null || site != null) HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(stringResource(if (treeShown) R.string.hide_files_tree else R.string.show_files_tree)) },
                 leadingIcon = { Icon(Icons.Outlined.AccountTree, null) },

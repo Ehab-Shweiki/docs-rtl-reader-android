@@ -184,6 +184,12 @@ commit with its first parent the commit's page and otherwise a direct `/compare/
 file's anchor (`#diff-` and the SHA-256 of its path), a history's `/commits/`. The tip is named by the
 branch, a version by its commit; the parent is read from the local clone. Both apps call it.
 
+**The repository's own site (P4.33).** `WebLinks.site` reads the site from the clone link (GitHub,
+GitLab, Bitbucket, Gitea, Forgejo, Codeberg, or an unknown one named by its server) and the name its
+button carries. `WebLinks.at` is the one mapping from a place to a page; each site gives its own links
+(`SitePages`), GitHub's through `GitHubLinks` unchanged, and an unknown site its repository's page.
+A copied path starts with the repository's name (`PathParts.withRepo`), in both apps.
+
 The desktop draws the same pages: an `Issue` location is built by `DesktopRequests.document` from
 `ItemDocs.markdown`, and the lists and a pull request's files are in the sidebar (Chromium is a
 native window, so nothing can open over the viewer). A changed file opens as a `Diff` location from

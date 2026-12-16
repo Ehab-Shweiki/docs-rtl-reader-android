@@ -5,11 +5,11 @@ import org.junit.Test
 
 class PathPartsTest {
     @Test
-    fun theCopiedPathStopsAtThePressedPartAndDropsWhatFollows() {
+    fun theCopiedPathStartsWithTheRepositoryAndStopsAtThePressedPart() {
         val path = "docs/adr/0001-native-shell.md"
-        assertEquals("docs", PathParts.copyText("repo", path, 0))
-        assertEquals("docs/adr", PathParts.copyText("repo", path, 1))
-        assertEquals(path, PathParts.copyText("repo", path, 2))
+        assertEquals("repo/docs", PathParts.copyText("repo", path, 0))
+        assertEquals("repo/docs/adr", PathParts.copyText("repo", path, 1))
+        assertEquals("repo/$path", PathParts.copyText("repo", path, 2))
     }
 
     @Test
@@ -20,14 +20,20 @@ class PathPartsTest {
 
     @Test
     fun anIndexPastTheEndGivesTheWholePathAndTheRootPathIsEmpty() {
-        assertEquals("docs/adr", PathParts.copyText("repo", "docs/adr", 9))
-        assertEquals("", PathParts.copyText("repo", "", 0))
+        assertEquals("repo/docs/adr", PathParts.copyText("repo", "docs/adr", 9))
+        assertEquals("repo", PathParts.copyText("repo", "", 0))
         assertEquals(emptyList<String>(), PathParts.split(""))
         assertEquals(listOf("a", "b"), PathParts.split("a/b"))
     }
 
     @Test
     fun arabicAndSpacedNamesAreKeptAsTheyAre() {
-        assertEquals("دليل/ملفات المستخدم", PathParts.copyText("repo", "دليل/ملفات المستخدم/شرح.md", 1))
+        assertEquals("repo/دليل/ملفات المستخدم", PathParts.copyText("repo", "دليل/ملفات المستخدم/شرح.md", 1))
+    }
+
+    @Test
+    fun aCopiedPathStartsWithItsRepository() {
+        assertEquals("handbook/docs/guide.md", PathParts.withRepo("handbook", "docs/guide.md"))
+        assertEquals("handbook", PathParts.withRepo("handbook", ""))
     }
 }

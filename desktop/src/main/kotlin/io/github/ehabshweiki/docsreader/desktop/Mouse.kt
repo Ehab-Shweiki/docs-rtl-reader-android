@@ -124,11 +124,11 @@ fun fileMenu(model: DesktopModel, path: String, isDir: Boolean, local: Boolean =
             add(ContextMenuItem("مقارنة الملف المفتوح به") { model.compareWith(path, local) })
         }
     }
-    add(ContextMenuItem("نسخ المسار") { copy(path) })
-    // الملف أو المجلد في الفرع على GitHub (P4.28)؛ الملف المحلي ليس هناك
+    add(ContextMenuItem("نسخ المسار") { model.copyPath(model.selectedId, path) })
+    // الملف أو المجلد في الفرع على موقع المستودع وباسمه (P4.28، P4.33)؛ الملف المحلي ليس هناك
     if (!local) model.selected?.let { entry ->
         val loc = if (isDir) Location.Dir(entry.id, path) else Location.File(entry.id, path)
-        model.github.pageAt(entry, loc)?.let { url -> add(ContextMenuItem("فتح على GitHub") { model.browse(url) }) }
+        model.github.pageAt(entry, loc)?.let { url -> add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) }) }
     }
 }
 
@@ -138,7 +138,7 @@ fun repoMenu(model: DesktopModel, entry: RepoEntry, onUpdate: () -> Unit): List<
         model.select(entry.id)
         onUpdate()
     })
-    model.github.repoUrl(entry)?.let { url -> add(ContextMenuItem("فتح على GitHub") { model.browse(url) }) }
+    model.github.repoUrl(entry)?.let { url -> add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) }) }
     add(ContextMenuItem("نسخ رابط المستودع") { copy(entry.url) })
     add(ContextMenuItem("فتح مجلد النسخة على الجهاز") { model.showStorage(entry) })
     add(ContextMenuItem("حذف المستودع") { model.remove(entry.id) })

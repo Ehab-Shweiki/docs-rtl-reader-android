@@ -123,7 +123,7 @@ fun TabStrip(model: DesktopModel) {
                     add(ContextMenuItem("إغلاق التبويب") { model.closeTab(t.id) })
                     if (ws.tabs.size > 1) add(ContextMenuItem("إغلاق التبويبات الأخرى") { model.closeOtherTabs(t.id) })
                     add(ContextMenuItem("تكرار التبويب") { model.openInNewTab(t.location) })
-                    pathOf(t.location)?.let { p -> add(ContextMenuItem("نسخ المسار") { copy(p) }) }
+                    pathOf(t.location)?.let { p -> add(ContextMenuItem("نسخ المسار") { model.copyPath(t.location.repoId, p) }) }
                 }
             }) {
             Row(
@@ -264,7 +264,7 @@ fun SearchResults(model: DesktopModel, modifier: Modifier) {
                         listOf(
                             ContextMenuItem("فتح") { model.openTextHit(hit) },
                             ContextMenuItem("فتح في تبويب جديد") { inNewTab() },
-                            ContextMenuItem("نسخ المسار") { copy(hit.path) },
+                            ContextMenuItem("نسخ المسار") { model.copyPath(model.selectedId, hit.path) },
                         )
                     }) {
                     Row(

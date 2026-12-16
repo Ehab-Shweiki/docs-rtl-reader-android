@@ -39,6 +39,9 @@ import io.github.ehabshweiki.docsreader.core.GitHubException
 import io.github.ehabshweiki.docsreader.core.GitRepo
 import io.github.ehabshweiki.docsreader.core.GitHubItem
 import io.github.ehabshweiki.docsreader.core.GitHubLinks
+import io.github.ehabshweiki.docsreader.core.PathParts
+import io.github.ehabshweiki.docsreader.core.RepoSite
+import io.github.ehabshweiki.docsreader.core.WebLinks
 import io.github.ehabshweiki.docsreader.core.ItemEntry
 import io.github.ehabshweiki.docsreader.core.ItemsProblem
 import io.github.ehabshweiki.docsreader.core.withGit
@@ -535,15 +538,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** أساس صفحات GitHub في المتصفح. */
     val gitHubWeb: String get() = endpoints.loginBase
 
-    /**
-     * صفحة GitHub لما هو مفتوح ([loc]): المجلد أو الملف أو المقارنة أو السجلّ، لا المستودع وحده (P4.28).
-     * أصل الـ commit يُقرأ من النسخة على الجهاز، لتُفتح صفحة الـ commit حين تكون المقارنة معه.
-     */
-    fun gitHubAt(entry: RepoEntry, loc: Location): String? =
-        GitHubLinks.at(gitHubWeb, entry, loc) { rev -> runCatching { repos.get(entry.id)?.parentOf(rev) }.getOrNull() }
+    /** موقع المستودع على الويب (P4.33): GitHub أو GitLab أو Bitbucket أو Codeberg أو غيرها، لاسم الزر وروابطه. */
+    fun site(entry: RepoEntry): RepoSite? = WebLinks.site(entry, endpoints)
 
-    fun openOnGitHub(entry: RepoEntry, loc: Location) {
-        gitHubAt(entry, loc)?.let(::openUrl)
+    /**
+     * صفحة الموقع لما هو مفتوح ([loc]): المجلد أو الملف أو المقارنة أو السجلّ، لا المستودع وحده (P4.28)،
+     * بصيغة موقع المستودع (P4.33). أصل الـ commit يُقرأ من النسخة على الجهاز، لتُفتح صفحة الـ commit حين
+     * تكون المقارنة معه.
+     */
+    fun webAt(entry: RepoEntry, loc: Location): String? = site(entry)?.let { s ->
+        WebLinks.at(s, entry, loc) { rev -> runCatching { repos.get(entry.id)?.parentOf(rev) }.getOrNull() }
+    }
+
+    fun openOnWeb(entry: RepoEntry, loc: Location) {
+        webAt(entry, loc)?.let(::openUrl)
+    }
+
+    /** ينسخ مساراً في المستودع [repoId] مسبوقاً باسمه (P4.33). */
+    fun copyPath(repoId: String?, path: String) {
+        val name = repoEntry(repoId)?.name
+        copyToClipboard(if (name == null) path else PathParts.withRepo(name, path))
     }
 
     /** يطلب من GitHub بحساب المستخدم إن دخل، وإلا بلا رمز (المستودعات العامة، بحدّ أدنى من الطلبات). */

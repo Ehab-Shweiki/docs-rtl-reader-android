@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.docsreader.core.AppState
 import io.github.ehabshweiki.docsreader.core.CompareSide
 import io.github.ehabshweiki.docsreader.core.EntryKind
+import io.github.ehabshweiki.docsreader.core.PathParts
 import io.github.ehabshweiki.docsreader.core.ExportLabels
 import io.github.ehabshweiki.docsreader.core.FileChange
 import io.github.ehabshweiki.docsreader.core.FileCommit
@@ -1155,13 +1156,19 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         linkMenu = LinkMenu(x, y, title, l, url, LinkAction.of(l, url, location is Location.File))
     }
 
+    /** ينسخ مساراً في المستودع [repoId] مسبوقاً باسمه، كما في أندرويد (P4.33). */
+    fun copyPath(repoId: String?, path: String) {
+        val name = repoId?.let { state.repo(it) }?.name
+        copy(if (name == null) path else PathParts.withRepo(name, path))
+    }
+
     fun linkAction(m: LinkMenu, a: LinkAction) {
         linkMenu = null
         when (a) {
             LinkAction.OPEN -> m.location?.let(::openTarget) ?: m.url?.let(::browse)
             LinkAction.NEW_TAB -> m.location?.let(::openInNewTab)
             LinkAction.COMPARE -> (m.location as? Location.File)?.let { compareWith(it.path) }
-            LinkAction.COPY_PATH -> copy(m.title)
+            LinkAction.COPY_PATH -> copyPath(m.location?.repoId, (m.location as? Location.Dir)?.path ?: (m.location as? Location.File)?.path ?: m.title)
             LinkAction.BROWSER -> m.url?.let(::browse)
             LinkAction.COPY_LINK -> m.url?.let(::copy)
         }

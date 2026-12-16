@@ -13,6 +13,8 @@ import io.github.ehabshweiki.docsreader.core.GitHubErrorKind
 import io.github.ehabshweiki.docsreader.core.GitHubException
 import io.github.ehabshweiki.docsreader.core.GitHubItem
 import io.github.ehabshweiki.docsreader.core.GitHubLinks
+import io.github.ehabshweiki.docsreader.core.RepoSite
+import io.github.ehabshweiki.docsreader.core.WebLinks
 import io.github.ehabshweiki.docsreader.core.ItemDocs
 import io.github.ehabshweiki.docsreader.core.ItemEntry
 import io.github.ehabshweiki.docsreader.core.ItemsProblem
@@ -372,15 +374,19 @@ class DesktopGitHub(private val model: DesktopModel) {
         return GitHubLinks.list(model.endpoints.loginBase, remote, k.pulls, k.closed, k.words)
     }
 
-    fun repoUrl(entry: RepoEntry): String? = entry.remote?.let { GitHubLinks.repo(model.endpoints.loginBase, it) }
+    /** صفحة المستودع على موقعه (GitHub أو GitLab أو غيرهما، P4.33). */
+    fun repoUrl(entry: RepoEntry): String? = site(entry)?.let { WebLinks.at(it, entry, Location.Dir(entry.id)) }
+
+    /** موقع المستودع على الويب، لاسم الزر وروابطه (P4.33)، بالدالة نفسها التي في أندرويد. */
+    fun site(entry: RepoEntry): RepoSite? = WebLinks.site(entry, model.endpoints)
 
     /**
-     * صفحة GitHub للموضع [loc] من المستودع [entry]: المجلد أو الملف أو المقارنة أو السجلّ (P4.28)، بالدالة
-     * نفسها التي في أندرويد. null لمستودع ليس على GitHub.
+     * صفحة الموقع للموضع [loc] من المستودع [entry]: المجلد أو الملف أو المقارنة أو السجلّ (P4.28)، بصيغة
+     * موقعه (P4.33)، بالدالة نفسها التي في أندرويد. null لمستودع بلا موقع.
      */
-    fun pageAt(entry: RepoEntry, loc: Location): String? =
-        if (!onGitHub(entry)) null
-        else GitHubLinks.at(model.endpoints.loginBase, entry, loc) { rev -> runCatching { model.repoForId(entry.id)?.parentOf(rev) }.getOrNull() }
+    fun pageAt(entry: RepoEntry, loc: Location): String? = site(entry)?.let { s ->
+        WebLinks.at(s, entry, loc) { rev -> runCatching { model.repoForId(entry.id)?.parentOf(rev) }.getOrNull() }
+    }
 
     /** ما هو معروض: الملف أو المقارنة أو الصفحة في التبويب، وإلا المجلد المفتوح في الشريط الجانبي. */
     fun pageHere(): String? {
@@ -391,8 +397,8 @@ class DesktopGitHub(private val model: DesktopModel) {
         return pageAt(selected, Location.Dir(selected.id, model.dir))
     }
 
-    /** للمعروض صفحة على GitHub (يُعرض زرّها دون قراءة git في كل رسم). */
-    fun hasPageHere(): Boolean = (model.location?.repoId?.let { model.state.repo(it) } ?: model.selected)?.let(::onGitHub) == true
+    /** موقع المعروض، إن كان له موقع: يُعرض زرّه باسمه دون قراءة git في كل رسم. */
+    fun siteHere(): RepoSite? = (model.location?.repoId?.let { model.state.repo(it) } ?: model.selected)?.let(::site)
 
     companion object {
         private val ARABIC = Locale.forLanguageTag("ar")
