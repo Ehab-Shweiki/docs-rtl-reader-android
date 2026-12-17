@@ -280,6 +280,8 @@ data class RepoEntry(
      * حساب غيره أبداً ([AccountBinding]).
      */
     val accountId: String? = null,
+    /** آخر مرة سُئل فيها موقع المستودع عن اسمه ([RepoRenames]، P4.47)؛ null: لم يُسأل بعد. */
+    val renameCheckedAt: Long? = null,
 )
 
 /** آخر نسخة قرأ المستخدم فيها ملفاً: لعرض «ما تغيّر منذ آخر قراءة». */

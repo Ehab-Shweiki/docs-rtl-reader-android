@@ -47,6 +47,7 @@ import io.github.ehabshweiki.repolens.core.HomeList
 import io.github.ehabshweiki.repolens.core.RepoEntry
 import io.github.ehabshweiki.repolens.core.RepoFolders
 import io.github.ehabshweiki.repolens.core.RepoSort
+import io.github.ehabshweiki.repolens.core.RepoRenames
 import io.github.ehabshweiki.repolens.core.RepoSorting
 import io.github.ehabshweiki.repolens.core.RepoStorage
 import io.github.ehabshweiki.repolens.core.StateStore
@@ -649,8 +650,33 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(lastFetchedAt = now, lastUpdate = record ?: it.lastUpdate) else it }) }
             // جاء في الخلفية جديد للمستودع المفتوح: قائمة مجلده من الفرع الجديد، والمعروض باقٍ كما هو حتى يُفتح
             if (unseen && record != null && selectedId == id) load()
+            // اسمه على موقعه، مرة في اليوم: إن تغيّر يتبعه (P4.47)
+            followRename(id)
             Result.success(record)
         }
+    }
+
+    /**
+     * يسأل موقع المستودع [id] عن اسمه الآن، مرة في اليوم على الأكثر، بحسابه أو بلا رمز إن لم يكن له حساب (P4.47)،
+     * كما في أندرويد. إن تغيّر صار رابطه وهويته واسمه الظاهر الجديدين، ورابط origin في نسخته، وبقي كل ما فيه.
+     */
+    private suspend fun followRename(id: String) {
+        val entry = state.repo(id) ?: return
+        val site = github.site(entry)
+        val now = System.currentTimeMillis()
+        if (!RepoRenames.due(entry, site, now) || site == null) return
+        val remote = entry.remote ?: return
+        val account = accountOf(entry)
+        val fullName = withContext(Dispatchers.IO) {
+            account?.let { a -> withAccount(a) { token -> HostApis.forAccount(a, token).fullName(remote.owner, remote.name) }?.getOrNull() }
+                ?: HostApis.anonymous(site, endpoints)?.let { RepoRenames.ask(entry, it) }
+        }
+        update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(renameCheckedAt = now) else it }) }
+        val after = fullName?.let { name -> state.repo(id)?.let { RepoRenames.follow(it, name) } } ?: return
+        withContext(Dispatchers.IO) { runCatching { repoForId(id)?.setOriginUrl(after.url) } }
+        update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(url = after.url, remote = after.remote, name = after.name) else it }) }
+        val (old, new) = RepoRenames.describe(entry, after)
+        message = "تغيّر اسم المستودع على موقعه: ${ltr(old)} صار ${ltr(new)}. تبعه رابطه واسمه، ولم يضع منه شيء."
     }
 
     /** المستودع فُتح: ما جاء في الخلفية لم يعد «جديداً»، كما في أندرويد. */

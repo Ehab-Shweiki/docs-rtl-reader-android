@@ -226,6 +226,14 @@ class GitHubApi(
      * دخول تطبيق GitHub ([viaApp]) يصل إلى ما ثُبّت عليه التطبيق فقط، فتُسأل أماكن التثبيت ثم مستودعات كل منها.
      * الرمز الملصوق يُسأل عن مستودعات صاحبه.
      */
+    /**
+     * اسم المستودع الكامل الآن («owner/name»): مستودع أُعيدت تسميته أو نُقل يحوّل GitHub طلبه إلى اسمه الجديد
+     * (P4.47).
+     */
+    fun fullName(repo: RemoteIdentity): String =
+        (call("GET", repo.apiPath).json() as? JsonObject)?.string("full_name")?.takeIf { '/' in it }
+            ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no full_name")
+
     fun reachable(viaApp: Boolean): Reachable {
         if (!viaApp) return Reachable(sorted(pages("/user/repos?sort=pushed").mapNotNull(::repoInfo)))
         val installations = pages("/user/installations", "installations").mapNotNull { o ->

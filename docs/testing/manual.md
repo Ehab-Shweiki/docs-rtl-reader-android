@@ -1258,3 +1258,12 @@ On a phone and on Windows, with two accounts or more and a public repository ([r
 | MT-609 | Choose each order, twice | Inside each group the chosen order; the groups by account name, by when the account was added, or by the repository opened last; the arrow turns them all | not run |
 | MT-610 | Untick *Group by account*, the first item of the sort menu | One list with no lines, in the chosen order; tick it again and the groups come back | not run |
 | MT-611 | From a repository's menu choose *Share repository link* (on Windows: each button of its window) | The share sheet with the repository's page on its site; on Windows the link copied, copied as `[name](link)`, or a new mail with it | not run |
+
+## A repository renamed on its site is followed (P4.47)
+
+On a phone and on Windows ([report](reports/2026-12-17-p4.47.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-612 | With this project's repository added under its old link (`…/docs-rtl-reader-android`), update it | A message: *Ehab-Shweiki/docs-rtl-reader-android is now Ehab-Shweiki/repo-lens-rtl*; the card shows `repo-lens-rtl` and the new link; its comments, notes and folder are as they were | not run |
+| MT-613 | Update it again the same day, then open *Open on GitHub* | No second question to the site and no message; the page opened is `…/repo-lens-rtl` | not run |

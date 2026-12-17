@@ -123,6 +123,14 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
         cfg.save()
     }
 
+    /** رابط origin في إعدادات النسخة: بعد أن تغيّر اسم المستودع على موقعه (P4.47)، فلا يُجلب من الاسم القديم. */
+    fun setOriginUrl(url: String) {
+        val config = repository.config
+        if (config.getString("remote", "origin", "url") == url) return
+        config.setString("remote", "origin", "url", url)
+        config.save()
+    }
+
     /**
      * يجلب آخر التغييرات ويحدّث الفروع المحلية لتطابق البعيدة تماماً (للقراءة فقط، فلا تعارضات).
      * يعيد الفروع التي تغيّرت.

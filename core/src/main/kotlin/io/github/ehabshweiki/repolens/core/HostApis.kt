@@ -28,6 +28,12 @@ interface HostApi {
 
     /** المستودعات التي يصل إليها الحساب، الأحدث تغييراً أولاً. */
     fun reachable(): Reachable
+
+    /**
+     * اسم المستودع [owner]/[name] الكامل على الموقع الآن (P4.47): المواقع الأربعة تحوّل اسماً قديماً إلى الجديد
+     * بعد إعادة التسمية أو النقل.
+     */
+    fun fullName(owner: String, name: String): String
 }
 
 /**
@@ -48,6 +54,18 @@ object HostApis {
     fun forAccount(account: HostAccount, token: String, transport: HttpTransport = UrlConnectionTransport()): HostApi =
         forSite(HostSite.of(account), token, account.email, transport, account.viaApp)
 
+    /**
+     * عميل بلا رمز لموقع المستودع [site] (P4.47)، لمستودع عام بلا حساب: لا يُرسَل إليه رمز أيّ حساب. null لموقع
+     * لا تُعرف واجهته.
+     */
+    fun anonymous(site: RepoSite, endpoints: GitHubEndpoints, transport: HttpTransport = UrlConnectionTransport()): HostApi? = when (site.kind) {
+        WebHostKind.GITHUB -> GitHubHostApi(GitHubApi("", endpoints, transport), false)
+        WebHostKind.GITLAB -> GitLabApi("${site.base}/api/v4", "", transport)
+        WebHostKind.GITEA -> GiteaApi("${site.base}/api/v1", "", transport)
+        WebHostKind.BITBUCKET -> BitbucketApi(HostSite.BITBUCKET.apiBase, "", "", transport)
+        WebHostKind.OTHER -> null
+    }
+
     /** عناوين GitHub لحساب GitHub (الحقيقي، أو الخادم الوهمي في نسخة الاختبار). */
     fun endpoints(account: HostAccount): GitHubEndpoints = endpoints(account.webBase, account.apiBase)
 
@@ -59,6 +77,8 @@ private class GitHubHostApi(private val api: GitHubApi, private val viaApp: Bool
     override fun user(): HostUser = api.user().let { HostUser(it.login, it.name, "x-access-token", it.tokenExpiresAt, it.scopes) }
 
     override fun reachable(): Reachable = api.reachable(viaApp)
+
+    override fun fullName(owner: String, name: String): String = api.fullName(RemoteIdentity("", owner, name))
 }
 
 /**
@@ -141,7 +161,11 @@ private const val MAX_PAGES = 20
 
 /** GitLab (gitlab.com أو خادم ذاتي): رمز وصول شخصي في ترويسة PRIVATE-TOKEN. */
 internal class GitLabApi(apiBase: String, token: String, transport: HttpTransport) : HostApi {
-    private val rest = RestClient(apiBase, "PRIVATE-TOKEN" to token, transport)
+    // بلا رمز: طلب عام، بلا ترويسة دخول فارغة
+    private val rest = RestClient(apiBase, token.takeIf { it.isNotBlank() }?.let { "PRIVATE-TOKEN" to it }, transport)
+
+    override fun fullName(owner: String, name: String): String =
+        rest.obj("/projects/" + enc("$owner/$name")).str("path_with_namespace") ?: throw GitHubException(GitHubErrorKind.INVALID, "No path_with_namespace")
 
     override fun user(): HostUser {
         val o = rest.obj("/user")
@@ -176,7 +200,10 @@ internal class GitLabApi(apiBase: String, token: String, transport: HttpTranspor
 
 /** Gitea وForgejo (ومنها Codeberg): الرمز في ترويسة Authorization بكلمة token. */
 internal class GiteaApi(apiBase: String, token: String, transport: HttpTransport) : HostApi {
-    private val rest = RestClient(apiBase, "Authorization" to "token $token", transport)
+    private val rest = RestClient(apiBase, token.takeIf { it.isNotBlank() }?.let { "Authorization" to "token $it" }, transport)
+
+    override fun fullName(owner: String, name: String): String =
+        rest.obj("/repos/${enc(owner)}/${enc(name)}").str("full_name") ?: throw GitHubException(GitHubErrorKind.INVALID, "No full_name")
 
     override fun user(): HostUser {
         val o = rest.obj("/user")
@@ -215,9 +242,12 @@ internal class GiteaApi(apiBase: String, token: String, transport: HttpTransport
 internal class BitbucketApi(apiBase: String, email: String, token: String, transport: HttpTransport) : HostApi {
     private val rest = RestClient(
         apiBase,
-        "Authorization" to "Basic " + Base64.getEncoder().encodeToString("$email:$token".toByteArray()),
+        token.takeIf { it.isNotBlank() }?.let { "Authorization" to "Basic " + Base64.getEncoder().encodeToString("$email:$it".toByteArray()) },
         transport,
     )
+
+    override fun fullName(owner: String, name: String): String =
+        rest.obj("/repositories/${enc(owner)}/${enc(name)}").str("full_name") ?: throw GitHubException(GitHubErrorKind.INVALID, "No full_name")
 
     override fun user(): HostUser {
         val o = rest.obj("/user")

@@ -6,6 +6,12 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.47 A repository renamed on its site is followed
+
+- **Renamed repositories followed**: after an update, once a day, the repository's site is asked for
+  its name; a renamed or moved repository takes its new link and name, its copy fetches from the new link,
+  and nothing in it is lost. GitHub, GitLab, Bitbucket, Codeberg and Gitea, both apps.
+
 ### P4.46 Repositories by account, and their link shared
 
 - **Repositories by account**: grouped by their account by default, with a coloured line and the

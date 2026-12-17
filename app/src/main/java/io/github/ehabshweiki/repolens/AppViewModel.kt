@@ -47,6 +47,7 @@ import io.github.ehabshweiki.repolens.core.GitHubItem
 import io.github.ehabshweiki.repolens.core.GitHubLinks
 import io.github.ehabshweiki.repolens.core.PathParts
 import io.github.ehabshweiki.repolens.core.RepoSite
+import io.github.ehabshweiki.repolens.core.RepoRenames
 import io.github.ehabshweiki.repolens.core.WebLinks
 import io.github.ehabshweiki.repolens.core.ItemEntry
 import io.github.ehabshweiki.repolens.core.ItemsProblem
@@ -863,6 +864,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _operations.update { it - id }
             result.onSuccess { record ->
                 updateRepo(id) { it.copy(lastFetchedAt = System.currentTimeMillis(), lastUpdate = record ?: it.lastUpdate) }
+                // اسمه على موقعه، مرة في اليوم: إن تغيّر يتبعه (P4.47)
+                viewModelScope.launch(Dispatchers.IO) { followRename(id) }
                 // التحديث يجلب أيضاً ما كُتب على GitHub من تعليقات
                 readComments(id)
                 if (record == null) {
@@ -877,6 +880,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun fetchAll() = _state.value.repos.forEach { fetch(it.id, quiet = true) }
+
+    /**
+     * يسأل موقع المستودع [id] عن اسمه الآن، مرة في اليوم على الأكثر، بحسابه أو بلا رمز إن لم يكن له حساب (P4.47).
+     * إن تغيّر اسمه أو مالكه صار رابطه وهويته واسمه الظاهر الجديدين، ورابط origin في نسخته، وبقي كل ما فيه. يُستدعى
+     * خارج الخيط الرئيسي.
+     */
+    private fun followRename(id: String) {
+        val entry = repoEntry(id) ?: return
+        val site = site(entry)
+        val now = System.currentTimeMillis()
+        if (!RepoRenames.due(entry, site, now) || site == null) return
+        val remote = entry.remote ?: return
+        val account = accountOf(entry)
+        val fullName = account?.let { a -> withAccount(a) { token -> HostApis.forAccount(a, token).fullName(remote.owner, remote.name) }?.getOrNull() }
+            ?: HostApis.anonymous(site, endpoints)?.let { RepoRenames.ask(entry, it) }
+        updateRepo(id) { it.copy(renameCheckedAt = now) }
+        val after = fullName?.let { name -> repoEntry(id)?.let { RepoRenames.follow(it, name) } } ?: return
+        runCatching { repos.get(id)?.setOriginUrl(after.url) }
+        updateRepo(id) { it.copy(url = after.url, remote = after.remote, name = after.name) }
+        val (old, new) = RepoRenames.describe(entry, after)
+        message(str(R.string.repo_renamed, old, new))
+    }
 
     // ───────── مجلدات المستودعات ─────────
 

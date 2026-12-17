@@ -3,7 +3,7 @@
 # Phase 4: polish
 
 > Status: ✅ built from 2026-12-10 to 2026-12-14 at the owner's request, and released as
-> 0.3.0, and [P4.18](#p418) - [P4.23](#p423), added after it, are published as 0.3.1 (2026-12-15); [P4.24](#p424) - [P4.36](#p436) are published as 0.3.2 (2026-12-16); [P4.37](#p437) - [P4.40](#p440), asked after 0.3.2, are published as 0.3.3 (2026-12-16); [P4.41](#p441) - [P4.46](#p446), asked after 0.3.3, are built and not published yet; phase 3 was closed on 2026-12-15 ([its exit criteria](phase-3-review.md#exit-criteria)). Every step is built to the rules of
+> 0.3.0, and [P4.18](#p418) - [P4.23](#p423), added after it, are published as 0.3.1 (2026-12-15); [P4.24](#p424) - [P4.36](#p436) are published as 0.3.2 (2026-12-16); [P4.37](#p437) - [P4.40](#p440), asked after 0.3.2, are published as 0.3.3 (2026-12-16); [P4.41](#p441) - [P4.47](#p447), asked after 0.3.3, are built and not published yet; phase 3 was closed on 2026-12-15 ([its exit criteria](phase-3-review.md#exit-criteria)). Every step is built to the rules of
 > [ADR-0007](../adr/0007-windows-desktop-is-a-target.md): the app is meant to move to
 > Windows desktop later ([phase 5](phase-5-desktop.md)).
 
@@ -57,6 +57,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 | <a id="p444"></a>**P4.44** | **The update keeps the app and its data.** After the owner's run of P4.43: Android's first application id and sideload key come back, so the next APK updates 0.3.3 in place; 0.3.3's GitHub sign-in becomes an account with its repositories; the desktop moves 0.3.3's data folder to the new one ([ADR-0014](../adr/0014-update-in-place.md)); a GitHub App sign-in no longer says it lacks the *repo* scope. Both apps | ✅ |
 | <a id="p445"></a>**P4.45** | **What changed only where it does not show is not marked.** In a comparison, a block whose source changed but whose look did not (a link's address, lines wrapped again, one emphasis mark for another) is shown as unchanged, with no mark, no dot and no stop of the arrows; a file whose every change is such says so in one line. The owner saw marks on unchanged text in a commit that changed only links. Both apps | ✅ |
 | <a id="p446"></a>**P4.46** | **Repositories by account, and their link shared.** The repositories are grouped by their account by default, at the top and inside a folder: a coloured line with the account's name between two accounts, the chosen order inside each group, and the groups in the same order (the account's name, when it was added, or the repository opened last), *Without an account* last. *Group by account* is the first item of the sort menu, with a tick, and turns it off. *Share repository link* beside *Open on …*: the share sheet on the phone; on Windows a window that copies the link, copies it as Markdown, or sends it by mail. Both apps | ✅ |
+| <a id="p447"></a>**P4.47** | **A repository renamed on its site is followed.** After an update, once a day at most, the repository's site is asked for its name now, with its account or with no token. If it was renamed or moved, its link, identity and shown name (when the name came from the link) follow, and so does the link of its copy on the device; its id, copy, comments, notes, folder and account stay. GitHub, GitLab, Bitbucket, Codeberg and Gitea. Both apps | ✅ |
 
 ## Exit criteria
 
@@ -71,6 +72,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2026-12-17 | P4.47 added and built | the owner renamed this project's repository on GitHub and asked the apps to follow such a rename with no loss and no removing and adding again |
 | 2026-12-17 | P4.46 added and built | the owner asked for the repositories of one account together by default, a line of another colour between accounts, a way to turn it off from the sort menu, and a share option beside the repository |
 | 2026-12-17 | P4.45 added and built | the owner found change marks on text that had not changed, in a commit that changed only the addresses of links |
 | 2026-12-17 | P4.44 added and built; [ADR-0014](../adr/0014-update-in-place.md) replaces two rows of ADR-0012 | the owner installed P4.43's APK and it came as a second, empty app; the owner asked that the old app be updated and kept |
@@ -114,7 +116,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-17 | P4.46 | `RepoGroups.of` and `RepoGroups.shareLink` in core, `ViewSettings.groupByAccount` (on by default, also for saved settings); the home list and the desktop sidebar grouped with an account line; *Group by account* first in the sort menu; *Share repository link* in the repository menus ([report](../testing/reports/2026-12-17-p4.46.md)) |
+| this commit | 2026-12-17 | P4.47 | `RepoRenames` (due, ask, follow) and `HostApi.fullName` for the four sites, `HostApis.anonymous` for a repository with no account, `GitRepo.setOriginUrl`, `RepoEntry.renameCheckedAt`; called after each update in both apps ([report](../testing/reports/2026-12-17-p4.47.md)) |
+| `f7a64bf` | 2026-12-17 | P4.46 | `RepoGroups.of` and `RepoGroups.shareLink` in core, `ViewSettings.groupByAccount` (on by default, also for saved settings); the home list and the desktop sidebar grouped with an account line; *Group by account* first in the sort menu; *Share repository link* in the repository menus ([report](../testing/reports/2026-12-17-p4.46.md)) |
 | `435ed05` | 2026-12-17 | P4.45 | `lookOf` in the viewer's `diff.ts` compares what a block shows (its HTML without link addresses, line numbers and ids, its spaces folded); a pair of blocks, list items or blocks inside an item that look the same becomes *unchanged* (`DiffStats.unseen`); the label `unseenOnly` in both apps ([report](../testing/reports/2026-12-17-p4.45.md)) |
 | `9a72121` | 2026-12-17 | P4.44 | `applicationId` `io.github.ehabshweiki.docsreader` and the first `app/sideload.keystore` again; `LegacyAccount` in `core` moves 0.3.3's `"account"` and its token into an account; `DesktopDirs.adoptLegacy` moves `DocsRtlReader` to `RepoLensRTL`; `lacksRepoScope` is false for a GitHub App sign-in ([ADR-0014](../adr/0014-update-in-place.md), [report](../testing/reports/2026-12-17-p4.44.md)) |
 | `5ad6681` | 2026-12-17 | P4.43 | `HostAccount`, `HostSite`, `AccountBinding` and `AccountSessions` in `core` ([ADR-0013](../adr/0013-accounts-on-several-sites.md)): accounts on GitHub, GitLab, Bitbucket, Codeberg and Gitea, several on one site, each repository bound to one account that serves it; `HostApis` (GitLab, Gitea, Bitbucket) and `GitCredentials.forAccount` send a token only to its own server; a token per account in its own encrypted file (Android Keystore, DPAPI); GitHub's features per repository's account; the accounts in Android's Settings and the desktop's account window, the account in each repository's menu and when cloning ([report](../testing/reports/2026-12-17-p4.43.md)) |

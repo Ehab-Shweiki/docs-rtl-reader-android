@@ -509,4 +509,5 @@
     <string name="group_by_account">جمع بحسب الحساب</string>
     <string name="group_no_account">بلا حساب</string>
     <string name="share_repo">مشاركة رابط المستودع</string>
+    <string name="repo_renamed">تغيّر اسم المستودع على موقعه: %1$s صار %2$s. تبعه رابطه واسمه، ولم يضع منه شيء.</string>
 </resources>
