@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-17
+
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.3.4.md](docs/releases/0.3.4.md). It carries P4.41 - P4.48,
+built after 0.3.3 (accounts on several sites, the language, repositories by account, a renamed
+repository followed, nothing marked that did not change in what is shown, the update in place of
+0.3.3), and the Windows fixes after the owner's first look (P5.10).
+
 ### P5.10 Windows fixes after the first look
 
 - **No white page** in the dark theme before a repository is added.
