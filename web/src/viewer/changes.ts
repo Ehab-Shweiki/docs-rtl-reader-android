@@ -4,7 +4,7 @@
  * حُذف كله (كتلة أو بند أو صف) تغيير واحد، وكل مجموعة أسطر متغيرة في مقارنة الشيفرة تغيير واحد.
  * ما يبدأ منها على سطر واحد موضع واحد ([groupStops]).
  */
-import { ChangeKind, ChangeMark, ChangeStop, groupStops, joinKind, nextStop, stripDots } from '../core/stops';
+import { ChangeKind, ChangeMark, ChangeStop, StripDot, groupStops, joinKind, nextStop, stopAt, stripDots } from '../core/stops';
 
 export interface ChangesHost {
   post(msg: unknown): void;
@@ -170,6 +170,8 @@ export function createChanges(content: HTMLElement, host: ChangesHost) {
   }
 
   let lastTop: number | undefined;
+  /** النقاط المرسومة الآن، لنقرة بينها. */
+  let dots: StripDot[] = [];
 
   function drawStrip(): void {
     if (!stops.length) {
@@ -181,18 +183,24 @@ export function createChanges(content: HTMLElement, host: ChangesHost) {
       strip = document.createElement('div');
       strip.id = 'change-strip';
       strip.setAttribute('aria-hidden', 'true');
+      // النقر في أي موضع من الشريط يذهب إلى أقرب تغيير إليه (P5.10)، لا على النقطة الدقيقة وحدها
       strip.addEventListener('click', (e) => {
-        const dot = (e.target as Element).closest<HTMLElement>('.cs-dot');
-        if (!dot) return;
         e.stopPropagation();
-        show(Number(dot.dataset.stop));
+        e.preventDefault();
+        const dot = (e.target as Element).closest<HTMLElement>('.cs-dot');
+        const top = strip!.getBoundingClientRect().top;
+        const i = dot ? Number(dot.dataset.stop) : stopAt(dots, e.clientY - top);
+        if (i >= 0) show(i);
       });
+      // لا يبدأ تحديد نص ولا وضع تعليق من الشريط
+      strip.addEventListener('mousedown', (e) => e.stopPropagation());
       document.body.appendChild(strip);
     }
     const height = strip.clientHeight || window.innerHeight;
     const doc = Math.max(document.documentElement.scrollHeight, 1);
     strip.textContent = '';
-    for (const d of stripDots(stops, doc, height)) {
+    dots = stripDots(stops, doc, height);
+    for (const d of dots) {
       const dot = document.createElement('div');
       dot.className = `cs-dot cs-${d.kind}${d.stop === index ? ' cs-current' : ''}`;
       dot.style.top = `${d.top}px`;

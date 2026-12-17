@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +65,7 @@ class AppFocus {
 fun ThemedContextMenus(content: @Composable () -> Unit) {
     val c = MaterialTheme.colorScheme
     CompositionLocalProvider(
-        LocalContextMenuRepresentation provides DefaultContextMenuRepresentation(c.surfaceContainer, c.onSurface, c.secondaryContainer),
+        LocalContextMenuRepresentation provides CountedContextMenus(DefaultContextMenuRepresentation(c.surfaceContainer, c.onSurface, c.secondaryContainer)),
         content = content,
     )
 }
@@ -92,8 +90,8 @@ fun PaneHandle(model: DesktopModel, panel: Panel) {
 }
 
 /**
- * قائمة الرابط الذي نُقر بالزر الأيمن في العارض، عند موضع النقر. نافذة مستقلة فوق Chromium (كبقية
- * القوائم)، وعنوانها مسار الرابط أو عنوانه.
+ * قائمة الرابط الذي نُقر بالزر الأيمن في العارض، عند موضع النقر، فوق صورة العارض ([OpenPopups]) كبقية
+ * القوائم، وعنوانها مسار الرابط أو عنوانه.
  */
 @Composable
 fun BoxScope.LinkMenuPopup(model: DesktopModel) {
@@ -101,7 +99,7 @@ fun BoxScope.LinkMenuPopup(model: DesktopModel) {
     val density = LocalDensity.current.density
     // موضع النقر من أعلى العارض وأيسره، مهما كان اتجاه الواجهة
     Box(Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset { IntOffset((m.x * density).roundToInt(), (m.y * density).roundToInt()) }.size(1.dp)) {
-        DropdownMenu(expanded = true, onDismissRequest = { model.linkMenu = null }) {
+        AppDropdownMenu(expanded = true, onDismissRequest = { model.linkMenu = null }) {
             Text(
                 m.title,
                 Modifier.widthIn(max = 360.dp).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -175,7 +173,7 @@ fun repoMenu(
 /** قائمة الاختصارات (F1)، وما تفعله الفأرة. */
 @Composable
 fun ShortcutsDialog(onClose: () -> Unit) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text(tr("تم", "Done")) } },
         title = { Text(tr("لوحة المفاتيح والفأرة", "Keyboard and mouse")) },

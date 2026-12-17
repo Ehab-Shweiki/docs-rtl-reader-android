@@ -470,7 +470,7 @@ function targetFor(a: HTMLAnchorElement): LinkTarget | undefined {
 document.addEventListener('click', (e) => {
   const el = e.target as Element;
   // شارة تعليق، أو اختيار كتلة في وضع التعليق: لا يُتبع رابط ولا يُفتح طيّ
-  if (comments.tapBadge(el) || comments.tap(el) || notes.tap(el)) {
+  if (comments.tapBadge(el) || comments.tap(el, e.ctrlKey || e.metaKey) || notes.tap(el)) {
     e.preventDefault();
     return;
   }
@@ -497,6 +497,16 @@ document.addEventListener('click', (e) => {
   }
   // Ctrl+نقرة (أو ⌘ في ماك): في تبويب جديد، كالمتصفح (يقرؤه سطح المكتب)
   post({ type: 'link', target: t, newTab: e.ctrlKey || e.metaKey });
+});
+
+// زرّا الفأرة الجانبيان (4 و5): رجوع وتقدّم في التبويب، كالمتصفح (P5.10). Chromium لا يرجع في صفحة العارض نفسها
+document.addEventListener('mousedown', (e) => {
+  if (e.button === 3 || e.button === 4) e.preventDefault();
+});
+document.addEventListener('mouseup', (e) => {
+  if (e.button !== 3 && e.button !== 4) return;
+  e.preventDefault();
+  post({ type: 'history', delta: e.button === 3 ? -1 : 1 });
 });
 
 // نقرة الزر الأوسط على رابط: في تبويب جديد، كالمتصفح
@@ -628,8 +638,29 @@ async function exportPage(id: number, req: ExportRequest): Promise<void> {
   }
 }
 
+/**
+ * لا ملف معروض (سطح المكتب قبل إضافة مستودع أو اختيار ملف، P5.10): خلفية السمة المختارة ونصّ [text] في الوسط، بدل
+ * صفحة بيضاء في الوضع الداكن. العارض نافذة أصلية فوق الواجهة، فلا يظهر نصّ يُرسم تحته.
+ */
+function placeholder(text: string, theme?: string): void {
+  shownDoc = '';
+  changes.reset();
+  finder.clear();
+  comments.reset();
+  notes.reset();
+  document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+  document.body.dataset.kind = 'empty';
+  content.textContent = '';
+  const p = document.createElement('div');
+  p.className = 'placeholder';
+  p.dir = 'auto';
+  p.textContent = text;
+  content.appendChild(p);
+}
+
 const api = {
   open,
+  placeholder,
   exportPage,
   find: (q: FindQuery, near?: number, scroll?: boolean) => finder.find(q, near, scroll ?? true),
   findStep: (delta: number) => finder.step(delta),

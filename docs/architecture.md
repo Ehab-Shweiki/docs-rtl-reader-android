@@ -224,7 +224,13 @@ note's state (`same`, `changed`, `removed`, `gone`), sent back as `noteStates`. 
 `NoteSelection`, make a new note with `Note.create` and build the list for `setNotes` with
 `NotePlacement.viewerList`, all in `core`. The desktop writes a note in a pane beside the viewer: on
 Windows Chromium is drawn in a native window, so nothing is drawn over the page, and the window's
-menus and dialogs open as windows of their own (`compose.layers.type=WINDOW`).
+menus and dialogs are drawn on the window's own canvas. While one is open (`OpenPopups`, counted by
+`AppDropdownMenu`, `AppAlertDialog` and the context menus) the viewer is replaced by a picture of
+itself taken from the screen, and Chromium is hidden and moved out of the window
+(`rememberFrozenViewer`): Compose clears the place of a Swing component after everything else is
+drawn, so nothing drawn there could show while it stays. A popup as a window of its own
+(`compose.layers.type=WINDOW`) was tried first; Compose 1.9 makes it a transparent window the size of
+the app's window, which covered it on Windows (P5.10).
 
 **Send a comment.** *Send* marks the comment `queued` and starts the queue (`CommentQueue`, in
 `core` for both apps; review comments on one branch and commit go as one review): one

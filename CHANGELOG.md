@@ -6,6 +6,18 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.10 Windows fixes after the first look
+
+- **No white page** in the dark theme before a repository is added.
+- **A clone cancelled at once**, and network operations give up after 90 s with no data.
+- **The tray menu readable**, in the chosen language; **the app's own notice**, right to left in Arabic.
+- **The installer asks about its shortcuts** on the desktop and in the Start menu.
+- **Ctrl adds** several elements to a comment, or phrases to a note.
+- **Menus and dialogs over the page** without hiding the window.
+- **The mouse's back and forward buttons**, a **middle click** closes a tab, a click on the **strip of
+  changes** goes to the change.
+- **The viewer's bar**: the path once, the actions wrapped instead of cut.
+
 ### P4.48 A choice of language
 
 - **Language**: *Settings*, *Language*: English or Arabic (and *As the device* on Android), applied

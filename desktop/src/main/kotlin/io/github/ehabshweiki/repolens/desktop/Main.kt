@@ -1,10 +1,16 @@
 package io.github.ehabshweiki.repolens.desktop
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,6 +24,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,11 +103,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Notification
-import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.isTraySupported
-import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import io.github.ehabshweiki.repolens.core.AccountBinding
@@ -123,19 +130,7 @@ import kotlin.system.exitProcess
 
 const val APP_TITLE = "RepoLens RTL"
 
-/** خاصية Compose التي تختار أين تُرسم القوائم والنوافذ المنبثقة. */
-const val LAYERS_PROPERTY = "compose.layers.type"
-
-/**
- * القوائم والنوافذ المنبثقة (الإعدادات، والتصدير، وقائمة الملاحظات) نوافذ مستقلة فوق العارض: في ويندوز
- * يُرسم Chromium في نافذة أصلية تغطي ما يُرسم على لوحة Compose نفسها. قيمة مَن يشغّل التطبيق (-D) تبقى.
- */
-fun popupsAboveTheBrowser() {
-    if (System.getProperty(LAYERS_PROPERTY).isNullOrBlank()) System.setProperty(LAYERS_PROPERTY, "WINDOW")
-}
-
 fun main(args: Array<String>) {
-    popupsAboveTheBrowser()
     val base = DesktopDirs.current()
     // بيانات 0.3.3 في مجلدها القديم تنتقل إلى الجديد قبل أن يُقرأ شيء (P4.44)
     DesktopDirs.adoptLegacy(DesktopDirs.legacyDir(System.getProperty("os.name"), System.getenv(), System.getProperty("user.home")), base)
@@ -148,7 +143,6 @@ fun main(args: Array<String>) {
         val model = remember { DesktopModel(base) }
         val viewer = remember { ChromiumViewer(cef, model) }
         val scope = rememberCoroutineScope()
-        val tray = rememberTrayState()
         val icon = rememberAppIcon()
         var visible by remember { mutableStateOf(true) }
         // أُخبر بالبقاء في منطقة الإشعارات مرة في كل تشغيل
@@ -165,28 +159,30 @@ fun main(args: Array<String>) {
             visible = true
             scope.launch { model.background.openNotice() }
         }
+        // إشعار التطبيق: نافذته الصغيرة فوق منطقة الإشعارات، بلغة الواجهة واتجاهها (P5.10)
+        var notice by remember { mutableStateOf<AppNotice?>(null) }
+        val darkNow = darkFor(model.state.settings.theme)
+        notice?.let { n -> NoticeWindow(n, darkNow) { if (notice === n) notice = null } }
         if (inTray || !visible) {
-            Tray(
+            AppTray(
                 icon = icon,
-                state = tray,
                 tooltip = APP_TITLE,
-                // نقرة مزدوجة على الأيقونة، أو نقرة على الإشعار: النافذة، وما تغيّر
+                items = listOf(
+                    TrayItem(tr("فتح النافذة", "Open window")) { visible = true },
+                    TrayItem(tr("التحديث الآن", "Update now"), enabled = !model.background.checking) {
+                        scope.launch { model.background.check(force = true)?.let { notice = AppNotice(DesktopBackground.title(it), DesktopBackground.text(it)) { show() } } }
+                    },
+                    TrayItem(tr("خروج", "Quit"), separatorBefore = true) { quit() },
+                ),
+                // نقرة مزدوجة على الأيقونة: النافذة، وما تغيّر
                 onAction = { show() },
-                menu = {
-                    Item(tr("فتح النافذة", "Open window"), onClick = { visible = true })
-                    Item(tr("التحديث الآن", "Update now"), enabled = !model.background.checking, onClick = {
-                        scope.launch { model.background.check(force = true)?.let { tray.sendNotification(Notification(DesktopBackground.title(it), DesktopBackground.text(it))) } }
-                    })
-                    Separator()
-                    Item(tr("خروج", "Quit"), onClick = quit)
-                },
             )
         }
         // الفحص في موعده ما دام التطبيق يعمل؛ يبدأ من جديد إذا تغيّر الإعداد
         LaunchedEffect(background) {
-            model.background.run(background) { notice ->
-                if (inTray) tray.sendNotification(Notification(DesktopBackground.title(notice), DesktopBackground.text(notice)))
-                model.say(DesktopBackground.title(notice), tr("عرض", "View")) { scope.launch { model.background.openNotice() } }
+            model.background.run(background) { n ->
+                if (inTray) notice = AppNotice(DesktopBackground.title(n), DesktopBackground.text(n)) { show() }
+                model.say(DesktopBackground.title(n), tr("عرض", "View")) { scope.launch { model.background.openNotice() } }
             }
         }
         val windowState = rememberWindowState(
@@ -199,7 +195,7 @@ fun main(args: Array<String>) {
                     visible = false
                     if (!toldTray) {
                         toldTray = true
-                        tray.sendNotification(Notification(APP_TITLE, tr("باقٍ في منطقة الإشعارات ليفحص المستودعات في موعدها. «خروج» من قائمة أيقونته يغلقه.", "Still running in the notification area to check repositories on schedule. Choose “Quit” from its icon menu to close it.")))
+                        notice = AppNotice(APP_TITLE, tr("باقٍ في منطقة الإشعارات ليفحص المستودعات في موعدها. «خروج» من قائمة أيقونته يغلقه.", "Still running in the notification area to check repositories on schedule. Choose “Quit” from its icon menu to close it.")) { visible = true }
                     }
                 } else {
                     quit()
@@ -251,6 +247,7 @@ fun DesktopTheme(dark: Boolean, content: @Composable () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     val scope = rememberCoroutineScope()
@@ -283,10 +280,18 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         }
         if (spec == null) {
             viewer.ui.error = tr("الملف غير موجود في هذه النسخة.", "This file doesn't exist in this version.")
+            viewer.placeholder(viewer.ui.error.orEmpty(), dark)
             return@LaunchedEffect
         }
         viewer.show(spec.key, spec.json)
         model.shown(spec)
+    }
+    // لا ملف معروض: الإرشاد في صفحة العارض نفسها، بخلفية السمة (نصّ يُرسم تحت العارض لا يظهر على ويندوز)
+    val empty = model.location == null
+    val noRepos = model.state.repos.isEmpty()
+    LaunchedEffect(empty, noRepos, dark, Lang.english) {
+        viewer.dark = dark
+        if (empty) viewer.placeholder(if (noRepos) tr("أضف مستودعاً برابطه في الأعلى، ثم اختر ملفاً.", "Add a repository by its link above, then choose a file.") else tr("اختر ملفاً من القائمة.", "Choose a file from the list."), dark)
     }
     // سطر من البحث في النص يُفتح والبحث فيه جارٍ: شريط البحث يظهر بالاستعلام نفسه
     LaunchedEffect(model.location) {
@@ -352,6 +357,11 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         allNotesOpen = false
         viewer.holdNoteSelection(key)
     }
+    // Ctrl مع تحديد عبارة: تُضاف إلى الملاحظة التي تُكتب، كزرّ «إضافة العبارة»
+    LaunchedEffect(viewer.ui.noteAdd) {
+        val sel = viewer.ui.noteSelection ?: return@LaunchedEffect
+        if (viewer.ui.noteAdd > 0 && model.noteDraft != null) model.addNotePhrase(sel)?.let(viewer::holdNoteSelection)
+    }
     fun toggleComment() {
         val on = !viewer.ui.commentMode
         if (on) {
@@ -406,7 +416,14 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         onDispose { viewer.onShortcut = null }
     }
     DesktopTheme(dark) { ThemedContextMenus {
-        Column(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        Column(Modifier.fillMaxSize().onPointerEvent(PointerEventType.Release) { e ->
+            // زرّا الفأرة الجانبيان (P5.10): رجوع وتقدّم في كل الواجهة، وفي العارض برسالة منه
+            when (e.button) {
+                PointerButton.Back -> model.back()
+                PointerButton.Forward -> model.forward()
+                else -> {}
+            }
+        }.onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             val s = Shortcuts.of(e.key.nativeKeyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed) ?: return@onPreviewKeyEvent false
             perform(s)
@@ -507,16 +524,15 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                         FindBar(viewer, model.state.settings.searchOptions) { o -> model.updateSettings { it.copy(searchOptions = o) } }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        // العارض مكوّن AWT من Chromium، يُضمَّن كما هو
-                        SwingPanel(factory = { viewer.component }, modifier = Modifier.fillMaxSize())
-                        if (model.location == null) {
-                            Text(
-                                if (model.state.repos.isEmpty()) tr("أضف مستودعاً برابطه في الأعلى، ثم اختر ملفاً.", "Add a repository by its link above, then choose a file.") else tr("اختر ملفاً من القائمة.", "Choose a file from the list."),
-                                Modifier.align(Alignment.Center),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                        viewer.ui.error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
+                        // قائمة أو نافذة حوار مفتوحة: صورة العارض مكانه، فتظهر فوقها (P5.10)
+                        val frozen = rememberFrozenViewer(viewer.component, OpenPopups.count > 0)
+                        // العارض مكوّن AWT من Chromium، يُضمَّن كما هو. Compose يمسح مكانه بعد رسم كل شيء، فمع الصورة
+                        // يُزاح خارج النافذة بحجمه نفسه (لا يُعاد ترتيب الصفحة) ليظهر ما فوقه
+                        SwingPanel(
+                            factory = { viewer.component },
+                            modifier = Modifier.fillMaxSize().then(if (frozen != null) Modifier.offset { OUT_OF_SIGHT } else Modifier),
+                        )
+                        frozen?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                         // النقر الأيمن على رابط في العارض: قائمة أفعاله عند موضع النقر
                         LinkMenuPopup(model)
                     }
@@ -731,9 +747,11 @@ internal val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(Zon
 fun formatTime(seconds: Long): String = DATE.format(Instant.ofEpochSecond(seconds))
 
 /**
- * ما فوق العارض: الرجوع والتقدّم، وما يُعرض، وأعداد التغييرات، ثم أفعال الملف أو المقارنة. حين يضيق
- * العارض (لوحة السجلّ أو الملاحظات بجانبه، أو نافذة صغيرة) تنزل الأفعال إلى صف ثانٍ، فيبقى اسم الملف ظاهراً.
+ * ما فوق العارض: الرجوع والتقدّم، ومسار المعروض (اسم الملف مرة واحدة) وتحته نسخته أو ما يُقارن به، ثم أعداد
+ * التغييرات وأفعال الملف أو المقارنة. الأفعال تلتفّ إلى سطر آخر ولا تُقصّ عند الحافة (P5.10)؛ وحين يضيق العارض
+ * (لوحة السجلّ أو الملاحظات بجانبه، أو نافذة صغيرة) تنزل كلها تحت المسار.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ViewerBar(
     model: DesktopModel,
@@ -758,13 +776,9 @@ private fun ViewerBar(
         value = (loc as? Location.Diff)?.let { d -> withContext(Dispatchers.IO) { model.compareSides(d) } } ?: (null to null)
     }
     val describable = !(loc is Location.File && loc.local)
-    val title = when (loc) {
-        is Location.File -> loc.path
-        is Location.Diff -> loc.path
-        else -> ""
-    }
     val sub = when (loc) {
-        is Location.File -> if (loc.local) DesktopModel.LOCAL_BADGE else loc.rev?.let { tr("نسخة ${it.take(7)}", "Version ${it.take(7)}") }
+        // الملف المحلي: شارته في المسار نفسه
+        is Location.File -> if (loc.local) null else loc.rev?.let { tr("نسخة ${it.take(7)}", "Version ${it.take(7)}") }
         is Location.Diff -> tr("مقارنة مع: ", "Compared with: ") + (loc.baseLabel ?: loc.baseRev?.take(7) ?: tr("لا أصل (ملف جديد)", "No base (new file)"))
         else -> null
     }
@@ -776,8 +790,9 @@ private fun ViewerBar(
         // نقرة على العنوان تصف المعروض: الـ commit، أو المقارنة بين نسختين بمداها وجهتيها (P4.38)
         val click = if (describable) Modifier.clickable { scope.launch { model.describeHere() } }.pointerHoverIcon(PointerIcon.Hand) else Modifier
         Column(modifier.then(click).padding(horizontal = 4.dp)) {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(textDirection = directionOf(title)))
-            sub?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // المسار: نقرة على جزء تفتح مجلده، ونقرة يمنى تنسخ المسار حتى هناك (P5.9)
+            PathBar(model, Modifier.padding(vertical = 2.dp))
+            sub?.let { Text(it, Modifier.padding(horizontal = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
     val actions: @Composable () -> Unit = {
@@ -843,12 +858,16 @@ private fun ViewerBar(
             IconButton(onClick = { model.github.pageHere()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr("فتح على ${site.name} (Ctrl+Shift+G)", "Open on ${site.name} (Ctrl+Shift+G)")) }
         }
     }
+    val actionRow: @Composable (Modifier) -> Unit = { modifier ->
+        FlowRow(modifier, horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) { actions() }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= VIEWER_BAR_ONE_ROW) {
+        val width = maxWidth
+        if (width >= VIEWER_BAR_ONE_ROW) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 nav()
-                heading(Modifier.weight(1f))
-                actions()
+                heading(Modifier.widthIn(max = width / 3))
+                actionRow(Modifier.weight(1f))
             }
         } else {
             Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -856,16 +875,10 @@ private fun ViewerBar(
                     nav()
                     heading(Modifier.weight(1f))
                 }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { actions() }
+                actionRow(Modifier.fillMaxWidth())
             }
         }
     }
-    // المسار: نقرة على جزء تفتح مجلده، ونقرة يمنى تنسخ المسار حتى هناك (P5.9)
-    PathBar(model)
     HorizontalDivider()
 }
 

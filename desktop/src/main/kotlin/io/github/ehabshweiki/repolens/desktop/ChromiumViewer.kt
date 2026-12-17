@@ -38,6 +38,7 @@ import org.cef.handler.CefContextMenuHandlerAdapter
 import org.cef.handler.CefKeyboardHandler
 import org.cef.handler.CefKeyboardHandlerAdapter
 import org.cef.handler.CefMessageRouterHandlerAdapter
+import org.cef.handler.CefRequestHandler
 import org.cef.handler.CefRequestHandlerAdapter
 import org.cef.handler.CefResourceHandler
 import org.cef.handler.CefResourceHandlerAdapter
@@ -196,6 +197,8 @@ class ViewerUi {
 
     /** العبارة المحدَّدة الآن في المعروض (رسالة noteSelect)؛ عليها تُكتب ملاحظة سريعة. */
     var noteSelection by mutableStateOf<NoteSelection?>(null)
+    /** عبارة حُدّدت وCtrl مضغوط (P5.10): تُضاف إلى الملاحظة التي تُكتب. يزيد مع كل طلب. */
+    var noteAdd by mutableStateOf(0)
     /** ملاحظات العبارة أو الشارة التي نُقرت في العارض: تفتح لوحة الملاحظات بها. */
     var tappedNotes by mutableStateOf<List<String>>(emptyList())
     /** حال كل ملاحظة كما وجدها العارض (same وchanged وremoved وgone)، وحال كل عبارة منها بترتيبها. */
@@ -325,6 +328,11 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
     private val browser: CefBrowser
     private var ready = false
     private var pending: String? = null
+    /** آخر عرض أُرسل إلى الصفحة (ملف أو مقارنة أو نصّ «لا ملف»)، ليُعاد إن حُمّلت الصفحة من جديد. */
+    private var lastShown: String? = null
+    /** السمة داكنة: الصفحة تُحمَّل بخلفيتها، فلا تومض بيضاء قبل أول رسم (P5.10). */
+    @Volatile
+    var dark = false
     /** رقم آخر طلب عُرض: رسالة «rendered» تحمله، وما يحمل رقماً أقدم جواب لطلب سابق. */
     var token = 0
         private set
@@ -349,6 +357,14 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 if (!request.url.startsWith("$ORIGIN/")) return null
                 return object : CefResourceRequestHandlerAdapter() {
                     override fun getResourceHandler(browser: CefBrowser?, frame: CefFrame?, request: CefRequest): CefResourceHandler = serve(request.url)
+                }
+            }
+
+            // توقفت عملية رسم الصفحة (ذاكرة، أو خطأ في Chromium): تُحمَّل من جديد، و«ready» يعيد ما كان معروضاً
+            override fun onRenderProcessTerminated(browser: CefBrowser, status: CefRequestHandler.TerminationStatus, errorCode: Int, errorString: String?) {
+                SwingUtilities.invokeLater {
+                    ready = false
+                    browser.reload()
                 }
             }
 
@@ -399,6 +415,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 // جسر سطح المكتب قبل العارض: يعرّف window.Bridge قبل أول رسالة («ready»)
                 val html = javaClass.classLoader.getResource("web/viewer.html")?.readText()
                     ?.replace("<script src=\"viewer.js\"></script>", "<script src=\"bridge.js\"></script>\n<script src=\"viewer.js\"></script>")
+                    ?.replace("<html>", if (dark) "<html data-theme=\"dark\">" else "<html>")
                 if (html == null) notFound() else Bytes(200, "text/html", html.toByteArray(), emptyMap())
             }
             path.startsWith("/assets/web/") && ".." !in path -> resource("web/" + path.removePrefix("/assets/web/"), path)
@@ -471,9 +488,11 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         val type = msg["type"]?.jsonPrimitive?.contentOrNull
         val sameToken = msg["token"]?.jsonPrimitive?.intOrNull == token
         when (type) {
+            // «ready» يصل مع كل تحميل للصفحة، وقد تُحمَّل من جديد (توقف عملية الرسم أو إعادة إنشاء النافذة الأصلية):
+            // يُعاد آخر ما عُرض فيها، وإلا بقيت فارغة إذ لا يُعرض المفتاح نفسه مرتين (P5.10)
             "ready" -> {
                 ready = true
-                pending?.let { run(it) }
+                (pending ?: lastShown)?.let { run(it) }
                 pending = null
             }
             "rendered" -> if (sameToken) {
@@ -503,6 +522,8 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 ui.changeIndex = msg["index"]?.jsonPrimitive?.intOrNull ?: -1
                 ui.changeTotal = msg["total"]?.jsonPrimitive?.intOrNull ?: 0
             }
+            // زرّا الفأرة الجانبيان في العارض (P5.10): رجوع وتقدّم كما في الواجهة
+            "history" -> onShortcut?.invoke(if ((msg["delta"]?.jsonPrimitive?.intOrNull ?: 0) < 0) Shortcut.BACK else Shortcut.FORWARD)
             "findOpen" -> ui.findOpen = true
             "findClose" -> ui.findOpen = false
             "found" -> {
@@ -523,7 +544,10 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
             "exportError" -> msg["id"]?.jsonPrimitive?.intOrNull?.let { id ->
                 exports.remove(id)?.done?.invoke(null, msg["message"]?.jsonPrimitive?.contentOrNull)
             }
-            "noteSelect" -> ui.noteSelection = NoteSelection.of(msg)
+            "noteSelect" -> {
+                ui.noteSelection = NoteSelection.of(msg)
+                if (ui.noteSelection != null && msg["add"]?.jsonPrimitive?.booleanOrNull == true) ui.noteAdd++
+            }
             "notes" -> {
                 ui.tappedNotes = (msg["ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.ifEmpty { null } }
                 // لوحة واحدة بجانب العارض: الملاحظات تغلق تعليقات ما نُقر قبلها
@@ -562,6 +586,25 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         host.onMessage(msg)
     }
 
+    /**
+     * لا ملف معروض (P5.10): الصفحة بخلفية السمة ونصّ [text] في وسطها. العارض نافذة أصلية فوق الواجهة على ويندوز،
+     * فنصّ يُرسم تحته لا يظهر، وصفحته الفارغة بيضاء في الوضع الداكن. والعرض التالي يُرسم ولو كان بالمفتاح نفسه.
+     */
+    fun placeholder(text: String, dark: Boolean) {
+        this.dark = dark
+        shownKey = null
+        token++
+        ui.loading = false
+        ui.stats = null
+        ui.changeIndex = -1
+        ui.changeTotal = 0
+        ui.resetNotes()
+        ui.resetComments()
+        val js = "window.viewer && window.viewer.placeholder(${JsonPrimitive(text)}, ${JsonPrimitive(if (dark) "dark" else "light")})"
+        lastShown = js
+        if (ready) run(js) else pending = js
+    }
+
     /** يعرض طلباً إن اختلف مفتاحه عمّا هو معروض. */
     fun show(key: String, request: JsonObject, force: Boolean = false) {
         if (!force && key == shownKey) return
@@ -576,6 +619,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         ui.resetNotes()
         ui.resetComments()
         val js = "window.viewer && window.viewer.open($req)"
+        lastShown = js
         if (ready) run(js) else pending = js
     }
 

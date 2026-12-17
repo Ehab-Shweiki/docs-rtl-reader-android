@@ -25,9 +25,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,7 +96,7 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
             Text(tr("المستودعات", "Repositories"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             IconButton(onClick = { sortOpen = true }) {
                 Icon(Icons.AutoMirrored.Filled.Sort, tr("ترتيب المستودعات", "Sort repositories"))
-                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                AppDropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
                     // أولاً: جمع المستودعات بحسابها (P4.46)، ثم الترتيبات
                     DropdownMenuItem(
                         text = { Text(tr("جمع بحسب الحساب", "Group by account")) },
@@ -230,7 +228,7 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
     }
     branchFor?.let { r -> BranchDialog(model, r) { branchFor = null } }
     removing?.let { f ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { removing = null },
             confirmButton = { TextButton(onClick = { model.deleteFolder(f.id); removing = null }) { Text(tr("إزالة", "Remove")) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("إلغاء", "Cancel")) } },
@@ -270,7 +268,7 @@ private fun AccountHeader(account: HostAccount?, indent: Boolean) {
 @Composable
 fun ShareRepoDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> Unit) {
     val link = model.shareLink(entry)
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         title = { Text(tr("مشاركة رابط «${entry.name}»", "Share link to “${entry.name}”")) },
         text = {
@@ -359,7 +357,7 @@ private fun NameDialog(title: String, initial: String, confirm: String, onDone: 
         }
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = submit, enabled = name.isNotBlank()) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },
@@ -389,7 +387,7 @@ private fun NameDialog(title: String, initial: String, confirm: String, onDone: 
 @Composable
 private fun BranchDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> Unit) {
     val branches = remember(entry.id) { model.branchesOf(entry.id) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text(tr("إغلاق", "Close")) } },
         title = { Text(tr("فرع ${entry.name}", "Branch of ${entry.name}")) },
@@ -459,7 +457,7 @@ fun CloneDialog(
             onClose()
         }
     }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = submit, enabled = url.isNotBlank() && !undecided) { Text(tr("استنساخ", "Clone")) } },
         dismissButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },

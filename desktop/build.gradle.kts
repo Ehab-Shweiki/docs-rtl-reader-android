@@ -123,6 +123,12 @@ compose.desktop {
     }
 }
 
+// المثبّت يسأل عن الاختصارين (P5.10): على سطح المكتب وفي قائمة ابدأ، مختارَين من قبل. لا خيار له في Compose،
+// فيُمرَّر إلى jpackage كما هو؛ ولـ MSI وحده (صورة التطبيق لا تقبله). والتثبيت بلا أسئلة يضعهما كما كان.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    if (targetFormat == TargetFormat.Msi) freeArgs.add("--win-shortcut-prompt")
+}
+
 // فحص آلي: يفتح الملف في العارض ويكتب ما أبلغ به العارض (وصورة النافذة إن طُلبت) ثم يخرج.
 //   ./gradlew :desktop:smoke -Pargs="<git-dir-or-url> <path> [out.png]"
 tasks.register<JavaExec>("smoke") {

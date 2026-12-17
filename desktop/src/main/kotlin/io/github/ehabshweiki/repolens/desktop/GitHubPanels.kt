@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddComment
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -119,7 +118,7 @@ fun AccountDialog(model: DesktopModel, onClose: () -> Unit) {
         gh.cancelSignIn()
         onClose()
     }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = close,
         confirmButton = { TextButton(onClick = close) { Text(tr("إغلاق", "Close")) } },
         title = { Text(tr("الحسابات", "Accounts")) },
@@ -251,7 +250,7 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
     }
     removing?.let { a ->
         val used = model.state.repos.count { it.accountId == a.id }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { removing = null },
             confirmButton = { TextButton(onClick = { scope.launch { gh.removeAccount(a.id) }; removing = null }) { Text(tr("إزالة", "Remove"), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("إلغاء", "Cancel")) } },
@@ -416,7 +415,7 @@ private fun AddAccountForm(model: DesktopModel, preset: HostAccount?, job: Job?,
 fun RepoAccountDialog(model: DesktopModel, entry: RepoEntry, onAddAccount: () -> Unit, onClose: () -> Unit) {
     val candidates = AccountBinding.candidates(model.state.accounts, entry.url)
     var chosen by remember(entry.id) { mutableStateOf(AccountBinding.of(model.state.accounts, entry)?.id) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         title = { Text(tr("حساب ${entry.name}", "Account for ${entry.name}")) },
         text = {

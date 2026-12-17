@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
@@ -39,7 +38,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +50,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -107,7 +108,8 @@ fun ctrlPressed(): () -> Boolean {
     return { info.keyboardModifiers.isCtrlPressed }
 }
 
-/** شريط التبويبات فوق العارض: نقرة تعرض التبويب، و× تغلقه، و+ تفتح المعروض في تبويب جديد. */
+/** شريط التبويبات فوق العارض: نقرة تعرض التبويب، و× أو الزر الأوسط تغلقه، و+ تفتح المعروض في تبويب جديد. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TabStrip(model: DesktopModel) {
     val ws = model.workspace
@@ -130,6 +132,8 @@ fun TabStrip(model: DesktopModel) {
             Row(
                 Modifier
                     .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                    // زرّ الفأرة الأوسط يغلق التبويب (P5.10)، كما في المتصفحات
+                    .onPointerEvent(PointerEventType.Release) { e -> if (e.button == PointerButton.Tertiary) model.closeTab(t.id) }
                     .clickable { model.activateTab(t.id) }
                     .padding(start = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -388,7 +392,7 @@ fun SettingsDialog(
     onShortcuts: () -> Unit,
     onClose: () -> Unit,
 ) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text(tr("تم", "Done")) } },
         title = { Text(tr("الإعدادات", "Settings")) },
@@ -496,7 +500,7 @@ fun LayoutMenu(model: DesktopModel) {
     val s = model.state.settings
     Box {
         TextButton(onClick = { open = true }) { Text(tr("شكل المقارنة", "Comparison layout"), maxLines = 1, softWrap = false) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for ((value, label) in DIFF_LAYOUTS) {
                 DropdownMenuItem(
                     text = { Text(label) },
@@ -526,7 +530,7 @@ fun LayoutMenu(model: DesktopModel) {
  */
 @Composable
 fun DetailsDialog(details: Details, onClose: () -> Unit) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text(tr("إغلاق", "Close")) } },
         dismissButton = {

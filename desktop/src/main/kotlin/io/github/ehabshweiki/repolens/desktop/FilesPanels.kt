@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -173,7 +172,7 @@ fun LocalEntryRow(model: DesktopModel, e: LocalEntry) {
     }
     }
     if (ask) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { ask = false },
             title = { Text(tr("حذف الملف المحلي", "Delete local file")) },
             text = { Text(tr("يُحذف «${e.name}» من هذا الجهاز. ليس في git، فلا يعود بتحديث.", "“${e.name}” will be deleted from this device. It isn't in git, so an update won't bring it back.")) },
@@ -211,7 +210,7 @@ fun ExportDialog(model: DesktopModel, viewer: ChromiumViewer, onClose: () -> Uni
     var layout by remember { mutableStateOf(viewer.ui.layout) }
     var details by remember { mutableStateOf(false) }
     val diff = model.location is Location.Diff
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         title = { Text(tr("تصدير صفحة HTML", "Export HTML page")) },
         text = {

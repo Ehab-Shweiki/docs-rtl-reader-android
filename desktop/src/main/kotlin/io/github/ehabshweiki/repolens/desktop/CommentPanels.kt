@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -668,7 +667,7 @@ fun CommentsPane(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Modif
                     }
                     Box {
                         IconButton(onClick = { menuFor = c.id }, enabled = !busy) { Icon(Icons.Filled.MoreVert, tr("المزيد", "More")) }
-                        DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }) {
+                        AppDropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }) {
                             val sent = c.sent
                             if (sent != null) {
                                 DropdownMenuItem(text = { Text(tr("فتح على GitHub", "Open on GitHub")) }, onClick = { menuFor = null; model.browse(sent.url) })

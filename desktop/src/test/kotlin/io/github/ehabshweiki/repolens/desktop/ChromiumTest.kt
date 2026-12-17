@@ -57,18 +57,15 @@ class ChromiumTest {
     }
 
     @Test
-    fun popupsAreWindowsAboveTheBrowserUnlessChosenOtherwise() {
-        val old = System.getProperty(LAYERS_PROPERTY)
-        try {
-            System.clearProperty(LAYERS_PROPERTY)
-            popupsAboveTheBrowser()
-            assertEquals("WINDOW", System.getProperty(LAYERS_PROPERTY))
-            // من يشغّله بـ -Dcompose.layers.type يبقى خياره
-            System.setProperty(LAYERS_PROPERTY, "COMPONENT")
-            popupsAboveTheBrowser()
-            assertEquals("COMPONENT", System.getProperty(LAYERS_PROPERTY))
-        } finally {
-            if (old == null) System.clearProperty(LAYERS_PROPERTY) else System.setProperty(LAYERS_PROPERTY, old)
-        }
+    fun openPopupsAreCountedAndNeverBelowZero() {
+        val before = OpenPopups.count
+        OpenPopups.opened()
+        OpenPopups.opened()
+        assertEquals(before + 2, OpenPopups.count)
+        OpenPopups.closed()
+        OpenPopups.closed()
+        assertEquals(before, OpenPopups.count)
+        repeat(before + 1) { OpenPopups.closed() }
+        assertEquals(0, OpenPopups.count)
     }
 }

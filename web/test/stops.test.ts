@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChangeMark, groupStops, nextStop, stripDots } from '../src/core/stops';
+import { ChangeMark, groupStops, nextStop, stopAt, stripDots } from '../src/core/stops';
 
 const m = (index: number, top: number, kind: ChangeMark['kind'], bottom = top + 20): ChangeMark => ({ index, top, bottom, kind });
 
@@ -46,4 +46,19 @@ test('each stop is a dot in its place along the strip, at least a few pixels tal
   const close = groupStops([m(0, 1000, 'add'), m(1, 1010, 'add'), m(2, 1020, 'del')]);
   assert.deepEqual(stripDots(close, 100000, 500).map((d) => [d.kind, d.stop]), [['add', 0], ['del', 2]]);
   assert.deepEqual(stripDots([], 1000, 500), []);
+});
+
+test('a click anywhere on the strip goes to the nearest change (P5.10)', () => {
+  const dots = [
+    { top: 10, height: 3, kind: 'add' as const, stop: 0 },
+    { top: 100, height: 20, kind: 'mod' as const, stop: 1 },
+    { top: 300, height: 3, kind: 'del' as const, stop: 2 },
+  ];
+  assert.equal(stopAt(dots, 0), 0);
+  assert.equal(stopAt(dots, 50), 0);
+  assert.equal(stopAt(dots, 110), 1);
+  assert.equal(stopAt(dots, 200), 1);
+  assert.equal(stopAt(dots, 250), 2);
+  assert.equal(stopAt(dots, 900), 2);
+  assert.equal(stopAt([], 10), -1);
 });

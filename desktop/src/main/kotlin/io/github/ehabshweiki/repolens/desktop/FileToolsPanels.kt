@@ -16,8 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatTextdirectionLToR
 import androidx.compose.material.icons.filled.FormatTextdirectionRToL
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,7 +52,7 @@ import java.time.Instant
 fun CompareWithDialog(model: DesktopModel, onClose: () -> Unit) {
     val loc = model.location
     val choices by produceState<DesktopModel.CompareChoices?>(null, loc) { value = model.compareChoices() }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },
         title = { Text(tr("مقارنة مع…", "Compare with…")) },
@@ -145,7 +143,7 @@ fun DirectionButton(model: DesktopModel, shownDir: String?, fromFile: Boolean) {
     val current = model.fileDirection() ?: return
     IconButton(onClick = { open = true }) {
         Icon(if (shownDir == "ltr") Icons.Filled.FormatTextdirectionLToR else Icons.Filled.FormatTextdirectionRToL, tr("اتجاه النص لهذا الملف", "Text direction for this file"))
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (fromFile) DropdownMenuItem(text = { Text(tr("محدَّد في الملف (dir:)", "Set in the file (dir:)")) }, onClick = { open = false }, enabled = false)
             DIRECTIONS.forEach { (d, label) ->
                 DropdownMenuItem(
@@ -174,7 +172,7 @@ fun DirectionButton(model: DesktopModel, shownDir: String?, fromFile: Boolean) {
  * تفتح مجلده في الشريط الجانبي، ونقرة يمنى تنسخ المسار حتى ذلك الجزء مسبوقاً باسم المستودع.
  */
 @Composable
-fun PathBar(model: DesktopModel) {
+fun PathBar(model: DesktopModel, modifier: Modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
     val loc = model.location ?: return
     val path = when (loc) {
         is Location.File -> loc.path
@@ -184,10 +182,7 @@ fun PathBar(model: DesktopModel) {
     val local = (loc as? Location.File)?.local == true || (loc as? Location.Diff)?.localNew == true
     val root = model.state.repo(loc.repoId)?.name ?: return
     val parts = PathParts.split(path)
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         PathPart(root, bold = false, onOpen = { model.showFolder("") }, copyText = root)
         parts.forEachIndexed { i, name ->
             Text(" › ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

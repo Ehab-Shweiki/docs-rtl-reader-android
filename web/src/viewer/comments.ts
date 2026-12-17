@@ -164,7 +164,11 @@ export function createComments(content: HTMLElement, post: Post) {
   }
 
   /** لمسة في وضع التعليق: تختار أعمق كتلة تحت الإصبع. */
-  function tap(target: Element): boolean {
+  /**
+   * نقرة في وضع التعليق تختار كتلتها. [add] (نقرة مع Ctrl، P5.10): تُضاف الكتلة عنصراً آخر للتعليق نفسه دون
+   * «إضافة عنصر آخر»، ونقرة كهذه على عنصر مختار تُخرجه منه.
+   */
+  function tap(target: Element, add = false): boolean {
     if (!mode) return false;
     // ما حُذف (كتلة أو صف جدول) لا سطر له في النسخة المعروضة، فلا يُلتقط ما يحويه من كتلة
     // وفي العرض جنباً إلى جنب: الجهة القديمة كلها
@@ -175,6 +179,21 @@ export function createComments(content: HTMLElement, post: Post) {
     // سطر فارغ في ملف شيفرة: لا نص يُعلَّق عليه
     if (!picked || !(picked.textContent ?? '').trim()) return true;
     const block = blockOf(picked);
+    if (add && (anchor || extras.length)) {
+      const i = extras.findIndex((x) => x.start <= block.start && block.end <= x.end);
+      if (i >= 0) {
+        extras.splice(i, 1);
+        showSelection();
+      } else if (anchor && anchor.start <= block.start && block.end <= ends[ends.length - 1]) {
+        removeElement(anchor.start + 1, ends[ends.length - 1]);
+      } else {
+        if (anchor) extras.push({ start: anchor.start, end: ends[ends.length - 1] });
+        anchor = block;
+        ends = [anchor.end];
+        showSelection();
+      }
+      return true;
+    }
     // لمسة على عنصر اختير من قبل لهذا التعليق تُخرجه منه
     const already = extras.findIndex((x) => x.start <= block.start && block.end <= x.end);
     if (!anchor && already >= 0) {

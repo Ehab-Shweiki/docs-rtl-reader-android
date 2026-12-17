@@ -165,6 +165,15 @@ if ($find) {
         Write-Host "::error::the link menu or the panel width did not work: $keys"; exit 1
     }
     Write-Host "ok: $keys"
+    # قائمة منبثقة فوق العارض (P5.10): تظهر فوقه (ما تغيّر داخله) ولا تخفي باقي الواجهة (ما تغيّر خارجه)
+    if ($keys -match '"outside":([0-9.-]+),"inside":([0-9.-]+)') {
+        $outside = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+        $inside = [double]::Parse($Matches[2], [Globalization.CultureInfo]::InvariantCulture)
+        if ($outside -gt 0.25) { Write-Host "::warning::a popup menu hid the window around the viewer (outside $outside, inside $inside): $keys" }
+        elseif ($inside -lt 0.001) { Write-Host "::warning::a popup menu did not show over the viewer (outside $outside, inside $inside): $keys" }
+        elseif ($keys -notmatch '"restored":true') { Write-Host "::warning::the viewer did not come back after the popup menu closed: $keys" }
+        else { Write-Host "::notice::popup menu over the viewer: outside $outside, inside $inside" }
+    }
 }
 if ($Installed) {
     # الإزالة: بلا أسئلة، ولا يبقى البرنامج

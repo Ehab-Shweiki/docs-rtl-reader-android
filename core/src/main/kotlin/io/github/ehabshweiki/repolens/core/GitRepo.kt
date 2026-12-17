@@ -73,6 +73,12 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
             AndroidSafeSystemReader.install()
         }
 
+        /**
+         * أقصى ثوانٍ ينتظرها الاستنساخ أو التحديث بلا بيانات من الخادم، ثم يتوقف بخطأ (P5.10): لا يبقى معلّقاً عند
+         * 100% لا يُلغى.
+         */
+        const val NETWORK_TIMEOUT_S = 90
+
         fun open(dir: File): GitRepo {
             val repo = FileRepositoryBuilder().setGitDir(dir).setMustExist(true).setBare().build()
             return GitRepo(dir, repo)
@@ -100,6 +106,8 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
                 cmd.setBranch(branch).setBranchesToClone(listOf(Constants.R_HEADS + branch))
             }
             if (depth != null && depth > 0) cmd.setDepth(depth)
+            // اتصال توقّف عن الإرسال ينتهي بخطأ بدل أن يعلّق بلا نهاية (P5.10)
+            cmd.setTimeout(NETWORK_TIMEOUT_S)
             credentials?.let { cmd.setCredentialsProvider(it.provider()) }
             monitor?.let { cmd.setProgressMonitor(it) }
             try {
@@ -142,6 +150,7 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
                 .setRemote("origin")
                 .setRemoveDeletedRefs(true)
                 .setRefSpecs(fetchSpecs())
+                .setTimeout(NETWORK_TIMEOUT_S)
             credentials?.let { cmd.setCredentialsProvider(it.provider()) }
             monitor?.let { cmd.setProgressMonitor(it) }
             cmd.call()
@@ -163,7 +172,7 @@ class GitRepo private constructor(val dir: File, val repository: Repository) : C
     fun fetchPull(number: Int, base: List<String>, credentials: GitCredentials? = null): Pair<ObjectId, ObjectId>? {
         val ref = "refs/pull/$number/head"
         Git.wrap(repository).use { git ->
-            val cmd = git.fetch().setRemote("origin").setRefSpecs(RefSpec("+$ref:$ref"))
+            val cmd = git.fetch().setRemote("origin").setRefSpecs(RefSpec("+$ref:$ref")).setTimeout(NETWORK_TIMEOUT_S)
             credentials?.let { cmd.setCredentialsProvider(it.provider()) }
             cmd.call()
         }

@@ -177,11 +177,17 @@ export function createNotes(content: HTMLElement, post: Post, blocked: () => boo
     };
   }
 
+  // تحديد بالفأرة وCtrl مضغوط (P5.10): العبارة تُضاف إلى الملاحظة التي تُكتب دون زرّ
+  let ctrl = false;
+  const track = (e: MouseEvent): void => { ctrl = e.ctrlKey || e.metaKey; };
+  document.addEventListener('mousedown', track, true);
+  document.addEventListener('mouseup', track, true);
+
   // أثناء كتابة ملاحظة يُبلَّغ التحديد أيضاً: عبارة أخرى تُضاف إليها
   function report(): void {
     if (blocked()) return;
     const s = selected();
-    const msg = { type: 'noteSelect', ...(s ?? {}) };
+    const msg = { type: 'noteSelect', ...(s ?? {}), ...(s && ctrl ? { add: true } : {}) };
     const key = JSON.stringify(msg);
     if (key === last) return;
     last = key;

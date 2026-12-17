@@ -1276,3 +1276,17 @@ On a phone and on Windows ([report](reports/2026-12-17-p4.48.md)).
 | --- | --- | --- | --- |
 | MT-614 | On a phone set to Arabic, open *Settings*, *Language*, *English* | The screen comes back in English, left to right; *As the device* brings Arabic back; a background-update notification is in the chosen language | not run |
 | MT-615 | On Windows open *الإعدادات*, *اللغة*, *English* | The window, its menus, dialogs, the tray menu and the viewer's buttons turn English at once, left to right; *العربية* brings it all back | not run |
+
+## Windows fixes after the first look (P5.10)
+
+On Windows ([report](reports/2026-12-17-p5.10.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-616 | Dark theme, no repository: start the app | The page beside the sidebar is dark from the start, with *أضف مستودعاً…* in it; never white | not run |
+| MT-617 | Add a private repository of the account; press *إلغاء* during the clone, then add it again and let it finish | *أُلغي* at once and no repository added; the second clone opens its folder | not run |
+| MT-618 | Right-click the tray icon in Arabic and in English; close the window with X | A readable menu in the language (*فتح النافذة*, *التحديث الآن*, *خروج*), right to left in Arabic; the notice at the bottom right, its Arabic on the right | not run |
+| MT-619 | Install the MSI by double-click | A page asks about the desktop shortcut and the Start menu's; the chosen ones are made | not run |
+| MT-620 | Open the filter of the repositories, a file's menu and the settings while a file is shown | Each over the page; the rest of the window stays; the page back as it was when it closes | not run |
+| MT-621 | Comment mode: click a paragraph, then Ctrl+click two more; highlight a phrase, *ملاحظة*, then Ctrl+highlight another | The three in one comment (a second Ctrl+click takes one out); both phrases in the note | not run |
+| MT-622 | The mouse's back and forward buttons in the page and in the sidebar; a middle click on a tab; a click on the strip of changes beside the scroll bar | Back and forward; the tab closed; the page at the change nearest the click | not run |

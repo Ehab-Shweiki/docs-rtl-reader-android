@@ -72,6 +72,23 @@ export interface StripDot {
  * نقاط الشريط بجانب شريط التمرير: كل موضع في مكانه نسبةً إلى طول المستند، بطول لا يقل عن [min].
  * ما وقع من نوع واحد في البكسل نفسه نقطة واحدة، فلا يثقل الشريط في مقارنة كبيرة.
  */
+/**
+ * الموضع الأقرب إلى نقرة على الشريط عند [y] من أعلاه (P5.10): النقر في أي مكان من الشريط يذهب إلى أقرب نقطة،
+ * لا على النقطة نفسها وحدها (بضع نقاط ارتفاعاً). -1 إن لم تكن نقاط.
+ */
+export function stopAt(dots: StripDot[], y: number): number {
+  let best = -1;
+  let d = Infinity;
+  for (const dot of dots) {
+    const x = y < dot.top ? dot.top - y : y > dot.top + dot.height ? y - dot.top - dot.height : 0;
+    if (x < d) {
+      d = x;
+      best = dot.stop;
+    }
+  }
+  return best;
+}
+
 export function stripDots(stops: ChangeStop[], docHeight: number, height: number, min = 3): StripDot[] {
   if (!stops.length || docHeight <= 0 || height <= 0) return [];
   const scale = height / docHeight;

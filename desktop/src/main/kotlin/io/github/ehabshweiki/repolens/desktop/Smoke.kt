@@ -127,7 +127,6 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
             val file = FileOutputStream(File(log), true)
             System.setOut(PrintStream(Tee(FileOutputStream(FileDescriptor.out), file), true, Charsets.UTF_8))
         }
-        popupsAboveTheBrowser()
         if (args.size < 2) {
             System.err.println("usage: --smoke <git-url-or-dir> <path> [out.png]")
             return 2
@@ -259,7 +258,7 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
                                     // أيقونة منطقة الإشعارات وإشعارها، حيث يدعمها النظام
                                     println("SMOKE tray ${trayCheck()}")
                                     // النقر الأيمن على رابط في العارض، واختصار يُضغط والتركيز فيه، وعرض لوحة يُحفظ (P5.5)
-                                    println("SMOKE keys ${keysCheck(model, v) { suffix -> shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-$suffix." + out.extension)) } } }}")
+                                    println("SMOKE keys ${keysCheck(model, v, window[0]) { suffix -> shot?.let { out -> window[0]?.let { w -> capture(w, File(out.parentFile, out.nameWithoutExtension + "-$suffix." + out.extension)) } } }}")
                                     SwingUtilities.invokeLater { exitApplication() }
                                 }
                             } else if (phase == 0) {
@@ -519,9 +518,12 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
         return "{\"supported\":true,\"shown\":${shown.isSuccess}}"
     }
 
-    /** رابط يُضاف إلى الصفحة ويُنقر بالزر الأيمن عند موضعه، كما تفعل الفأرة (PointerEvent من نوع mouse). */
-    private const val RIGHT_CLICK = """(function(){var a=document.createElement('a');a.href='https://example.com/smoke';a.textContent='smoke link';
-document.getElementById('content').appendChild(a);a.scrollIntoView({block:'center'});var r=a.getBoundingClientRect();
+    /** رابط يُضاف إلى الصفحة في وسطها، ثم يُنقر بالزر الأيمن عند موضعه ([RIGHT_CLICK])، كما تفعل الفأرة. */
+    private const val ADD_LINK = """(function(){var a=document.createElement('a');a.href='https://example.com/smoke';a.textContent='smoke link';
+document.getElementById('content').appendChild(a);a.scrollIntoView({block:'center'});window.__smokeLink=a;})()"""
+
+    /** النقر الأيمن على الرابط الذي أضافه [ADD_LINK] (PointerEvent من نوع mouse). */
+    private const val RIGHT_CLICK = """(function(){var a=window.__smokeLink;var r=a.getBoundingClientRect();
 a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,clientX:Math.round(r.left+4),clientY:Math.round(r.top+4),button:2,pointerType:'mouse'}));})()"""
 
     /** ينتظر [ok] على خيط الواجهة حتى [ms]. */
@@ -593,20 +595,42 @@ a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,cli
      * يُضغطان بعد نقرة في العارض فيكبر الخط ثم يعود (عبر معالج مفاتيح Chromium)؛ وعرض الشريط الجانبي يُسحب فيُحفظ في
      * layout.json. [shot] يصوّر النافذة والقائمة مفتوحة. لا يُستدعى من خيط الواجهة.
      */
-    fun keysCheck(model: DesktopModel, viewer: ChromiumViewer, shot: (String) -> Unit): String = runCatching {
+    fun keysCheck(model: DesktopModel, viewer: ChromiumViewer, window: java.awt.Window?, shot: (String) -> Unit): String = runCatching {
+        // النافذة قبل فتح قائمة وبعده (P5.10): القائمة تظهر فوق العارض (inside) ولا تخفي باقي الواجهة (outside)
+        SwingUtilities.invokeAndWait { viewer.run(ADD_LINK) }
+        Thread.sleep(600)
+        val plain = window?.let(::grab)
+        // مكان العارض يُقاس قبل فتح القائمة: يُخفى ما دامت مفتوحة
+        var inViewer: Rectangle? = null
+        SwingUtilities.invokeAndWait {
+            val c = viewer.component
+            if (window != null && c.isShowing) inViewer = Rectangle(SwingUtilities.convertPoint(c, 0, 0, window), c.size)
+        }
         SwingUtilities.invokeAndWait { viewer.run(RIGHT_CLICK) }
         val menu = waitFor(5000) { model.linkMenu != null }
         var m: LinkMenu? = null
         SwingUtilities.invokeAndWait { m = model.linkMenu }
+        var outside = -1.0
+        var inside = -1.0
         if (menu) {
             Thread.sleep(500)
             shot("menu")
+            val after = window?.let(::grab)
+            if (plain != null && after != null) {
+                outside = changedOutside(plain, after, inViewer)
+                inViewer?.let { r -> inside = changedOutside(plain.getSubimage(r.x, r.y, r.width, r.height), after.getSubimage(r.x, r.y, r.width, r.height), null) }
+            }
         }
         val copied = m?.let { lm ->
             SwingUtilities.invokeAndWait { model.linkAction(lm, LinkAction.COPY_LINK) }
             Thread.sleep(200)
             runCatching { Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as String }.getOrNull() == "https://example.com/smoke"
         } == true
+        // أُغلقت القائمة: يعود العارض نفسه إلى مكانه
+        val restored = inViewer != null && waitFor(3000) {
+            val c = viewer.component
+            OpenPopups.count == 0 && c.isShowing && SwingUtilities.convertPoint(c, 0, 0, window) == inViewer?.location
+        }
         // الاختصار والتركيز في العارض: نقرة حقيقية في الصفحة ثم Ctrl+= وCtrl+0 من لوحة مفاتيح النظام (Robot)،
         // فتمرّ بمعالج مفاتيح Chromium إلى الواجهة. via: من أين وصل الاختصار (chromium، أو compose إن بقي التركيز فيها)
         var before = 0
@@ -639,7 +663,7 @@ a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,cli
             model.saveLayout()
         }
         val kept = DesktopLayoutStore(File(model.base, "layout.json")).load().width(Panel.SIDEBAR)
-        "{\"menu\":$menu,\"x\":${m?.x ?: 0},\"y\":${m?.y ?: 0},\"actions\":\"${m?.actions?.joinToString(",").orEmpty()}\",\"copied\":$copied," +
+        "{\"menu\":$menu,\"outside\":${"%.3f".format(java.util.Locale.ROOT, outside)},\"inside\":${"%.3f".format(java.util.Locale.ROOT, inside)},\"restored\":$restored,\"x\":${m?.x ?: 0},\"y\":${m?.y ?: 0},\"actions\":\"${m?.actions?.joinToString(",").orEmpty()}\",\"copied\":$copied," +
             "\"zoomIn\":$zoomIn,\"reset\":$reset,\"via\":\"$via\",\"sidebar\":${kept.toInt()}}"
     }.getOrElse { "{\"error\":\"${it.javaClass.simpleName}: ${it.message}\"}" }
 
@@ -654,6 +678,29 @@ a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,cli
         val plain = String(file.readBytes(), Charsets.ISO_8859_1).contains(secret)
         vault.clear()
         return "{\"roundTrip\":${back == secret},\"plain\":$plain,\"windows\":${DesktopVault.isWindows()},\"cleared\":${!file.exists()}}"
+    }
+
+    /** صورة النافذة كما تُرى على الشاشة (مع العارض، وهو نافذة أصلية). */
+    private fun grab(window: java.awt.Window): BufferedImage = Robot().createScreenCapture(Rectangle(window.locationOnScreen, window.size))
+
+    /**
+     * نسبة ما تغيّر لونه بوضوح بين صورتين للنافذة خارج [skip] (العارض، حيث القائمة): قرب الصفر إن بقيت الواجهة
+     * كما هي، وقرب الواحد إن اختفت. عيّنة كل 4 نقاط.
+     */
+    fun changedOutside(a: BufferedImage, b: BufferedImage, skip: Rectangle?): Double {
+        var seen = 0
+        var changed = 0
+        val w = minOf(a.width, b.width)
+        val h = minOf(a.height, b.height)
+        for (y in 0 until h step 4) for (x in 0 until w step 4) {
+            if (skip != null && skip.contains(x, y)) continue
+            val p = a.getRGB(x, y)
+            val q = b.getRGB(x, y)
+            val d = Math.abs((p shr 16 and 255) - (q shr 16 and 255)) + Math.abs((p shr 8 and 255) - (q shr 8 and 255)) + Math.abs((p and 255) - (q and 255))
+            seen++
+            if (d > 60) changed++
+        }
+        return if (seen == 0) 0.0 else changed.toDouble() / seen
     }
 
     private fun capture(window: java.awt.Window, out: File) {

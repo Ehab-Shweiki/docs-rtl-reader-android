@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -103,7 +102,7 @@ fun NotesMenu(model: DesktopModel, onAll: () -> Unit) {
     val count = model.fileNotes.size
     Box {
         TextButton(onClick = { open = true }) { Text(if (count > 0) tr("الملاحظات ($count)", "Notes ($count)") else tr("الملاحظات", "Notes")) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(tr("الملاحظات المعروضة", "Notes shown"), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
             val filter = model.state.settings.noteFilter
             for ((value, label) in NOTE_FILTERS) {

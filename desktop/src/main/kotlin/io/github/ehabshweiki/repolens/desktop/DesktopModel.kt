@@ -70,7 +70,12 @@ import io.github.ehabshweiki.repolens.core.TextMatcher
 import io.github.ehabshweiki.repolens.core.ViewSettings
 import io.github.ehabshweiki.repolens.core.Workspace
 import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -470,9 +475,22 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     var cancellable by mutableStateOf(false)
         private set
 
+    /**
+     * الاستنساخ الجاري لا يُنتظر بعد «إلغاء» (P5.10): JGit لا يسأل عن الإلغاء إلا حين يتقدّم، فإن علق (شبكة
+     * لا تجيب، أو مرحلة بلا تقدّم بعد 100%) بقي الزر بلا أثر. يكتمل هذا فتعود الواجهة فوراً، ويُترك الاستنساخ
+     * يتوقف وحده (عند أول تقدّم، أو بمهلة الشبكة [GitRepo.NETWORK_TIMEOUT_S]) ثم يُحذف ما نزل منه.
+     */
+    private var abandonClone: CompletableDeferred<Unit>? = null
+
+    /** للاستنساخ الذي تُرك بعد «إلغاء»: يعمل خارج نطاق الواجهة حتى يتوقف. */
+    private val abandoned = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** يوقف الاستنساخ أو التحديث الجاري، كزرّ «إلغاء» في أندرويد. */
     fun cancelOperation() {
-        if (progress != null && cancellable) cancelRequested = true
+        if (progress != null && cancellable) {
+            cancelRequested = true
+            abandonClone?.complete(Unit)
+        }
     }
 
     /**
@@ -506,27 +524,50 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         cancelRequested = false
         cancellable = true
         progress = tr("يُستنسخ ${entry.name}…", "Cloning ${entry.name}…")
-        val result = withContext(Dispatchers.IO) {
+        val dir = RepoStorage.gitDir(base, entry)
+        // يتوقف هذا الاستنساخ وحده عند الإلغاء، ولو بدأ غيره بعده
+        var stop = false
+        val work = abandoned.async {
             runCatching {
                 // المستودع الخاص: برمز حسابه وحده، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
                 val repo = withGit(url, account) { creds ->
-                    RepoStorage.gitDir(base, entry).deleteRecursively()
+                    dir.deleteRecursively()
                     GitRepo.clone(
-                        url, RepoStorage.gitDir(base, entry), branch = chosen, depth = if (shallow) 1 else null, credentials = creds,
-                        monitor = Progress({ p -> SwingUtilities.invokeLater { progress = tr("يُستنسخ ${entry.name}: $p", "Cloning ${entry.name}: $p") } }) { cancelRequested },
+                        url, dir, branch = chosen, depth = if (shallow) 1 else null, credentials = creds,
+                        monitor = Progress({ p -> SwingUtilities.invokeLater { if (!stop) progress = tr("يُستنسخ ${entry.name}: $p", "Cloning ${entry.name}: $p") } }) { stop || cancelRequested },
                     )
                 }
-                repo to (chosen ?: repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty())
+                // الفرع ومحتواه يُقرآن هنا، لا في خيط الواجهة بعد انتهاء الاستنساخ
+                val head = chosen ?: repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty()
+                runCatching { repo.listDir(head, "") }
+                repo to head
             }
         }
+        val abandon = CompletableDeferred<Unit>().also { abandonClone = it }
+        val result = select {
+            work.onAwait { it }
+            abandon.onAwait { null }
+        }
+        abandonClone = null
         progress = null
         cancellable = false
+        if (result == null) {
+            // أُلغي: الواجهة تعود الآن، وما نزل يُحذف حين يتوقف الاستنساخ
+            stop = true
+            cancelRequested = false
+            message = tr("أُلغي استنساخ ${entry.name}.", "Cloning ${entry.name} was cancelled.")
+            work.invokeOnCompletion {
+                runCatching { work.getCompleted().getOrNull()?.first?.close() }
+                dir.deleteRecursively()
+            }
+            return
+        }
         result.onSuccess { (repo, branch) ->
             opened[id] = repo
             update { it.copy(repos = it.repos + entry.copy(branch = branch, lastFetchedAt = System.currentTimeMillis())) }
             select(id)
         }.onFailure {
-            RepoStorage.gitDir(base, entry).deleteRecursively()
+            dir.deleteRecursively()
             message = if (cancelRequested) tr("أُلغي استنساخ ${entry.name}.", "Cloning ${entry.name} was cancelled.") else tr("تعذّر الاستنساخ: ", "Couldn't clone: ") + gitFailure(it, url, account, adding = true)
         }
         cancelRequested = false

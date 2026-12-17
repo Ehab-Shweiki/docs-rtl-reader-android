@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -115,7 +114,7 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
             }
             Box {
                 IconButton(onClick = { options = true }) { Icon(Icons.Filled.MoreVert, tr("خيارات السجلّ", "History options")) }
-                DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                AppDropdownMenu(expanded = options, onDismissRequest = { options = false }) {
                     for ((mode, label) in HISTORY_COUNT_CHOICES) {
                         DropdownMenuItem(
                             text = { Text(label) },
@@ -321,7 +320,7 @@ fun CommitFilesPane(model: DesktopModel, modifier: Modifier) {
             FilterChip(selected = c.whole, onClick = { c.showWhole(true) }, label = { Text(tr("الـ commit كاملاً", "Whole commit")) })
             Box {
                 IconButton(onClick = { filterMenu = true }) { Icon(Icons.Filled.FilterList, tr("تصفية الملفات", "Filter files")) }
-                DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
+                AppDropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                     for ((mode, label) in FILTER_CHOICES) {
                         DropdownMenuItem(
                             text = { Text(label) },
