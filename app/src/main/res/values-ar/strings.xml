@@ -510,4 +510,8 @@
     <string name="group_no_account">بلا حساب</string>
     <string name="share_repo">مشاركة رابط المستودع</string>
     <string name="repo_renamed">تغيّر اسم المستودع على موقعه: %1$s صار %2$s. تبعه رابطه واسمه، ولم يضع منه شيء.</string>
+    <string name="language">اللغة</string>
+    <string name="language_system">كالجهاز</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
 </resources>

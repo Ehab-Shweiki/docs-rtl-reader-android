@@ -67,10 +67,10 @@ import kotlinx.coroutines.launch
 
 /** «مستودع واحد»، «مستودعان»، «3 مستودعات»، «11 مستودعاً». */
 fun repoCount(n: Int): String = when {
-    n == 1 -> "مستودع واحد"
-    n == 2 -> "مستودعان"
-    n % 100 in 3..10 -> "$n مستودعات"
-    else -> "$n مستودعاً"
+    n == 1 -> tr("مستودع واحد", "1 repository")
+    n == 2 -> tr("مستودعان", "2 repositories")
+    n % 100 in 3..10 -> tr("$n مستودعات", "$n repositories")
+    else -> tr("$n مستودعاً", "$n repositories")
 }
 
 /** اسم يُطلب في نافذة صغيرة: مجلد جديد (ويُنقل إليه مستودع إن طُلب)، أو اسم جديد لمجلد. */
@@ -79,7 +79,7 @@ private sealed interface NameAsk {
     data class Rename(val folder: RepoFolder) : NameAsk
 }
 
-private val SORT_CHOICES = listOf(RepoSort.ADDED to "تاريخ الإضافة", RepoSort.OPENED to "آخر فتح", RepoSort.NAME to "الاسم")
+private val SORT_CHOICES get() = listOf(RepoSort.ADDED to tr("تاريخ الإضافة", "Date added"), RepoSort.OPENED to tr("آخر فتح", "Last opened"), RepoSort.NAME to tr("الاسم", "Name"))
 
 /**
  * قائمة المستودعات في الشريط الجانبي (P5.8)، كالصفحة الرئيسية في أندرويد: المجلدات أولاً، يُفتح كلٌّ منها
@@ -95,13 +95,13 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
     val settings = model.state.settings
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("المستودعات", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(tr("المستودعات", "Repositories"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             IconButton(onClick = { sortOpen = true }) {
-                Icon(Icons.AutoMirrored.Filled.Sort, "ترتيب المستودعات")
+                Icon(Icons.AutoMirrored.Filled.Sort, tr("ترتيب المستودعات", "Sort repositories"))
                 DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
                     // أولاً: جمع المستودعات بحسابها (P4.46)، ثم الترتيبات
                     DropdownMenuItem(
-                        text = { Text("جمع بحسب الحساب") },
+                        text = { Text(tr("جمع بحسب الحساب", "Group by account")) },
                         leadingIcon = { Checkbox(checked = settings.groupByAccount, onCheckedChange = null) },
                         onClick = { model.toggleGroupByAccount(); sortOpen = false },
                     )
@@ -112,7 +112,7 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                             text = {
                                 Text(
                                     if (!current) label
-                                    else label + if (settings.repoSortAscending) "  ↑ تصاعدي" else "  ↓ تنازلي",
+                                    else label + if (settings.repoSortAscending) tr("  ↑ تصاعدي", "  ↑ ascending") else tr("  ↓ تنازلي", "  ↓ descending"),
                                     fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
                                 )
                             },
@@ -121,16 +121,16 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                     }
                     HorizontalDividerSmall()
                     Text(
-                        "اختيار الترتيب نفسه مرة أخرى يعكس اتجاهه.",
+                        tr("اختيار الترتيب نفسه مرة أخرى يعكس اتجاهه.", "Choosing the same order again reverses it."),
                         Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            IconButton(onClick = { ask = NameAsk.NewFolder(null) }) { Icon(Icons.Filled.CreateNewFolder, "مجلد جديد…") }
+            IconButton(onClick = { ask = NameAsk.NewFolder(null) }) { Icon(Icons.Filled.CreateNewFolder, tr("مجلد جديد…", "New folder…")) }
             IconButton(onClick = { scope.launch { model.updateAll() } }, enabled = model.progress == null && model.state.repos.isNotEmpty()) {
-                Icon(Icons.Filled.Sync, "تحديث الكل")
+                Icon(Icons.Filled.Sync, tr("تحديث الكل", "Update all"))
             }
         }
         val list = model.repoList()
@@ -138,7 +138,7 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
             if (list.folders.isEmpty() && list.repos.isEmpty()) {
                 item {
                     Text(
-                        "لا مستودعات بعد: الصق رابطاً في الأعلى ثم «استنساخ»، أو اختر من حساب GitHub.",
+                        tr("لا مستودعات بعد: الصق رابطاً في الأعلى ثم «استنساخ»، أو اختر من حساب GitHub.", "No repositories yet: paste a link above and choose “Clone”, or pick one from a GitHub account."),
                         Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -150,9 +150,9 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                 item(key = "folder:" + f.folder.id) {
                     ContextMenuArea(items = {
                         listOf(
-                            androidx.compose.foundation.ContextMenuItem(if (open) "طيّ" else "فتح") { model.toggleRepoFolder(f.folder.id) },
-                            androidx.compose.foundation.ContextMenuItem("إعادة التسمية…") { ask = NameAsk.Rename(f.folder) },
-                            androidx.compose.foundation.ContextMenuItem("إزالة المجلد (تبقى مستودعاته)…") { removing = f.folder },
+                            androidx.compose.foundation.ContextMenuItem(if (open) tr("طيّ", "Collapse") else tr("فتح", "Expand")) { model.toggleRepoFolder(f.folder.id) },
+                            androidx.compose.foundation.ContextMenuItem(tr("إعادة التسمية…", "Rename…")) { ask = NameAsk.Rename(f.folder) },
+                            androidx.compose.foundation.ContextMenuItem(tr("إزالة المجلد (تبقى مستودعاته)…", "Remove folder (keeps its repositories)…")) { removing = f.folder },
                         )
                     }) {
                         Row(
@@ -170,20 +170,20 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                                     style = LocalTextStyle.current.copy(textDirection = directionOf(f.folder.name)),
                                 )
                                 Text(
-                                    if (f.repos == 0) "فارغ" else repoCount(f.repos),
+                                    if (f.repos == 0) tr("فارغ", "Empty") else repoCount(f.repos),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 if (f.unseen > 0) {
                                     Text(
-                                        "جديد في " + repoCount(f.unseen),
+                                        tr("جديد في ", "New in ") + repoCount(f.unseen),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
                             }
-                            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "طيّ" else "فتح")
+                            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) tr("طيّ", "Collapse") else tr("فتح", "Expand"))
                         }
                     }
                 }
@@ -192,7 +192,7 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                     if (inside.isEmpty()) {
                         item(key = "empty:" + f.folder.id) {
                             Text(
-                                "المجلد فارغ: انقل إليه مستودعاً من قائمته (النقر الأيمن ← نقل إلى…).",
+                                tr("المجلد فارغ: انقل إليه مستودعاً من قائمته (النقر الأيمن ← نقل إلى…).", "This folder is empty: move a repository into it from the repository's menu (right-click → Move to…)."),
                                 Modifier.padding(start = 42.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -220,22 +220,22 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
     }
     when (val a = ask) {
         is NameAsk.NewFolder -> NameDialog(
-            title = if (a.moveRepo == null) "مجلد جديد" else "نقل إلى مجلد جديد",
+            title = if (a.moveRepo == null) tr("مجلد جديد", "New folder") else tr("نقل إلى مجلد جديد", "Move to new folder"),
             initial = "",
-            confirm = "إنشاء",
+            confirm = tr("إنشاء", "Create"),
             onDone = { name -> model.createFolder(name, a.moveRepo) },
         ) { ask = null }
-        is NameAsk.Rename -> NameDialog(title = "إعادة تسمية المجلد", initial = a.folder.name, confirm = "حفظ", onDone = { name -> model.renameFolder(a.folder.id, name) }) { ask = null }
+        is NameAsk.Rename -> NameDialog(title = tr("إعادة تسمية المجلد", "Rename folder"), initial = a.folder.name, confirm = tr("حفظ", "Save"), onDone = { name -> model.renameFolder(a.folder.id, name) }) { ask = null }
         null -> {}
     }
     branchFor?.let { r -> BranchDialog(model, r) { branchFor = null } }
     removing?.let { f ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            confirmButton = { TextButton(onClick = { model.deleteFolder(f.id); removing = null }) { Text("إزالة") } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("إلغاء") } },
-            title = { Text("إزالة المجلد «${f.name}»؟") },
-            text = { Text("مستودعاته تعود إلى المستوى الأعلى، ولا يُحذف منها شيء.") },
+            confirmButton = { TextButton(onClick = { model.deleteFolder(f.id); removing = null }) { Text(tr("إزالة", "Remove")) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("إلغاء", "Cancel")) } },
+            title = { Text(tr("إزالة المجلد «${f.name}»؟", "Remove folder “${f.name}”?")) },
+            text = { Text(tr("مستودعاته تعود إلى المستوى الأعلى، ولا يُحذف منها شيء.", "Its repositories move back to the top level; nothing is deleted from them.")) },
         )
     }
 }
@@ -252,7 +252,7 @@ private fun AccountHeader(account: HostAccount?, indent: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            account?.let(::accountText) ?: "بلا حساب",
+            account?.let(::accountText) ?: tr("بلا حساب", "No account"),
             style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content),
             color = color,
             maxLines = 1,
@@ -272,20 +272,20 @@ fun ShareRepoDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> Unit) 
     val link = model.shareLink(entry)
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("مشاركة رابط «${entry.name}»") },
+        title = { Text(tr("مشاركة رابط «${entry.name}»", "Share link to “${entry.name}”")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.foundation.text.selection.SelectionContainer {
                     Text(link, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { copy(link); model.message = "نُسخ الرابط"; onClose() }) { Text("نسخ الرابط") }
-                    TextButton(onClick = { copy("[${entry.name}]($link)"); model.message = "نُسخ الرابط بصيغة Markdown"; onClose() }) { Text("نسخ بصيغة Markdown") }
-                    TextButton(onClick = { model.mail(entry.name, link); onClose() }) { Text("إرسال بالبريد") }
+                    TextButton(onClick = { copy(link); model.message = tr("نُسخ الرابط", "Link copied"); onClose() }) { Text(tr("نسخ الرابط", "Copy link")) }
+                    TextButton(onClick = { copy("[${entry.name}]($link)"); model.message = tr("نُسخ الرابط بصيغة Markdown", "Link copied as Markdown"); onClose() }) { Text(tr("نسخ بصيغة Markdown", "Copy as Markdown")) }
+                    TextButton(onClick = { model.mail(entry.name, link); onClose() }) { Text(tr("إرسال بالبريد", "Send by email")) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق") } },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("إغلاق", "Close")) } },
     )
 }
 
@@ -321,7 +321,7 @@ private fun RepoRow(model: DesktopModel, r: RepoEntry, indent: Boolean, onBranch
                 )
                 // الفرع: النقر عليه يبدّله
                 Text(
-                    r.branch + if (r.shallow) "  · سطحي" else "",
+                    r.branch + if (r.shallow) tr("  · سطحي", "  · shallow") else "",
                     Modifier.clickable(onClick = onBranch),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -331,7 +331,7 @@ private fun RepoRow(model: DesktopModel, r: RepoEntry, indent: Boolean, onBranch
                 // جاءه في الخلفية جديد لم يُفتح بعد
                 r.lastUpdate?.takeIf { it.unseen && it.changedFiles > 0 }?.let { u ->
                     Text(
-                        "جديد: تغيّر " + fileCount(u.changedFiles),
+                        tr("جديد: تغيّر " + fileCount(u.changedFiles), "New: " + fileCount(u.changedFiles) + " changed"),
                         maxLines = 1,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
@@ -340,8 +340,8 @@ private fun RepoRow(model: DesktopModel, r: RepoEntry, indent: Boolean, onBranch
                 }
             }
             if (selected) {
-                IconButton(onClick = { scope.launch { model.update() } }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, "تحديث (F5)") }
-                IconButton(onClick = { model.remove(r.id) }) { Icon(Icons.Filled.Delete, "حذف المستودع") }
+                IconButton(onClick = { scope.launch { model.update() } }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, tr("تحديث (F5)", "Update (F5)")) }
+                IconButton(onClick = { model.remove(r.id) }) { Icon(Icons.Filled.Delete, tr("حذف المستودع", "Delete repository")) }
             }
         }
     }
@@ -362,14 +362,14 @@ private fun NameDialog(title: String, initial: String, confirm: String, onDone: 
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = submit, enabled = name.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },
         title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text("اسم المجلد") },
+                label = { Text(tr("اسم المجلد", "Folder name")) },
                 modifier = Modifier.width(360.dp).focusRequester(focus).onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
                         submit()
@@ -391,11 +391,11 @@ private fun BranchDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> U
     val branches = remember(entry.id) { model.branchesOf(entry.id) }
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق") } },
-        title = { Text("فرع ${entry.name}") },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("إغلاق", "Close")) } },
+        title = { Text(tr("فرع ${entry.name}", "Branch of ${entry.name}")) },
         text = {
             Column(Modifier.width(420.dp)) {
-                if (branches.isEmpty()) Text("تعذّرت قراءة فروع النسخة.", style = MaterialTheme.typography.bodyMedium)
+                if (branches.isEmpty()) Text(tr("تعذّرت قراءة فروع النسخة.", "Couldn't read the clone's branches."), style = MaterialTheme.typography.bodyMedium)
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     items(branches, key = { it }) { b ->
                         Row(
@@ -415,7 +415,10 @@ private fun BranchDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> U
                 }
                 if (branches.size <= 1) {
                     Text(
-                        "في النسخة هذا الفرع وحده، لأنه اختير عند الاستنساخ. لفروع أخرى: احذف المستودع وأضفه من جديد بلا فرع محدد.",
+                        tr(
+                            "في النسخة هذا الفرع وحده، لأنه اختير عند الاستنساخ. لفروع أخرى: احذف المستودع وأضفه من جديد بلا فرع محدد.",
+                            "This clone has only this branch, because it was chosen when cloning. For other branches, delete the repository and add it again without a specific branch.",
+                        ),
                         Modifier.padding(top = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -458,27 +461,27 @@ fun CloneDialog(
     }
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = submit, enabled = url.isNotBlank() && !undecided) { Text("استنساخ") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
-        title = { Text("استنساخ مستودع") },
+        confirmButton = { TextButton(onClick = submit, enabled = url.isNotBlank() && !undecided) { Text(tr("استنساخ", "Clone")) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },
+        title = { Text(tr("استنساخ مستودع", "Clone repository")) },
         text = {
             Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
                     singleLine = true,
-                    label = { Text("رابط المستودع") },
+                    label = { Text(tr("رابط المستودع", "Repository link")) },
                     textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (candidates.isNotEmpty()) {
-                    Text(if (undecided) "الحساب: على هذا الخادم أكثر من حساب، يُختار أحدها." else "الحساب", style = MaterialTheme.typography.titleSmall)
+                    Text(if (undecided) tr("الحساب: على هذا الخادم أكثر من حساب، يُختار أحدها.", "Account: this server has more than one account; choose one.") else tr("الحساب", "Account"), style = MaterialTheme.typography.titleSmall)
                     (candidates.map { it.id } + listOf("")).forEach { id ->
                         val a = candidates.firstOrNull { it.id == id }
                         val selected = if (id == "") accountId == null && !undecided else accountId == id && !undecided
                         Row(Modifier.fillMaxWidth().clickable { pick = id }, verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = selected, onClick = { pick = id })
-                            Text(a?.let(::accountText) ?: "بلا حساب (عام)", style = MaterialTheme.typography.bodyMedium)
+                            Text(a?.let(::accountText) ?: tr("بلا حساب (عام)", "No account (public)"), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -486,21 +489,21 @@ fun CloneDialog(
                     value = branch,
                     onValueChange = { branch = it },
                     singleLine = true,
-                    label = { Text("الفرع (فارغ: الافتراضي، مع الفروع كلها)") },
+                    label = { Text(tr("الفرع (فارغ: الافتراضي، مع الفروع كلها)", "Branch (empty: default, with all branches)")) },
                     textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "فرع محدد يُستنسخ وحده، فلا تُبدَّل الفروع بعدها.",
+                    tr("فرع محدد يُستنسخ وحده، فلا تُبدَّل الفروع بعدها.", "A specific branch is cloned alone, so you can't switch branches later."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(Modifier.fillMaxWidth().clickable { shallow = !shallow }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = shallow, onCheckedChange = { shallow = it })
                     Column {
-                        Text("استنساخ سطحي: آخر commit وحده", style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("استنساخ سطحي: آخر commit وحده", "Shallow clone: latest commit only"), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "أسرع وأصغر، لكن بلا سجلّ سابق ولا مقارنة مع ما قبله.",
+                            tr("أسرع وأصغر، لكن بلا سجلّ سابق ولا مقارنة مع ما قبله.", "Faster and smaller, but with no earlier history and no comparison with what came before."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

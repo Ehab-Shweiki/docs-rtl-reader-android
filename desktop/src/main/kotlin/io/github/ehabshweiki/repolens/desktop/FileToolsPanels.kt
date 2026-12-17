@@ -56,13 +56,13 @@ fun CompareWithDialog(model: DesktopModel, onClose: () -> Unit) {
     val choices by produceState<DesktopModel.CompareChoices?>(null, loc) { value = model.compareChoices() }
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
-        title = { Text("مقارنة مع…") },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },
+        title = { Text(tr("مقارنة مع…", "Compare with…")) },
         text = {
             Column(Modifier.width(520.dp).heightIn(max = 560.dp)) {
                 // ملف آخر: يُختار من القائمة أو الشجرة، كما كان زرّه
                 if (loc is Location.File) {
-                    ChoiceRow("ملف آخر…", "يُختار من القائمة أو الشجرة بعدها") {
+                    ChoiceRow(tr("ملف آخر…", "Another file…"), tr("يُختار من القائمة أو الشجرة بعدها", "Then pick it from the list or the tree")) {
                         onClose()
                         model.startCompare()
                     }
@@ -82,7 +82,7 @@ fun CompareWithDialog(model: DesktopModel, onClose: () -> Unit) {
                         }
                     }
                     if (c.branches.isNotEmpty()) {
-                        item { Section("الفروع") }
+                        item { Section(tr("الفروع", "Branches")) }
                         items(c.branches, key = { "b:$it" }) { b ->
                             ChoiceRow(b, null, ltr = true) {
                                 onClose()
@@ -90,9 +90,9 @@ fun CompareWithDialog(model: DesktopModel, onClose: () -> Unit) {
                             }
                         }
                     }
-                    item { Section("سجلّ الملف") }
+                    item { Section(tr("سجلّ الملف", "File history")) }
                     items(c.history, key = { "c:" + it.commit.id }) { fc ->
-                        val moved = if (fc.path != c.path) " · كان ${fc.path}" else ""
+                        val moved = if (fc.path != c.path) tr(" · كان ${fc.path}", " · formerly ${fc.path}") else ""
                         ChoiceRow(fc.commit.shortMessage, listOf(fc.commit.authorName, formatTime(fc.commit.time), fc.commit.shortId).joinToString(" · ") + moved) {
                             onClose()
                             model.compareAgainst(fc.commit.id, fc.path, model.commitLabel(fc))
@@ -128,7 +128,12 @@ private fun ChoiceRow(title: String, sub: String?, ltr: Boolean = false, onClick
     }
 }
 
-private val DIRECTIONS = listOf(TextDirection.AUTO to "تلقائي", TextDirection.RTL to "من اليمين لليسار", TextDirection.LTR to "من اليسار لليمين")
+private val DIRECTIONS: List<Pair<TextDirection, String>>
+    get() = listOf(
+        TextDirection.AUTO to tr("تلقائي", "Auto"),
+        TextDirection.RTL to tr("من اليمين لليسار", "Right to left"),
+        TextDirection.LTR to tr("من اليسار لليمين", "Left to right"),
+    )
 
 /**
  * اتجاه النص لهذا الملف وحده (P5.9)، كزرّ أندرويد: أيقونته بالاتجاه الذي رُسم به، وقائمته الثلاثة. ملف حدّد
@@ -139,9 +144,9 @@ fun DirectionButton(model: DesktopModel, shownDir: String?, fromFile: Boolean) {
     var open by remember { mutableStateOf(false) }
     val current = model.fileDirection() ?: return
     IconButton(onClick = { open = true }) {
-        Icon(if (shownDir == "ltr") Icons.Filled.FormatTextdirectionLToR else Icons.Filled.FormatTextdirectionRToL, "اتجاه النص لهذا الملف")
+        Icon(if (shownDir == "ltr") Icons.Filled.FormatTextdirectionLToR else Icons.Filled.FormatTextdirectionRToL, tr("اتجاه النص لهذا الملف", "Text direction for this file"))
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (fromFile) DropdownMenuItem(text = { Text("محدَّد في الملف (dir:)") }, onClick = { open = false }, enabled = false)
+            if (fromFile) DropdownMenuItem(text = { Text(tr("محدَّد في الملف (dir:)", "Set in the file (dir:)")) }, onClick = { open = false }, enabled = false)
             DIRECTIONS.forEach { (d, label) ->
                 DropdownMenuItem(
                     text = { Text(label) },
@@ -155,7 +160,7 @@ fun DirectionButton(model: DesktopModel, shownDir: String?, fromFile: Boolean) {
             }
             HorizontalDivider()
             Text(
-                "لهذا الملف وحده؛ الافتراضي في الإعدادات.",
+                tr("لهذا الملف وحده؛ الافتراضي في الإعدادات.", "For this file only; the default is in Settings."),
                 Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -202,7 +207,7 @@ fun PathBar(model: DesktopModel) {
 
 @Composable
 private fun PathPart(name: String, bold: Boolean, onOpen: () -> Unit, copyText: String) {
-    ContextMenuArea(items = { listOf(ContextMenuItem("نسخ المسار حتى هنا") { copy(copyText) }) }) {
+    ContextMenuArea(items = { listOf(ContextMenuItem(tr("نسخ المسار حتى هنا", "Copy path up to here")) { copy(copyText) }) }) {
         Text(
             name,
             Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onOpen).padding(horizontal = 2.dp, vertical = 2.dp),

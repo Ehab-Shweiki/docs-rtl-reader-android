@@ -510,4 +510,8 @@
     <string name="group_no_account">Without an account</string>
     <string name="share_repo">Share repository link</string>
     <string name="repo_renamed">The repository was renamed on its site: %1$s is now %2$s. Its link and name follow it; nothing in it was lost.</string>
+    <string name="language">Language</string>
+    <string name="language_system">As the device</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">English</string>
 </resources>

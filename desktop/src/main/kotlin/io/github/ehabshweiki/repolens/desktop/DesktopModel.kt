@@ -100,14 +100,17 @@ import javax.swing.SwingUtilities
 class MessageAction(val label: String, val tap: Boolean = false, val run: () -> Unit)
 
 /** فعل في قائمة رابط من العارض (النقر الأيمن عليه)، كقائمة الضغط المطوّل في أندرويد. */
-enum class LinkAction(val label: String) {
-    OPEN("فتح"),
-    NEW_TAB("فتح في تبويب جديد"),
-    COMPARE("مقارنة الملف المفتوح به"),
-    COPY_PATH("نسخ المسار"),
-    BROWSER("فتح في المتصفح"),
-    COPY_LINK("نسخ الرابط"),
+enum class LinkAction(private val ar: String, private val en: String) {
+    OPEN("فتح", "Open"),
+    NEW_TAB("فتح في تبويب جديد", "Open in new tab"),
+    COMPARE("مقارنة الملف المفتوح به", "Compare the open file with it"),
+    COPY_PATH("نسخ المسار", "Copy path"),
+    BROWSER("فتح في المتصفح", "Open in browser"),
+    COPY_LINK("نسخ الرابط", "Copy link"),
     ;
+
+    /** اسم الفعل بلغة الواجهة ([tr]). */
+    val label: String get() = tr(ar, en)
 
     companion object {
         /**
@@ -278,8 +281,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         update { s -> s.copy(accounts = s.accounts.map { if (it.id == account.id) it.copy(signedOut = true) else it }) }
         sessions.of(account).clear()
         github.forget(account.id)
-        message = if (lapsed) "انتهى دخول ${account.label}؛ يلزم الدخول من جديد (زر الحسابات في الأعلى)."
-        else "لم يعد الموقع يقبل رمز ${account.label} (انتهى أو أُلغي): يُدخل له رمز جديد من زر الحسابات، وتبقى مستودعاته عليه."
+        message = if (lapsed) tr("انتهى دخول ${account.label}؛ يلزم الدخول من جديد (زر الحسابات في الأعلى).", "The sign-in for ${account.label} has expired; sign in again (the Accounts button at the top).")
+        else tr("لم يعد الموقع يقبل رمز ${account.label} (انتهى أو أُلغي): يُدخل له رمز جديد من زر الحسابات، وتبقى مستودعاته عليه.", "The site no longer accepts the token of ${account.label} (expired or revoked): enter a new token from the Accounts button; its repositories stay with it.")
     }
 
     /**
@@ -291,17 +294,17 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             val host = RemoteIdentity.parse(url)?.host ?: url
             when {
                 account != null && account.kind == WebHostKind.GITHUB && account.viaApp ->
-                    "المستودع غير موجود، أو أن ${account.label} لا يشمله: يُختار من «المستودعات التي يصل إليها التطبيق» في نافذة الحسابات."
-                account != null -> "المستودع غير موجود، أو أن ${account.label} لا يصل إليه أو انتهى رمزه: يُراجَع في نافذة الحسابات."
+                    tr("المستودع غير موجود، أو أن ${account.label} لا يشمله: يُختار من «المستودعات التي يصل إليها التطبيق» في نافذة الحسابات.", "The repository does not exist, or ${account.label} does not include it: choose it under “Repositories the app can access” in the Accounts window.")
+                account != null -> tr("المستودع غير موجود، أو أن ${account.label} لا يصل إليه أو انتهى رمزه: يُراجَع في نافذة الحسابات.", "The repository does not exist, or ${account.label} cannot reach it or its token has expired: check it in the Accounts window.")
                 AccountBinding.candidates(state.accounts, url).isNotEmpty() ->
-                    if (adding) "المستودع غير موجود، أو خاص: يُختار له أحد حساباتك على $host في «خيارات الاستنساخ»."
-                    else "المستودع غير موجود، أو خاص: يُختار له أحد حساباتك على $host (النقر الأيمن على المستودع ← الحساب…)."
-                url.startsWith("https://") -> "المستودع غير موجود، أو خاص: فتحه يحتاج حساباً على $host (زر الحسابات في الأعلى)."
-                else -> "المستودع غير موجود، أو يحتاج دخولاً: الحسابات مدعومة على GitHub وGitLab وBitbucket وCodeberg وGitea عبر https."
+                    if (adding) tr("المستودع غير موجود، أو خاص: يُختار له أحد حساباتك على $host في «خيارات الاستنساخ».", "The repository does not exist, or it is private: choose one of your accounts on $host in “Clone options”.")
+                    else tr("المستودع غير موجود، أو خاص: يُختار له أحد حساباتك على $host (النقر الأيمن على المستودع ← الحساب…).", "The repository does not exist, or it is private: choose one of your accounts on $host (right-click the repository → Account…).")
+                url.startsWith("https://") -> tr("المستودع غير موجود، أو خاص: فتحه يحتاج حساباً على $host (زر الحسابات في الأعلى).", "The repository does not exist, or it is private: opening it needs an account on $host (the Accounts button at the top).")
+                else -> tr("المستودع غير موجود، أو يحتاج دخولاً: الحسابات مدعومة على GitHub وGitLab وBitbucket وCodeberg وGitea عبر https.", "The repository does not exist, or it needs a sign-in: accounts are supported on GitHub, GitLab, Bitbucket, Codeberg and Gitea over https.")
             }
         }
-        GitErrorKind.NETWORK -> "لا يوجد اتصال بالخادم."
-        GitErrorKind.OTHER -> "فشلت العملية: ${e.message ?: e.javaClass.simpleName}"
+        GitErrorKind.NETWORK -> tr("لا يوجد اتصال بالخادم.", "No connection to the server.")
+        GitErrorKind.OTHER -> tr("فشلت العملية: ${e.message ?: e.javaClass.simpleName}", "The operation failed: ${e.message ?: e.javaClass.simpleName}")
     }
 
     /** يغيّر حساب المستودع [repoId] إلى [accountId] (حساب على خادم رابطه)، أو إلى لا حساب إن كان null. */
@@ -310,7 +313,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val account = accountId?.let { id -> AccountBinding.candidates(state.accounts, entry.url).firstOrNull { it.id == id } }
         update { s -> s.copy(repos = s.repos.map { if (it.id == repoId) it.copy(accountId = account?.id) else it }) }
         accountFor = null
-        message = "${entry.name}: " + (account?.let { "يُستعمل ${it.label}." } ?: "بلا حساب.")
+        message = "${entry.name}: " + (account?.let { tr("يُستعمل ${it.label}.", "Using ${it.label}.") } ?: tr("بلا حساب.", "No account."))
         // ما قُرئ من GitHub بالحساب السابق يُقرأ من جديد، وما في الطابور يُرسل بالحساب الجديد
         github.forgetRepo(repoId)
         comments.accountChanged(repoId)
@@ -438,6 +441,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     private var files: Pair<String, List<String>>? = null
 
     init {
+        // لغة الواجهة من الإعداد المحفوظ، قبل أن يُرسم شيء
+        Lang.apply(state.settings.language)
         val restored = tab?.location
         if (restored != null) followTab() else selectedId?.let { select(it) }
     }
@@ -480,7 +485,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val url = normalizeRepoUrl(raw)
         if (raw.isBlank()) return
         if (state.repos.any { normalizeRepoUrl(it.url).equals(url, ignoreCase = true) }) {
-            message = "المستودع مضاف من قبل."
+            message = tr("المستودع مضاف من قبل.", "This repository is already added.")
             return
         }
         val id = UUID.randomUUID().toString().take(12)
@@ -500,7 +505,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val account = accountOf(entry)
         cancelRequested = false
         cancellable = true
-        progress = "يُستنسخ ${entry.name}…"
+        progress = tr("يُستنسخ ${entry.name}…", "Cloning ${entry.name}…")
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 // المستودع الخاص: برمز حسابه وحده، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
@@ -508,7 +513,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
                     RepoStorage.gitDir(base, entry).deleteRecursively()
                     GitRepo.clone(
                         url, RepoStorage.gitDir(base, entry), branch = chosen, depth = if (shallow) 1 else null, credentials = creds,
-                        monitor = Progress({ p -> SwingUtilities.invokeLater { progress = "يُستنسخ ${entry.name}: $p" } }) { cancelRequested },
+                        monitor = Progress({ p -> SwingUtilities.invokeLater { progress = tr("يُستنسخ ${entry.name}: $p", "Cloning ${entry.name}: $p") } }) { cancelRequested },
                     )
                 }
                 repo to (chosen ?: repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty())
@@ -522,7 +527,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             select(id)
         }.onFailure {
             RepoStorage.gitDir(base, entry).deleteRecursively()
-            message = if (cancelRequested) "أُلغي استنساخ ${entry.name}." else "تعذّر الاستنساخ: " + gitFailure(it, url, account, adding = true)
+            message = if (cancelRequested) tr("أُلغي استنساخ ${entry.name}.", "Cloning ${entry.name} was cancelled.") else tr("تعذّر الاستنساخ: ", "Couldn't clone: ") + gitFailure(it, url, account, adding = true)
         }
         cancelRequested = false
     }
@@ -537,27 +542,27 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         if (progress != null) return
         cancelRequested = false
         cancellable = true
-        progress = "يُحدَّث ${entry.name}…"
-        val result = fetchRecord(entry.id, unseen = false) { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${entry.name}: $p" } }
+        progress = tr("يُحدَّث ${entry.name}…", "Updating ${entry.name}…")
+        val result = fetchRecord(entry.id, unseen = false) { p -> SwingUtilities.invokeLater { progress = tr("يُحدَّث ${entry.name}: $p", "Updating ${entry.name}: $p") } }
         progress = null
         cancellable = false
         if (result.isFailure && cancelRequested) {
             cancelRequested = false
-            message = "أُلغي تحديث ${entry.name}."
+            message = tr("أُلغي تحديث ${entry.name}.", "Updating ${entry.name} was cancelled.")
             return
         }
         result.onSuccess { record ->
             if (record == null) {
-                message = "${entry.name}: المستودع محدَّث."
+                message = tr("${entry.name}: المستودع محدَّث.", "${entry.name}: the repository is up to date.")
                 return@onSuccess
             }
-            message = "${entry.name}: تغيّر ${fileCount(record.changedFiles)}."
+            message = tr("${entry.name}: تغيّر ${fileCount(record.changedFiles)}.", "${entry.name}: ${fileCount(record.changedFiles)} changed.")
             if (selectedId != entry.id) return@onSuccess
             load()
             readChecked = null
             if (showHistory) loadHistory()
             revision++
-        }.onFailure { message = "تعذّر التحديث: " + gitFailure(it, entry.url, accountOf(entry)) }
+        }.onFailure { message = tr("تعذّر التحديث: ", "Couldn't update: ") + gitFailure(it, entry.url, accountOf(entry)) }
         // بعد التحديث: ما بقي في طابور الإرسال يُرسل، ونقاشات GitHub تُقرأ من جديد
         if (result.isSuccess) {
             comments.resume()
@@ -581,8 +586,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         for ((i, id) in ids.withIndex()) {
             if (cancelRequested) break
             val name = state.repo(id)?.name ?: continue
-            progress = "يُحدَّث ${i + 1} من ${ids.size}: $name…"
-            val r = fetchRecord(id, unseen = id != selectedId) { p -> SwingUtilities.invokeLater { progress = "يُحدَّث ${i + 1} من ${ids.size}: $name: $p" } }
+            progress = tr("يُحدَّث ${i + 1} من ${ids.size}: $name…", "Updating ${i + 1} of ${ids.size}: $name…")
+            val r = fetchRecord(id, unseen = id != selectedId) { p -> SwingUtilities.invokeLater { progress = tr("يُحدَّث ${i + 1} من ${ids.size}: $name: $p", "Updating ${i + 1} of ${ids.size}: $name: $p") } }
             if (cancelRequested) break
             done++
             r.onSuccess { if (it != null) changed++ }.onFailure { failed++ }
@@ -598,9 +603,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val stopped = cancelRequested
         cancelRequested = false
         message = listOfNotNull(
-            if (stopped) "أُلغي التحديث بعد $done من ${ids.size}." else "حُدِّث ${ids.size}.",
-            if (changed > 0) "جاء جديد لـ $changed." else "لا جديد.",
-            if (failed > 0) "تعذّر $failed." else null,
+            if (stopped) tr("أُلغي التحديث بعد $done من ${ids.size}.", "Update cancelled after $done of ${ids.size}.") else tr("حُدِّث ${ids.size}.", "Updated ${ids.size}."),
+            if (changed > 0) tr("جاء جديد لـ $changed.", "New changes in $changed.") else tr("لا جديد.", "Nothing new."),
+            if (failed > 0) tr("تعذّر $failed.", "$failed failed.") else null,
         ).joinToString(" ")
         if (done > failed) comments.resume()
     }
@@ -619,7 +624,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         if (updateFiles?.repoId == id) updateFiles = null
         commits.forget(id)
         if (selectedId == id) select(id)
-        message = "${entry.name}: الفرع الآن $branch."
+        message = tr("${entry.name}: الفرع الآن $branch.", "${entry.name}: the branch is now $branch.")
     }
 
     /** قفل لكل مستودع: لا يُجلب مستودع واحد مرتين معاً (باليد وفي الخلفية). */
@@ -631,7 +636,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * ([io.github.ehabshweiki.repolens.core.updateStart]). يُستدعى من خيط الواجهة.
      */
     suspend fun fetchRecord(id: String, unseen: Boolean, onProgress: ((String) -> Unit)? = null): Result<UpdateRecord?> {
-        val repo = repoForId(id) ?: return Result.failure(IllegalStateException("نسخة المستودع غير موجودة على هذا الجهاز."))
+        val repo = repoForId(id) ?: return Result.failure(IllegalStateException(tr("نسخة المستودع غير موجودة على هذا الجهاز.", "The repository's copy is not on this device.")))
         return fetchLocks.getOrPut(id) { Mutex() }.withLock {
             val entry = state.repo(id) ?: return@withLock Result.success(null)
             val updates = withContext(Dispatchers.IO) {
@@ -676,7 +681,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         withContext(Dispatchers.IO) { runCatching { repoForId(id)?.setOriginUrl(after.url) } }
         update { s -> s.copy(repos = s.repos.map { if (it.id == id) it.copy(url = after.url, remote = after.remote, name = after.name) else it }) }
         val (old, new) = RepoRenames.describe(entry, after)
-        message = "تغيّر اسم المستودع على موقعه: ${ltr(old)} صار ${ltr(new)}. تبعه رابطه واسمه، ولم يضع منه شيء."
+        message = tr("تغيّر اسم المستودع على موقعه: ${ltr(old)} صار ${ltr(new)}. تبعه رابطه واسمه، ولم يضع منه شيء.", "The repository was renamed on its site: ${ltr(old)} is now ${ltr(new)}. Its link and name were updated, and nothing was lost.")
     }
 
     /** المستودع فُتح: ما جاء في الخلفية لم يعد «جديداً»، كما في أندرويد. */
@@ -736,7 +741,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun renameFolder(id: String, name: String) {
         val other = RepoFolders.named(state, name)
         if (other != null && other.id != id) {
-            message = "يوجد مجلد باسم «${other.name}»."
+            message = tr("يوجد مجلد باسم «${other.name}».", "A folder named “${other.name}” already exists.")
             return
         }
         update { RepoFolders.rename(it, id, name) }
@@ -775,7 +780,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val repo = repoForId(id) ?: return
         val files = withContext(Dispatchers.IO) { runCatching { repo.changedFiles(record.fromRev, record.toRev, withStats = true) } }
             .getOrElse {
-                message = "تعذّرت قراءة ما تغيّر: ${it.message ?: it.javaClass.simpleName}"
+                message = tr("تعذّرت قراءة ما تغيّر: ${it.message ?: it.javaClass.simpleName}", "Couldn't read what changed: ${it.message ?: it.javaClass.simpleName}")
                 return
             }
         if (selectedId != id) select(id)
@@ -787,7 +792,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     /** ملف من ملفات التحديث مقارنةً بما كان قبله. */
     fun openUpdateFile(change: FileChange, newTab: Boolean = false) {
         val u = updateFiles ?: return
-        val label = u.from?.let { "قبل التحديث (${it.take(7)})" } ?: "لا أصل"
+        val label = u.from?.let { tr("قبل التحديث (${it.take(7)})", "Before the update (${it.take(7)})") } ?: tr("لا أصل", "No base")
         val diff = FileCompare.ofChange(u.repoId, change, u.from, u.to, label)
         if (newTab) openInNewTab(diff) else navigate(diff)
     }
@@ -847,7 +852,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val inGit = entries.mapTo(HashSet()) { it.path }
         localEntries = localFiles(entry.id)?.list(dir).orEmpty().filter { it.path !in inGit }
             .sortedWith(compareBy<LocalEntry> { !it.isDir }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-        if (repo == null) message = "نسخة المستودع غير موجودة على هذا الجهاز."
+        if (repo == null) message = tr("نسخة المستودع غير موجودة على هذا الجهاز.", "The repository's copy is not on this device.")
         if (treeMode) loadTree()
     }
 
@@ -945,9 +950,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         if (added.isNotEmpty()) localVersion++
         if (selectedId == entry.id) load()
         when {
-            failed.isNotEmpty() -> message = "تعذّرت إضافة: ${failed.joinToString("، ")}"
+            failed.isNotEmpty() -> message = tr("تعذّرت إضافة: ${failed.joinToString("، ")}", "Could not add: ${failed.joinToString(", ")}")
             added.size == 1 -> navigate(Location.File(entry.id, added.single(), local = true))
-            added.isNotEmpty() -> message = "أُضيفت ملفات محلية: ${added.size}"
+            added.isNotEmpty() -> message = tr("أُضيفت ملفات محلية: ${added.size}", "Local files added: ${added.size}")
         }
     }
 
@@ -965,7 +970,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun deleteLocal(path: String) {
         val entry = selected ?: return
         if (localFiles(entry.id)?.delete(path) != true) {
-            message = "تعذّر حذف الملف المحلي."
+            message = tr("تعذّر حذف الملف المحلي.", "Couldn't delete the local file.")
             return
         }
         localVersion++
@@ -975,7 +980,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             if (t.canGoBack) back() else closeTab(t.id)
         }
         load()
-        message = "حُذف الملف المحلي ${path.substringAfterLast('/')}."
+        message = tr("حُذف الملف المحلي ${path.substringAfterLast('/')}.", "Deleted the local file ${path.substringAfterLast('/')}.")
     }
 
     // ───── الملاحظات السريعة ─────
@@ -1054,14 +1059,14 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         else Note.create(UUID.randomUUID().toString().take(12), repoId, path, parts, body, now)
         saveNotes(if (notes.any { it.id == note.id }) notes.map { if (it.id == note.id) note else it } else notes + note)
         noteDraft = null
-        message = if (e != null) "عُدّلت الملاحظة." else "حُفظت الملاحظة على هذا الجهاز."
+        message = if (e != null) tr("عُدّلت الملاحظة.", "Note updated.") else tr("حُفظت الملاحظة على هذا الجهاز.", "Note saved on this device.")
         return note
     }
 
     fun deleteNote(id: String) {
         if (notes.none { it.id == id }) return
         saveNotes(notes.filterNot { it.id == id })
-        message = "حُذفت الملاحظة."
+        message = tr("حُذفت الملاحظة.", "Note deleted.")
     }
 
     /** أيّ الملاحظات يُرسم في المقارنة: على نص بقي، أو على نص تغيّر أو حُذف، أو كلاهما. */
@@ -1099,7 +1104,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun exportRequest(details: Boolean, layout: String?): JsonObject? {
         val loc = location ?: return null
         val entry = state.repo(loc.repoId) ?: return null
-        return PageExport.request(repoForId(entry.id), entry, loc, PageExport.title(loc), rtl = true, details, layout, "ar", exportLabels())
+        return PageExport.request(repoForId(entry.id), entry, loc, PageExport.title(loc), rtl = !Lang.english, details, layout, if (Lang.english) "en" else "ar", exportLabels())
     }
 
     /**
@@ -1113,8 +1118,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             withContext(Dispatchers.IO) { file.writeText(html, Charsets.UTF_8) }
         }.isSuccess
         // النقر على رسالة الحفظ يفتح الصفحة في المتصفح (P4.36)
-        if (ok) say("حُفظت الصفحة في ${file.path}", "فتح", tap = true) { openFile(file) }
-        else message = "تعذّر تصدير الصفحة. حاول مرة أخرى."
+        if (ok) say(tr("حُفظت الصفحة في ${file.path}", "Page saved to ${file.path}"), tr("فتح", "Open"), tap = true) { openFile(file) }
+        else message = tr("تعذّر تصدير الصفحة. حاول مرة أخرى.", "The page could not be exported. Try again.")
         return ok
     }
 
@@ -1123,7 +1128,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             EntryKind.DIR -> goTo(e.path)
             // في انتظار الملف الآخر لمقارنة ملفين: اختيار ملف يُكمل المقارنة بدل فتحه
             EntryKind.FILE, EntryKind.SYMLINK -> if (comparing != null) finishCompare(e.path) else open(e.path)
-            EntryKind.SUBMODULE -> message = "مستودع فرعي (submodule): لا يُعرض داخله."
+            EntryKind.SUBMODULE -> message = tr("مستودع فرعي (submodule): لا يُعرض داخله.", "Submodule: its contents are not shown.")
         }
     }
 
@@ -1291,6 +1296,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     fun updateSettings(f: (ViewSettings) -> ViewSettings) {
         update { it.copy(settings = f(it.settings)) }
+        Lang.apply(state.settings.language)
     }
 
     // ───── السجلّ ─────
@@ -1385,7 +1391,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * [rest]، ثم مؤلف الأحدث وتاريخه ورسالته كاملة. ولنسخة واحدة: [rest] ثم معرّفها ورقمها ورسالتها.
      */
     fun detailRows(entry: RepoEntry, rev: String?, rest: List<Pair<String, String>>, compareRev: String? = null): List<Pair<String, String>> {
-        val head = "المستودع" to entry.name
+        val head = tr("المستودع", "Repository") to entry.name
         val out = mutableListOf<Pair<String, String>>()
         val git = repoForId(entry.id)
         val c = rev?.let { r -> git?.let { runCatching { it.commit(r) }.getOrNull() } }
@@ -1393,25 +1399,25 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         // الترتيب كما في أندرويد (P4.40): المقارنة تبدأ بالنسختين، والملف بالمستودع
         val cmp = compareRev?.let { runCatching { CompareInfo.read(git, it, c.id, entry.branch) }.getOrNull() }
         if (cmp != null) {
-            val between = cmp.between?.takeIf { it > 0 }?.let { "بينهما $it commits" }
+            val between = cmp.between?.takeIf { it > 0 }?.let { tr("بينهما $it commits", "$it commits between") }
             out += VERSIONS_LABEL to listOfNotNull(cmp.range, between).joinToString("  ·  ")
             out += head
             out += rest
-            out += "النسخة القديمة" to cmp.line(cmp.base)
-            out += "النسخة الجديدة" to cmp.line(cmp.head)
-            out += "المؤلف" to cmp.newer.authorName
-            out += "التاريخ" to formatTime(cmp.newer.time)
-            out += "رسالة الأحدث" to cmp.newer.fullMessage.trim()
+            out += tr("النسخة القديمة", "Old version") to cmp.line(cmp.base)
+            out += tr("النسخة الجديدة", "New version") to cmp.line(cmp.head)
+            out += tr("المؤلف", "Author") to cmp.newer.authorName
+            out += tr("التاريخ", "Date") to formatTime(cmp.newer.time)
+            out += tr("رسالة الأحدث", "Message of the newer") to cmp.newer.fullMessage.trim()
             return out
         }
         out += head
         out += rest
-        out += "الـ commit" to c.id + "  (" + c.shortId + ")"
+        out += tr("الـ commit", "Commit") to c.id + "  (" + c.shortId + ")"
         // في استنساخ سطحي يبدأ العدّ من حدّه فيكون الرقم مضلِّلاً، فلا يُذكر
-        if (!git.isShallow) runCatching { git.commitNumber(entry.branch, c.id) }.getOrNull()?.let { (n, total) -> out += "رقمه على الفرع" to "#$n من $total" }
-        out += "المؤلف" to c.authorName
-        out += "التاريخ" to formatTime(c.time)
-        out += "الرسالة" to c.fullMessage.trim()
+        if (!git.isShallow) runCatching { git.commitNumber(entry.branch, c.id) }.getOrNull()?.let { (n, total) -> out += tr("رقمه على الفرع", "Number on the branch") to tr("#$n من $total", "#$n of $total") }
+        out += tr("المؤلف", "Author") to c.authorName
+        out += tr("التاريخ", "Date") to formatTime(c.time)
+        out += tr("الرسالة", "Message") to c.fullMessage.trim()
         return out
     }
 
@@ -1424,16 +1430,16 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val fi = repoForId(entry.id)?.let { git -> runCatching { FilesCompareInfo.read(git, d, entry.branch) }.getOrNull() }
             ?: FilesCompareInfo.unread(d)
         val cmp = fi.compare
-        val between = cmp?.between?.takeIf { it > 0 }?.let { "بينهما $it commits" }
+        val between = cmp?.between?.takeIf { it > 0 }?.let { tr("بينهما $it commits", "$it commits between") }
         val out = mutableListOf<Pair<String, String>>()
         out += FILES_LABEL to listOfNotNull(fi.names, cmp?.range, between).joinToString("  ·  ")
-        out += "المستودع" to entry.name
-        out += "الملف القديم" to fi.baseLine("محلي")
-        out += "الملف الجديد" to fi.headLine("محلي")
+        out += tr("المستودع", "Repository") to entry.name
+        out += tr("الملف القديم", "Old file") to fi.baseLine(tr("محلي", "local"))
+        out += tr("الملف الجديد", "New file") to fi.headLine(tr("محلي", "local"))
         fi.newer?.let { n ->
-            out += "المؤلف" to n.authorName
-            out += "التاريخ" to formatTime(n.time)
-            out += (if (fi.twoVersions) "رسالة الأحدث" else "الرسالة") to n.fullMessage.trim()
+            out += tr("المؤلف", "Author") to n.authorName
+            out += tr("التاريخ", "Date") to formatTime(n.time)
+            out += (if (fi.twoVersions) tr("رسالة الأحدث", "Message of the newer") else tr("الرسالة", "Message")) to n.fullMessage.trim()
         }
         return out
     }
@@ -1455,8 +1461,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }
         val local = (loc as? Location.File)?.local == true
         val rest = buildList {
-            add("المسار" to path)
-            if (loc is Location.Diff && loc.baseRev == null) add("المقارنة مع" to (loc.baseLabel ?: "∅"))
+            add(tr("المسار", "Path") to path)
+            if (loc is Location.Diff && loc.baseRev == null) add(tr("المقارنة مع", "Compared with") to (loc.baseLabel ?: "∅"))
         }
         val compareRev = (loc as? Location.Diff)?.baseRev
         val rows = withContext(Dispatchers.IO) { detailRows(entry, shownCommit?.takeIf { !local && it != LocalFiles.REV }, rest, compareRev) }
@@ -1467,7 +1473,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     suspend fun describeHistory(fc: FileCommit) {
         val entry = selected ?: return
         val parent = fc.commit.parents.firstOrNull()
-        val rest = listOfNotNull("المسار" to fc.path, if (parent == null) "المقارنة مع" to "الجذر (أول commit)" else null)
+        val rest = listOfNotNull(tr("المسار", "Path") to fc.path, if (parent == null) tr("المقارنة مع", "Compared with") to tr("الجذر (أول commit)", "Root (first commit)") else null)
         val rows = withContext(Dispatchers.IO) { detailRows(entry, fc.commit.id, rest, parent) }
         details = Details(fc.commit.shortMessage, "", rows)
     }
@@ -1538,7 +1544,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val entry = selected ?: return
         comparing = null
         val diff = FileCompare.diff(main, CompareSide(entry.id, path, local = local), entry.branch)
-        if (diff == null) message = "هذا هو الملف نفسه: اختر ملفاً آخر." else navigate(diff)
+        if (diff == null) message = tr("هذا هو الملف نفسه: اختر ملفاً آخر.", "That is the same file: choose another one.") else navigate(diff)
     }
 
     /** يبدّل جهتي مقارنة ملفين. */
@@ -1565,7 +1571,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
                 val widths = (message["widths"] as? JsonArray).orEmpty().map { (it as? JsonPrimitive)?.floatOrNull }
                 if (path.isNotEmpty()) update { TableWidths.set(it, repoId, path, key, widths, System.currentTimeMillis()) }
             }
-            "brokenAnchor" -> message["anchor"]?.jsonPrimitive?.contentOrNull?.let { this.message = "العنوان غير موجود: #$it" }
+            "brokenAnchor" -> message["anchor"]?.jsonPrimitive?.contentOrNull?.let { this.message = tr("العنوان غير موجود: #$it", "Heading not found: #$it") }
         }
     }
 
@@ -1732,17 +1738,17 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val git = RepoStorage.gitDir(base, entry)
         val local = RepoStorage.localDir(base, entry)
         val (g, l) = withContext(Dispatchers.IO) { RepoStorage.measure(git) to RepoStorage.measure(local) }
-        fun size(u: io.github.ehabshweiki.repolens.core.DiskUsage) = "${humanSize(u.bytes)} في ${fileCount(u.files)}"
+        fun size(u: io.github.ehabshweiki.repolens.core.DiskUsage) = tr("${humanSize(u.bytes)} في ${fileCount(u.files)}", "${humanSize(u.bytes)} in ${fileCount(u.files)}")
         val rows = listOfNotNull(
-            "المستودع" to entry.name,
-            "المكان" to git.absolutePath,
-            "نسخة git" to size(g),
-            if (l.files > 0) "الملفات المحلية" to size(l) + " · " + local.absolutePath else null,
-            "المجموع" to humanSize(g.bytes + l.bytes),
-            "الفرع" to entry.branch,
-            "الاستنساخ" to if (entry.shallow) "سطحي (آخر commit وحده)" else "كامل",
+            tr("المستودع", "Repository") to entry.name,
+            tr("المكان", "Location") to git.absolutePath,
+            tr("نسخة git", "Git copy") to size(g),
+            if (l.files > 0) tr("الملفات المحلية", "Local files") to size(l) + " · " + local.absolutePath else null,
+            tr("المجموع", "Total") to humanSize(g.bytes + l.bytes),
+            tr("الفرع", "Branch") to entry.branch,
+            tr("الاستنساخ", "Clone") to if (entry.shallow) tr("سطحي (آخر commit وحده)", "Shallow (last commit only)") else tr("كامل", "Full"),
         )
-        showDetails(Details(entry.name, "مكان الحفظ", rows))
+        showDetails(Details(entry.name, tr("مكان الحفظ", "Storage location"), rows))
     }
 
     /** مجلد نسخة المستودع على الجهاز في مستكشف الملفات؛ وإن تعذّر فتحه يُذكر مساره في شريط الرسالة. */
@@ -1758,8 +1764,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun openFile(file: File) {
         runCatching {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) Desktop.getDesktop().open(file)
-            else message = "تعذّر فتح ${file.path}"
-        }.onFailure { message = "تعذّر فتح ${file.path}" }
+            else message = tr("تعذّر فتح ${file.path}", "Couldn't open ${file.path}")
+        }.onFailure { message = tr("تعذّر فتح ${file.path}", "Couldn't open ${file.path}") }
     }
 
     /** يفتح رسالة جديدة في برنامج البريد بعنوان [subject] ونصّ [body] (P4.46)؛ وإن تعذّر نُسخ النص. */
@@ -1769,7 +1775,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             Desktop.getDesktop().mail(URI("mailto:?subject=${enc(subject)}&body=${enc(body)}"))
         }.onFailure {
             copy(body)
-            message = "تعذّر فتح برنامج البريد: نُسخ الرابط"
+            message = tr("تعذّر فتح برنامج البريد: نُسخ الرابط", "Couldn't open the mail app: the link was copied")
         }
     }
 
@@ -1782,30 +1788,31 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     companion object {
         /** اسم جهة الأصل في «ما تغيّر منذ آخر قراءة»، كما في أندرويد. */
-        const val LAST_READ = "آخر قراءة"
+        val LAST_READ: String get() = tr("آخر قراءة", "Last read")
 
         /** أول سطر في وصف مقارنة (P4.40). */
-        const val VERSIONS_LABEL = "النسختان المقارَنتان"
-        const val FILES_LABEL = "الملفان المقارَنان"
+        val VERSIONS_LABEL: String get() = tr("النسختان المقارَنتان", "Compared versions")
+        val FILES_LABEL: String get() = tr("الملفان المقارَنان", "Compared files")
 
         /** شارة الملف المحلي، كما في أندرويد. */
-        const val LOCAL_BADGE = "محلي · بلا تاريخ"
+        val LOCAL_BADGE: String get() = tr("محلي · بلا تاريخ", "Local · no history")
 
         private val ARABIC = Locale.forLanguageTag("ar")
 
         /** نصوص الصفحة المصدَّرة بالعربية، كما في أندرويد (values-ar)، ووقت التصدير الآن. */
         fun exportLabels(now: LocalDateTime = LocalDateTime.now()): ExportLabels {
-            val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(ARABIC)
-            val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(ARABIC)
+            val locale = if (Lang.english) Locale.ENGLISH else ARABIC
+            val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+            val time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
             return ExportLabels(
                 local = LOCAL_BADGE,
-                newSide = { "الجديد: $it" },
-                baseSide = { "الأصل: $it" },
-                noBase = "لا شيء (الملف مضاف)",
-                footer = "صُدّرت من $APP_TITLE في ${time.format(now)}",
-                added = "مضاف",
-                removed = "محذوف",
-                modified = "معدَّل",
+                newSide = { tr("الجديد: $it", "New: $it") },
+                baseSide = { tr("الأصل: $it", "Base: $it") },
+                noBase = tr("لا شيء (الملف مضاف)", "nothing (the file was added)"),
+                footer = tr("صُدّرت من $APP_TITLE في ${time.format(now)}", "Exported from $APP_TITLE on ${time.format(now)}"),
+                added = tr("مضاف", "added"),
+                removed = tr("محذوف", "removed"),
+                modified = tr("معدَّل", "modified"),
                 commitDate = { s -> date.format(Instant.ofEpochSecond(s).atZone(ZoneId.systemDefault())) },
             )
         }

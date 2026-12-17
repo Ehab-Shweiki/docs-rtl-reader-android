@@ -17,24 +17,25 @@ import kotlinx.serialization.json.put
  */
 object DesktopRequests {
     /** نصوص يضعها العارض في الصفحة، بالعربية كما في أندرويد (values-ar). */
-    val labels: JsonObject = buildJsonObject {
-        put("frontMatter", "ترويسة الملف")
-        put("binary", "ملف ثنائي لا يمكن عرضه.")
-        put("fileAdded", "ملف جديد")
-        put("fileDeleted", "حُذف هذا الملف")
-        put("unseenOnly", "لم يتغيّر شيء مما يظهر: تغيّرت عناوين روابط أو مواضع انكسار الأسطر فقط")
-        put("missing", "الملف غير موجود في هذه النسخة.")
-        put("folded", "{n} سطراً دون تغيير")
-        put("colNarrower", "أضيق")
-        put("colWider", "أعرض")
-        put("colAuto", "تلقائي")
-        put("colAutoHint", "يعود العمود ليتبع الجدول")
-        put("tableReset", "إعادة الجدول")
-        put("done", "تم")
-        put("diagramError", "تعذّر رسم المخطط")
-        put("chartError", "تعذّر رسم الرسم البياني")
-        put("chartTouch", "المس لتدوير الرسم")
-    }
+    val labels: JsonObject
+        get() = buildJsonObject {
+            put("frontMatter", tr("ترويسة الملف", "Front matter"))
+            put("binary", tr("ملف ثنائي لا يمكن عرضه.", "Binary file — cannot be displayed."))
+            put("fileAdded", tr("ملف جديد", "New file"))
+            put("fileDeleted", tr("حُذف هذا الملف", "This file was deleted"))
+            put("unseenOnly", tr("لم يتغيّر شيء مما يظهر: تغيّرت عناوين روابط أو مواضع انكسار الأسطر فقط", "Nothing shown changed: only link addresses or line breaks did"))
+            put("missing", tr("الملف غير موجود في هذه النسخة.", "The file does not exist in this version."))
+            put("folded", tr("{n} سطراً دون تغيير", "{n} unchanged lines"))
+            put("colNarrower", tr("أضيق", "Narrower"))
+            put("colWider", tr("أعرض", "Wider"))
+            put("colAuto", tr("تلقائي", "Auto"))
+            put("colAutoHint", tr("يعود العمود ليتبع الجدول", "This column follows the table again"))
+            put("tableReset", tr("إعادة الجدول", "Reset table"))
+            put("done", tr("تم", "Done"))
+            put("diagramError", tr("تعذّر رسم المخطط", "The diagram could not be drawn"))
+            put("chartError", tr("تعذّر رسم الرسم البياني", "The chart could not be drawn"))
+            put("chartTouch", tr("المس لتدوير الرسم", "Tap to rotate the chart"))
+        }
 
     /** يُستدعى خارج خيط الواجهة: يقرأ من git. */
     fun build(state: AppState, entry: RepoEntry, repo: GitRepo, location: Location, scrollY: Int = 0, dark: Boolean = false, local: LocalFiles? = null): ViewerSpec? =

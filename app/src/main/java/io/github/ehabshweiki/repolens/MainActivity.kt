@@ -2,6 +2,7 @@ package io.github.ehabshweiki.repolens
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -13,12 +14,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.ehabshweiki.repolens.background.UpdateNotifications
+import io.github.ehabshweiki.repolens.core.AppLanguage
 import io.github.ehabshweiki.repolens.core.GitRepo
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.ThemeMode
@@ -43,6 +46,14 @@ class MainActivity : ComponentActivity() {
             vm.setTableWidths(tabId, path, key, widths)
     }
 
+    /** اللغة التي بُني بها هذا النشاط (P4.48): اختيار غيرها يعيد بناءه بها. */
+    private var applied: AppLanguage = AppLanguage.SYSTEM
+
+    override fun attachBaseContext(newBase: Context) {
+        applied = AppLocale.saved(newBase)
+        super.attachBaseContext(AppLocale.wrap(newBase, applied))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -52,6 +63,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by vm.state.collectAsState()
             val theme = state.settings.theme
+            // لغة أخرى اختيرت في الإعدادات: يُعاد بناء النشاط بها، والتبويبات والحالة باقية في النموذج
+            val language = state.settings.language
+            LaunchedEffect(language) { if (language != applied) recreate() }
             val systemDark = isSystemInDarkTheme()
             val dark = when (theme) { ThemeMode.SYSTEM -> systemDark; ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
             // لون أيقونات شريطَي النظام يتبع السمة المختارة لا سمة النظام

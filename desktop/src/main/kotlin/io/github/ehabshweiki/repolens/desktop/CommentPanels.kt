@@ -132,7 +132,7 @@ private fun join(vararg parts: String?): String = parts.filterNot { it.isNullOrB
 fun CommentMeta(c: Comment, status: String, extra: String? = null) {
     val to = c.replyTo
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (to != null) Badge("رد على ${mention(to.author)}", RemoteColor) else Badge(L.typeLabel(c.type), typeColor(c.type))
+        if (to != null) Badge(tr("رد على ${mention(to.author)}", "Reply to ${mention(to.author)}"), RemoteColor) else Badge(L.typeLabel(c.type), typeColor(c.type))
         Small(join(extra, status, DesktopGitHub.time(c.sent?.at ?: c.updatedAt)), modifier = Modifier.padding(start = 8.dp), maxLines = 2)
     }
 }
@@ -143,7 +143,7 @@ fun RemoteMeta(c: RemoteComment, type: CommentType?, extra: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Badge(mention(c.author), RemoteColor)
         if (type != null) Text(L.typeLabel(type), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = typeColor(type))
-        Small(join(extra, if (c.closed) "مغلق" else null, DesktopGitHub.time(c.createdAt)), modifier = Modifier.padding(start = 8.dp), maxLines = 2)
+        Small(join(extra, if (c.closed) tr("مغلق", "Closed") else null, DesktopGitHub.time(c.createdAt)), modifier = Modifier.padding(start = 8.dp), maxLines = 2)
     }
 }
 
@@ -151,12 +151,12 @@ fun RemoteMeta(c: RemoteComment, type: CommentType?, extra: String? = null) {
 @Composable
 private fun LocalContent(c: Comment) {
     c.sentence?.let { Column(Modifier.padding(top = 6.dp)) { CQuote("«$it»", maxLines = 2) } }
-    if (c.more.isNotEmpty()) Small("+${c.more.size} عناصر أخرى", modifier = Modifier.padding(top = 6.dp))
+    if (c.more.isNotEmpty()) Small(tr("+${c.more.size} عناصر أخرى", if (c.more.size == 1) "+1 more element" else "+${c.more.size} more elements"), modifier = Modifier.padding(top = 6.dp))
     if (c.body.isNotEmpty()) {
         Text(c.body, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(c.body)))
     }
     c.suggestion?.let {
-        Text("النص المقترح بدل هذه السطور", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall)
+        Text(tr("النص المقترح بدل هذه السطور", "Suggested text to replace these lines"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall)
         CQuote(it, maxLines = 8, mono = true)
     }
     c.failure?.let { Small(L.failureText(it, c.replyTo != null), MaterialTheme.colorScheme.error, Modifier.padding(top = 6.dp), maxLines = 4) }
@@ -176,15 +176,15 @@ private fun LocalComment(c: Comment, extra: String?, sending: Set<String>, senda
     CommentMeta(c, L.status(c, busy, sendable), extra)
     LocalContent(c)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = { actions.onDelete(c) }, enabled = !busy) { Text("حذف") }
+        TextButton(onClick = { actions.onDelete(c) }, enabled = !busy) { Text(tr("حذف", "Delete")) }
         if (c.isSent) {
-            TextButton(onClick = { actions.onOpen(c) }) { Text("فتح على GitHub") }
+            TextButton(onClick = { actions.onOpen(c) }) { Text(tr("فتح على GitHub", "Open on GitHub")) }
         } else {
-            TextButton(onClick = { actions.onEdit(c) }, enabled = !busy) { Text("تعديل") }
+            TextButton(onClick = { actions.onEdit(c) }, enabled = !busy) { Text(tr("تعديل", "Edit")) }
             if (sendable) {
                 // الردّ يذهب إلى نقاشه وحده
-                if (c.replyTo == null) TextButton(onClick = { actions.onSend(c, true) }, enabled = !busy) { Text("إرسال كـ Issue") }
-                Button(onClick = { actions.onSend(c, false) }, enabled = !busy) { Text("إرسال") }
+                if (c.replyTo == null) TextButton(onClick = { actions.onSend(c, true) }, enabled = !busy) { Text(tr("إرسال كـ Issue", "Send as issue")) }
+                Button(onClick = { actions.onSend(c, false) }, enabled = !busy) { Text(tr("إرسال", "Send")) }
             }
         }
     }
@@ -242,7 +242,7 @@ fun CommentPane(model: DesktopModel, viewer: ChromiumViewer, cu: CommentUi, onOp
         when {
             edited != null -> CommentComposer(
                 draft = draft,
-                title = if (edited.replyTo != null) "تعديل الرد" else "تعديل التعليق",
+                title = if (edited.replyTo != null) tr("تعديل الرد", "Edit reply") else tr("تعديل التعليق", "Edit comment"),
                 range = cu.shownRange(edited),
                 // لردّ: يُعرض التعليق المردود عليه إن بقي نقاشه
                 quote = if (edited.replyTo == null) edited.quote
@@ -267,7 +267,7 @@ fun CommentPane(model: DesktopModel, viewer: ChromiumViewer, cu: CommentUi, onOp
             )
             answered != null -> CommentComposer(
                 draft = draft,
-                title = "رد",
+                title = tr("رد", "Reply"),
                 range = answered.range,
                 quote = CommentText.parse(answered.thread.comments.last().body).second,
                 replyTo = answered.thread.comments.last().author,
@@ -307,7 +307,7 @@ fun CommentPane(model: DesktopModel, viewer: ChromiumViewer, cu: CommentUi, onOp
             )
             ui.commentMode && adding == null && selection != null && commit != null -> CommentComposer(
                 draft = draft,
-                title = "تعليق جديد",
+                title = tr("تعليق جديد", "New comment"),
                 range = quoted?.range,
                 quote = quoted?.text,
                 noText = quoted != null && quoted?.range == null,
@@ -319,7 +319,11 @@ fun CommentPane(model: DesktopModel, viewer: ChromiumViewer, cu: CommentUi, onOp
                 onAddElement = if (quoted?.range != null) viewer::addSelection else null,
                 waitingElement = ui.adding,
                 selectedText = ui.selectedText,
-                note = if (sendable) "يُحفظ على هذا الجهاز، ثم يُرسل إلى GitHub بزر «إرسال»." else "يُحفظ على هذا الجهاز؛ المستودع ليس على GitHub فلا يُرسل.",
+                note = if (sendable) {
+                    tr("يُحفظ على هذا الجهاز، ثم يُرسل إلى GitHub بزر «إرسال».", "Saved on this device, then sent to GitHub with the Send button.")
+                } else {
+                    tr("يُحفظ على هذا الجهاز؛ المستودع ليس على GitHub فلا يُرسل.", "Saved on this device only: the repository is not on GitHub, so it is not sent.")
+                },
                 onCancel = { viewer.setCommentMode(false) },
                 onSave = {
                     val q = quoted
@@ -341,14 +345,18 @@ fun CommentPane(model: DesktopModel, viewer: ChromiumViewer, cu: CommentUi, onOp
 private fun CommentHint(forExisting: Boolean, onCancel: () -> Unit) {
     Column(Modifier.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (forExisting) "إضافة عنصر" else "تعليق", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            TextButton(onClick = onCancel) { Text("إلغاء") }
+            Text(if (forExisting) tr("إضافة عنصر", "Add element") else tr("تعليق", "Comment"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = onCancel) { Text(tr("إلغاء", "Cancel")) }
         }
         Text(
-            if (forExisting) "النقر على عنصر في العارض يضيفه إلى التعليق." else "النقر على فقرة أو سطر في العارض يختاره للتعليق عليه.",
+            if (forExisting) {
+                tr("النقر على عنصر في العارض يضيفه إلى التعليق.", "Click an element in the viewer to add it to the comment.")
+            } else {
+                tr("النقر على فقرة أو سطر في العارض يختاره للتعليق عليه.", "Click a paragraph or line in the viewer to comment on it.")
+            },
             style = MaterialTheme.typography.bodyMedium,
         )
-        Small("وتُحدَّد جملة داخل ما اختير بالفأرة ليكون التعليق عليها وحدها.", modifier = Modifier.padding(top = 6.dp), maxLines = 3)
+        Small(tr("وتُحدَّد جملة داخل ما اختير بالفأرة ليكون التعليق عليها وحدها.", "To comment on one sentence only, select it with the mouse inside what you chose."), modifier = Modifier.padding(top = 6.dp), maxLines = 3)
     }
 }
 
@@ -356,12 +364,12 @@ private fun CommentHint(forExisting: Boolean, onCancel: () -> Unit) {
 @Composable
 private fun AddElementPanel(quoted: Quoted?, onCancel: () -> Unit, onAdd: () -> Unit) {
     val range = quoted?.range
-    val preview = quoted?.text?.lineSequence()?.filter { it.isNotBlank() }?.joinToString("\n") ?: if (quoted == null) "…" else "لا نص في هذه السطور. يُختار سطر آخر."
+    val preview = quoted?.text?.lineSequence()?.filter { it.isNotBlank() }?.joinToString("\n") ?: if (quoted == null) "…" else tr("لا نص في هذه السطور. يُختار سطر آخر.", "No text in these lines. Choose another line.")
     Column(Modifier.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (range != null) L.linesLabel(range) else "إضافة عنصر", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            TextButton(onClick = onCancel) { Text("إلغاء") }
-            Button(onClick = onAdd, enabled = range != null) { Text("إضافة إلى التعليق") }
+            Text(if (range != null) L.linesLabel(range) else tr("إضافة عنصر", "Add element"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = onCancel) { Text(tr("إلغاء", "Cancel")) }
+            Button(onClick = onAdd, enabled = range != null) { Text(tr("إضافة إلى التعليق", "Add to comment")) }
         }
         CQuote(preview, maxLines = 4)
     }
@@ -398,60 +406,60 @@ private fun CommentComposer(
     val canSave = quote != null && range != null && (draft.body.isNotBlank() || changedText)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val preview = quote?.lineSequence()?.filter { it.isNotBlank() }?.joinToString("\n") ?: if (noText) "لا نص في هذه السطور. يُختار سطر آخر." else "…"
+    val preview = quote?.lineSequence()?.filter { it.isNotBlank() }?.joinToString("\n") ?: if (noText) tr("لا نص في هذه السطور. يُختار سطر آخر.", "No text in these lines. Choose another line.") else "…"
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.size(8.dp))
             Small(
                 when {
-                    reply -> "على ${mention(replyTo.orEmpty())}"
+                    reply -> tr("على ${mention(replyTo.orEmpty())}", "to ${mention(replyTo.orEmpty())}")
                     range != null -> L.linesLabel(range)
                     else -> ""
                 },
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onCancel) { Text("إلغاء") }
-            Button(onClick = onSave, enabled = canSave) { Text("حفظ") }
+            TextButton(onClick = onCancel) { Text(tr("إلغاء", "Cancel")) }
+            Button(onClick = onSave, enabled = canSave) { Text(tr("حفظ", "Save")) }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { CQuote(preview, maxLines = 4) }
                 // أكثر من عنصر: لكل منها زر إزالة، ومنها الأول
                 if (onRemoveSelection != null && elements.isNotEmpty()) {
-                    IconButton(onClick = onRemoveSelection, Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "إزالة هذا العنصر", Modifier.size(18.dp)) }
+                    IconButton(onClick = onRemoveSelection, Modifier.size(32.dp)) { Icon(Icons.Filled.Close, tr("إزالة هذا العنصر", "Remove this element"), Modifier.size(18.dp)) }
                 }
             }
             if (onExtend != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { onExtend(1) }) { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Text("ضمّ الكتلة التالية") }
-                    TextButton(onClick = { onExtend(-1) }) { Icon(Icons.Filled.Remove, null, Modifier.size(16.dp)); Text("استبعاد الأخيرة") }
+                    TextButton(onClick = { onExtend(1) }) { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Text(tr("ضمّ الكتلة التالية", "Include next block")) }
+                    TextButton(onClick = { onExtend(-1) }) { Icon(Icons.Filled.Remove, null, Modifier.size(16.dp)); Text(tr("استبعاد الأخيرة", "Exclude last block")) }
                 }
             }
             if (!reply) {
                 elements.forEachIndexed { i, part ->
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("وكذلك: " + L.linesLabel(part.range), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text(tr("وكذلك: ", "Also: ") + L.linesLabel(part.range), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             CQuote(part.quote.lineSequence().filter { it.isNotBlank() }.joinToString("\n"), maxLines = 2)
                         }
                         if (onRemoveElement != null) {
-                            IconButton(onClick = { onRemoveElement(i) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "إزالة هذا العنصر", Modifier.size(18.dp)) }
+                            IconButton(onClick = { onRemoveElement(i) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Close, tr("إزالة هذا العنصر", "Remove this element"), Modifier.size(18.dp)) }
                         }
                     }
                 }
                 if (waitingElement) {
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Small("النقر على عنصر آخر في العارض يضيفه إلى التعليق نفسه.", MaterialTheme.colorScheme.primary, Modifier.weight(1f), maxLines = 2)
-                        if (onUndoAdd != null) TextButton(onClick = onUndoAdd) { Text("تراجع عن الإضافة") }
+                        Small(tr("النقر على عنصر آخر في العارض يضيفه إلى التعليق نفسه.", "Click another element in the viewer to add it to this comment."), MaterialTheme.colorScheme.primary, Modifier.weight(1f), maxLines = 2)
+                        if (onUndoAdd != null) TextButton(onClick = onUndoAdd) { Text(tr("تراجع عن الإضافة", "Undo adding")) }
                     }
                 } else if (onAddElement != null) {
-                    TextButton(onClick = onAddElement) { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Text("إضافة عنصر آخر") }
+                    TextButton(onClick = onAddElement) { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Text(tr("إضافة عنصر آخر", "Add another element")) }
                 }
                 val sentence = draft.sentence
                 when {
                     sentence != null -> FilterChip(selected = true, onClick = { draft.sentence = null }, label = { Text("«$sentence»", maxLines = 2, overflow = TextOverflow.Ellipsis) })
-                    selectedText.isNotBlank() -> FilterChip(selected = false, onClick = { draft.sentence = selectedText.take(300) }, label = { Text("التعليق على الجملة المحدَّدة وحدها") })
+                    selectedText.isNotBlank() -> FilterChip(selected = false, onClick = { draft.sentence = selectedText.take(300) }, label = { Text(tr("التعليق على الجملة المحدَّدة وحدها", "Comment on the selected sentence only")) })
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (type in CommentType.entries) {
@@ -462,7 +470,7 @@ private fun CommentComposer(
             OutlinedTextField(
                 value = draft.body,
                 onValueChange = { draft.body = it },
-                placeholder = { Text(if (reply) "نص الرد" else "نص التعليق") },
+                placeholder = { Text(if (reply) tr("نص الرد", "Reply text") else tr("نص التعليق", "Comment text")) },
                 minLines = 3,
                 maxLines = 10,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(draft.body)),
@@ -479,14 +487,14 @@ private fun CommentComposer(
                 OutlinedTextField(
                     value = draft.suggestion ?: quote.orEmpty(),
                     onValueChange = { draft.suggestion = it },
-                    label = { Text("النص المقترح بدل هذه السطور") },
+                    label = { Text(tr("النص المقترح بدل هذه السطور", "Suggested text to replace these lines")) },
                     minLines = 2,
                     maxLines = 10,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
             }
-            Small(listOfNotNull(note, "Ctrl+Enter للحفظ.").joinToString(" "), modifier = Modifier.padding(top = 4.dp), maxLines = 3)
+            Small(listOfNotNull(note, tr("Ctrl+Enter للحفظ.", "Ctrl+Enter to save.")).joinToString(" "), modifier = Modifier.padding(top = 4.dp), maxLines = 3)
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -514,14 +522,14 @@ private fun TappedList(
 ) {
     Column {
         Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("التعليقات", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "إغلاق") }
+            Text(tr("التعليقات", "Comments"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("إغلاق", "Close")) }
         }
         HorizontalDivider()
         if (sendable && !signedIn && comments.any { !it.isSent }) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Small("الإرسال يحتاج حساب GitHub لهذا المستودع.", modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenAccount) { Text("الحساب…") }
+                Small(tr("الإرسال يحتاج حساب GitHub لهذا المستودع.", "Sending needs a GitHub account for this repository."), modifier = Modifier.weight(1f))
+                TextButton(onClick = onOpenAccount) { Text(tr("الحساب…", "Account…")) }
             }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -550,8 +558,8 @@ private fun TappedList(
                         Column(Modifier.padding(start = 12.dp, top = 10.dp)) { LocalComment(mine, null, sending, sendable, actions) }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { onOpenUrl(mark.thread.comments.last().url) }) { Text("فتح على GitHub") }
-                        if (sendable) Button(onClick = { onReply(mark) }) { Text("رد") }
+                        TextButton(onClick = { onOpenUrl(mark.thread.comments.last().url) }) { Text(tr("فتح على GitHub", "Open on GitHub")) }
+                        if (sendable) Button(onClick = { onReply(mark) }) { Text(tr("رد", "Reply")) }
                     }
                 }
             }
@@ -587,41 +595,61 @@ fun CommentsPane(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Modif
     var menuFor by remember { mutableStateOf<String?>(null) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (unsent > 0) "لم تُرسل بعد: $unsent" else "التعليقات", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(if (unsent > 0) tr("لم تُرسل بعد: $unsent", "Not sent yet: $unsent") else tr("التعليقات", "Comments"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             if (sendable && signedIn) {
-                IconButton(onClick = { scope.launch { cm.read(entry.id) } }) { Icon(Icons.Filled.Refresh, "قراءة التعليقات من GitHub") }
+                IconButton(onClick = { scope.launch { cm.read(entry.id) } }) { Icon(Icons.Filled.Refresh, tr("قراءة التعليقات من GitHub", "Read comments from GitHub")) }
             }
             if (toSend.isNotEmpty()) {
                 TextButton(onClick = { cm.send(toSend.map { it.id }, asIssue = null) }, enabled = cm.sending.isEmpty()) {
                     Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
-                    Text("إرسال الكل")
+                    Text(tr("إرسال الكل", "Send all"))
                 }
             }
         }
         if (sendable && !signedIn && toSend.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Small("الإرسال يحتاج حساب GitHub لهذا المستودع.", modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenAccount) { Text("الحساب…") }
+                Small(tr("الإرسال يحتاج حساب GitHub لهذا المستودع.", "Sending needs a GitHub account for this repository."), modifier = Modifier.weight(1f))
+                TextButton(onClick = onOpenAccount) { Text(tr("الحساب…", "Account…")) }
             }
         }
         if (!sendable && mine.isNotEmpty()) {
-            Small("تُرسل تعليقات مستودعات GitHub وحدها؛ تعليقات هذا المستودع تبقى على هذا الجهاز.", modifier = Modifier.padding(horizontal = 12.dp), maxLines = 3)
+            Small(tr("تُرسل تعليقات مستودعات GitHub وحدها؛ تعليقات هذا المستودع تبقى على هذا الجهاز.", "Only comments on GitHub repositories are sent. This repository's comments stay on this device."), modifier = Modifier.padding(horizontal = 12.dp), maxLines = 3)
         }
         cm.summaries[entry.id]?.let { r ->
             // ما تعذّرت قراءته يُكتب «؟»: لا يُظنّ أن لا شيء هناك
-            val unknown = "؟"
+            val unknown = tr("؟", "?")
             Small(
-                if (r.pull != null) "قُرئ من GitHub: Pull Request رقم ${r.pull}، فيه ${r.review} تعليق مراجعة و${r.conversation?.toString() ?: unknown} في المحادثة."
-                else "قُرئ من GitHub: لا Pull Request مفتوح للفرع ${ltr(r.branch)}.",
+                if (r.pull != null) {
+                    tr(
+                        "قُرئ من GitHub: Pull Request رقم ${r.pull}، فيه ${r.review} تعليق مراجعة و${r.conversation?.toString() ?: unknown} في المحادثة.",
+                        "Read from GitHub: pull request #${r.pull} with ${r.review} review comments and ${r.conversation?.toString() ?: unknown} conversation comments.",
+                    )
+                } else {
+                    tr("قُرئ من GitHub: لا Pull Request مفتوح للفرع ${ltr(r.branch)}.", "Read from GitHub: no open pull request for branch ${ltr(r.branch)}.")
+                },
                 modifier = Modifier.padding(horizontal = 12.dp),
                 maxLines = 3,
             )
-            Small("تعليقات الـ commits: ${r.commits?.toString() ?: unknown}. الـ Issues المربوطة بسطر: ${r.issues?.toString() ?: unknown}.", modifier = Modifier.padding(horizontal = 12.dp), maxLines = 2)
+            Small(
+                tr(
+                    "تعليقات الـ commits: ${r.commits?.toString() ?: unknown}. الـ Issues المربوطة بسطر: ${r.issues?.toString() ?: unknown}.",
+                    "Commit comments: ${r.commits?.toString() ?: unknown}. Issues linked to a line: ${r.issues?.toString() ?: unknown}.",
+                ),
+                modifier = Modifier.padding(horizontal = 12.dp),
+                maxLines = 2,
+            )
         }
         HorizontalDivider(Modifier.padding(top = 4.dp))
         if (mine.isEmpty() && threads.isEmpty()) {
-            Small("لا تعليقات بعد. يُكتب تعليق بزر «تعليق» فوق ملف مفتوح، ثم بالنقر على فقرة أو سطر فيه.", modifier = Modifier.padding(12.dp), maxLines = 4)
+            Small(
+                tr(
+                    "لا تعليقات بعد. يُكتب تعليق بزر «تعليق» فوق ملف مفتوح، ثم بالنقر على فقرة أو سطر فيه.",
+                    "No comments yet. To write one, press Comment above an open file, then click a paragraph or line in it.",
+                ),
+                modifier = Modifier.padding(12.dp),
+                maxLines = 4,
+            )
             return@Column
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -639,23 +667,23 @@ fun CommentsPane(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Modif
                         c.failure?.let { Small(L.failureText(it, c.replyTo != null), MaterialTheme.colorScheme.error, maxLines = 3) }
                     }
                     Box {
-                        IconButton(onClick = { menuFor = c.id }, enabled = !busy) { Icon(Icons.Filled.MoreVert, "المزيد") }
+                        IconButton(onClick = { menuFor = c.id }, enabled = !busy) { Icon(Icons.Filled.MoreVert, tr("المزيد", "More")) }
                         DropdownMenu(expanded = menuFor == c.id, onDismissRequest = { menuFor = null }) {
                             val sent = c.sent
                             if (sent != null) {
-                                DropdownMenuItem(text = { Text("فتح على GitHub") }, onClick = { menuFor = null; model.browse(sent.url) })
+                                DropdownMenuItem(text = { Text(tr("فتح على GitHub", "Open on GitHub")) }, onClick = { menuFor = null; model.browse(sent.url) })
                             } else if (sendable) {
-                                DropdownMenuItem(text = { Text("إرسال") }, onClick = { menuFor = null; cm.send(listOf(c.id)) })
-                                if (c.replyTo == null) DropdownMenuItem(text = { Text("إرسال كـ Issue") }, onClick = { menuFor = null; cm.send(listOf(c.id), asIssue = true) })
+                                DropdownMenuItem(text = { Text(tr("إرسال", "Send")) }, onClick = { menuFor = null; cm.send(listOf(c.id)) })
+                                if (c.replyTo == null) DropdownMenuItem(text = { Text(tr("إرسال كـ Issue", "Send as issue")) }, onClick = { menuFor = null; cm.send(listOf(c.id), asIssue = true) })
                             }
-                            DropdownMenuItem(text = { Text("حذف") }, onClick = { menuFor = null; cm.delete(c.id) })
+                            DropdownMenuItem(text = { Text(tr("حذف", "Delete")) }, onClick = { menuFor = null; cm.delete(c.id) })
                         }
                     }
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 12.dp))
             }
             if (threads.isNotEmpty()) {
-                item(key = "github") { Small("على GitHub: ${threads.size}", modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp)) }
+                item(key = "github") { Small(tr("على GitHub: ${threads.size}", "On GitHub: ${threads.size}"), modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp)) }
             }
             items(threads, key = { "t:${it.root.target}:${it.id}" }) { t ->
                 val last = t.comments.last()
@@ -665,13 +693,13 @@ fun CommentsPane(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Modif
                 val headline = if (last === t.root) t.root.title?.takeIf { it.isNotBlank() } ?: text else text
                 Column(Modifier.fillMaxWidth().clickable { scope.launch { cm.open(entry.id, t) } }.padding(horizontal = 12.dp, vertical = 6.dp)) {
                     val origin = sentIndex.of(last)
-                    val extra = if (replies > 0) "الردود: $replies" else null
+                    val extra = if (replies > 0) tr("الردود: $replies", "Replies: $replies") else null
                     if (origin != null) CommentMeta(origin, L.status(origin, origin.id in cm.sending, sendable), extra) else RemoteMeta(last, type, extra)
                     Text(headline, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(headline)))
                     Small(
                         when {
                             t.root.onFile -> join(ltr(t.root.path), L.linesLabel(t.root.anchor.range), if (t.root.target == CommentTarget.ISSUE) L.remoteWhere(t.root) else null)
-                            t.root.target == CommentTarget.COMMIT -> "على الـ commit كله ${ltr(t.root.anchor.commit.take(7))}"
+                            t.root.target == CommentTarget.COMMIT -> tr("على الـ commit كله ${ltr(t.root.anchor.commit.take(7))}", "On the whole commit ${ltr(t.root.anchor.commit.take(7))}")
                             else -> L.remoteWhere(t.root)
                         },
                     )

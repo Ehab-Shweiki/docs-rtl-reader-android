@@ -86,21 +86,21 @@ class DesktopBackground(private val model: DesktopModel) {
 
         /** عنوان الإشعار: المستودع وعدد ملفاته، أو عدد المستودعات. */
         fun title(n: UpdateNotice): String =
-            n.single?.let { "تغيّر ${fileCount(it.record.changedFiles)} في ${it.name}" }
-                ?: "مستودعات فيها تغييرات جديدة: ${n.changes.size}"
+            n.single?.let { tr("تغيّر ${fileCount(it.record.changedFiles)} في ${it.name}", "${fileCount(it.record.changedFiles)} changed in ${it.name}") }
+                ?: tr("مستودعات فيها تغييرات جديدة: ${n.changes.size}", "Repositories with new changes: ${n.changes.size}")
 
         /** نص الإشعار: «منذ آخر مرة فُتح» وأعداد السطور، أو سطر لكل مستودع. */
         fun text(n: UpdateNotice): String =
-            n.single?.let { listOfNotNull("منذ آخر مرة فُتح", counts(it.record)).joinToString(" · ") }
+            n.single?.let { listOfNotNull(tr("منذ آخر مرة فُتح", "Since last opened"), counts(it.record)).joinToString(" · ") }
                 ?: n.changes.joinToString("\n") { listOfNotNull("${it.name}: ${fileCount(it.record.changedFiles)}", counts(it.record)).joinToString(" ") }
 
         /** المدة بين فحصين كما تُعرض في الإعدادات. */
         fun hoursLabel(h: Int): String = when (h) {
-            1 -> "ساعة"
-            2 -> "ساعتان"
-            24 -> "يوم"
-            in 3..10 -> "$h ساعات"
-            else -> "$h ساعة"
+            1 -> tr("ساعة", "1 hour")
+            2 -> tr("ساعتان", "2 hours")
+            24 -> tr("يوم", "1 day")
+            in 3..10 -> tr("$h ساعات", "$h hours")
+            else -> tr("$h ساعة", "$h hours")
         }
 
         /** الأسطر المضافة والمحذوفة، من اليسار إلى اليمين. */

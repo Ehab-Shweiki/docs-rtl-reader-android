@@ -118,22 +118,22 @@ fun BoxScope.LinkMenuPopup(model: DesktopModel) {
 
 /** قائمة النقر الأيمن على ملف أو مجلد في القوائم (المجلد، والشجرة، ونتائج البحث). */
 fun fileMenu(model: DesktopModel, path: String, isDir: Boolean, local: Boolean = false, onOpen: () -> Unit): List<ContextMenuItem> = buildList {
-    add(ContextMenuItem("فتح", onOpen))
+    add(ContextMenuItem(tr("فتح", "Open"), onOpen))
     if (!isDir) {
-        add(ContextMenuItem("فتح في تبويب جديد") { model.openFileInNewTab(path, local) })
+        add(ContextMenuItem(tr("فتح في تبويب جديد", "Open in new tab")) { model.openFileInNewTab(path, local) })
         if (model.location is io.github.ehabshweiki.repolens.core.Location.File && model.comparing == null) {
-            add(ContextMenuItem("مقارنة الملف المفتوح به") { model.compareWith(path, local) })
+            add(ContextMenuItem(tr("مقارنة الملف المفتوح به", "Compare the open file with it")) { model.compareWith(path, local) })
         }
         // مقارنة ملفين تبدأ من القائمة أو الشجرة (P5.9): هذا جهة، والملف الذي يُنقر بعده الجهة الأخرى
-        if (model.comparing == null) add(ContextMenuItem("مقارنة بملف آخر…") { model.startCompareFrom(path, local) })
+        if (model.comparing == null) add(ContextMenuItem(tr("مقارنة بملف آخر…", "Compare with another file…")) { model.startCompareFrom(path, local) })
     }
     // سجلّ المجلد في الشريط الجانبي (P5.7)
-    if (isDir && !local) add(ContextMenuItem("سجلّ المجلد") { model.commits.openLogLater(path) })
-    add(ContextMenuItem("نسخ المسار") { model.copyPath(model.selectedId, path) })
+    if (isDir && !local) add(ContextMenuItem(tr("سجلّ المجلد", "Folder history")) { model.commits.openLogLater(path) })
+    add(ContextMenuItem(tr("نسخ المسار", "Copy path")) { model.copyPath(model.selectedId, path) })
     // الملف أو المجلد في الفرع على موقع المستودع وباسمه (P4.28، P4.33)؛ الملف المحلي ليس هناك
     if (!local) model.selected?.let { entry ->
         val loc = if (isDir) Location.Dir(entry.id, path) else Location.File(entry.id, path)
-        model.github.pageAt(entry, loc)?.let { url -> add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) }) }
+        model.github.pageAt(entry, loc)?.let { url -> add(ContextMenuItem(tr("فتح على ${model.github.site(entry)?.name}", "Open on ${model.github.site(entry)?.name}")) { model.browse(url) }) }
     }
 }
 
@@ -149,27 +149,27 @@ fun repoMenu(
     onNewFolder: () -> Unit,
     onStorage: () -> Unit,
 ): List<ContextMenuItem> = buildList {
-    add(ContextMenuItem("تحديث") {
+    add(ContextMenuItem(tr("تحديث", "Update")) {
         model.select(entry.id)
         onUpdate()
     })
-    add(ContextMenuItem("الفرع: ${ltr(entry.branch)}…", onBranch))
+    add(ContextMenuItem(tr("الفرع: ${ltr(entry.branch)}…", "Branch: ${ltr(entry.branch)}…"), onBranch))
     // المجلدات: نقله إلى أيٍّ منها، أو إخراجه إلى المستوى الأعلى، أو إلى مجلد جديد
     val current = RepoFolders.folderOf(model.state, entry)
     model.state.folders.filter { it.id != current?.id }.sortedBy { it.name.lowercase() }.forEach { f ->
-        add(ContextMenuItem("نقل إلى «${f.name}»") { model.moveToFolder(entry.id, f.id) })
+        add(ContextMenuItem(tr("نقل إلى «${f.name}»", "Move to “${f.name}”")) { model.moveToFolder(entry.id, f.id) })
     }
-    if (current != null) add(ContextMenuItem("إخراج من «${current.name}»") { model.moveToFolder(entry.id, null) })
-    add(ContextMenuItem("نقل إلى مجلد جديد…", onNewFolder))
-    model.github.repoUrl(entry)?.let { url -> add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) }) }
-    add(ContextMenuItem("مشاركة رابط المستودع…") { model.shareFor = entry.id })
-    add(ContextMenuItem("نسخ رابط المستودع") { copy(model.shareLink(entry)) })
+    if (current != null) add(ContextMenuItem(tr("إخراج من «${current.name}»", "Move out of “${current.name}”")) { model.moveToFolder(entry.id, null) })
+    add(ContextMenuItem(tr("نقل إلى مجلد جديد…", "Move to new folder…"), onNewFolder))
+    model.github.repoUrl(entry)?.let { url -> add(ContextMenuItem(tr("فتح على ${model.github.site(entry)?.name}", "Open on ${model.github.site(entry)?.name}")) { model.browse(url) }) }
+    add(ContextMenuItem(tr("مشاركة رابط المستودع…", "Share repository link…")) { model.shareFor = entry.id })
+    add(ContextMenuItem(tr("نسخ رابط المستودع", "Copy repository link")) { copy(model.shareLink(entry)) })
     // الحساب الذي يُستنسخ به ويُحدَّث وتُرسل به تعليقاته (P4.43)
     val account = io.github.ehabshweiki.repolens.core.AccountBinding.of(model.state.accounts, entry)
-    add(ContextMenuItem("الحساب: " + (account?.let(::accountText) ?: "بلا حساب") + "…") { model.accountFor = entry.id })
-    add(ContextMenuItem("تفاصيل التخزين") { onStorage() })
-    add(ContextMenuItem("فتح مجلد النسخة على الجهاز") { model.showStorage(entry) })
-    add(ContextMenuItem("حذف المستودع") { model.remove(entry.id) })
+    add(ContextMenuItem(tr("الحساب: ", "Account: ") + (account?.let(::accountText) ?: tr("بلا حساب", "No account")) + "…") { model.accountFor = entry.id })
+    add(ContextMenuItem(tr("تفاصيل التخزين", "Storage details")) { onStorage() })
+    add(ContextMenuItem(tr("فتح مجلد النسخة على الجهاز", "Open the local copy's folder")) { model.showStorage(entry) })
+    add(ContextMenuItem(tr("حذف المستودع", "Delete repository")) { model.remove(entry.id) })
 }
 
 /** قائمة الاختصارات (F1)، وما تفعله الفأرة. */
@@ -177,8 +177,8 @@ fun repoMenu(
 fun ShortcutsDialog(onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("تم") } },
-        title = { Text("لوحة المفاتيح والفأرة") },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("تم", "Done")) } },
+        title = { Text(tr("لوحة المفاتيح والفأرة", "Keyboard and mouse")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Shortcuts.help().forEach { (s, keys) ->
@@ -190,11 +190,11 @@ fun ShortcutsDialog(onClose: () -> Unit) {
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 listOf(
-                    "النقر الأيمن على ملف أو مجلد أو مستودع أو مجلد مستودعات أو تبويب أو commit في السجلّ، أو على رابط في العارض: قائمة أفعاله.",
-                    "شريط المسار فوق العارض: نقرة على جزء تفتح مجلده، ونقرة يمنى تنسخ المسار حتى هناك.",
-                    "Ctrl+نقرة على ملف أو رابط، أو نقرة بالزر الأوسط على رابط: في تبويب جديد.",
-                    "اسحب الحدّ بين الشريط الجانبي والعارض، أو بين العارض ولوحة السجلّ أو التعليق أو الملاحظات، لتغيير عرضها. يبقى العرض كما تُرك، وكذلك حجم النافذة.",
-                    "في العارض: F3 وShift+F3 بين نتائج البحث، وEscape يغلقه.",
+                    tr("النقر الأيمن على ملف أو مجلد أو مستودع أو مجلد مستودعات أو تبويب أو commit في السجلّ، أو على رابط في العارض: قائمة أفعاله.", "Right-click a file, folder, repository, repository folder, tab, a commit in the history, or a link in the viewer: its actions menu."),
+                    tr("شريط المسار فوق العارض: نقرة على جزء تفتح مجلده، ونقرة يمنى تنسخ المسار حتى هناك.", "Path bar above the viewer: click a part to open its folder; right-click to copy the path up to there."),
+                    tr("Ctrl+نقرة على ملف أو رابط، أو نقرة بالزر الأوسط على رابط: في تبويب جديد.", "Ctrl+click a file or link, or middle-click a link: open in a new tab."),
+                    tr("اسحب الحدّ بين الشريط الجانبي والعارض، أو بين العارض ولوحة السجلّ أو التعليق أو الملاحظات، لتغيير عرضها. يبقى العرض كما تُرك، وكذلك حجم النافذة.", "Drag the border between the sidebar and the viewer, or between the viewer and the history, comment or notes panel, to resize it. The width stays as you leave it, and so does the window size."),
+                    tr("في العارض: F3 وShift+F3 بين نتائج البحث، وEscape يغلقه.", "In the viewer: F3 and Shift+F3 move between search results; Escape closes the search."),
                 ).forEach { Text(it, Modifier.padding(vertical = 3.dp), style = MaterialTheme.typography.bodySmall) }
             }
         },

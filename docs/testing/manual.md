@@ -1267,3 +1267,12 @@ On a phone and on Windows ([report](reports/2026-12-17-p4.47.md)).
 | --- | --- | --- | --- |
 | MT-612 | With this project's repository added under its old link (`…/docs-rtl-reader-android`), update it | A message: *Ehab-Shweiki/docs-rtl-reader-android is now Ehab-Shweiki/repo-lens-rtl*; the card shows `repo-lens-rtl` and the new link; its comments, notes and folder are as they were | not run |
 | MT-613 | Update it again the same day, then open *Open on GitHub* | No second question to the site and no message; the page opened is `…/repo-lens-rtl` | not run |
+
+## A choice of language (P4.48)
+
+On a phone and on Windows ([report](reports/2026-12-17-p4.48.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-614 | On a phone set to Arabic, open *Settings*, *Language*, *English* | The screen comes back in English, left to right; *As the device* brings Arabic back; a background-update notification is in the chosen language | not run |
+| MT-615 | On Windows open *الإعدادات*, *اللغة*, *English* | The window, its menus, dialogs, the tray menu and the viewer's buttons turn English at once, left to right; *العربية* brings it all back | not run |

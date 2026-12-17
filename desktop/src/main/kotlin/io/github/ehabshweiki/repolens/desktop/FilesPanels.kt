@@ -55,7 +55,7 @@ import java.io.File
 @Composable
 fun LocalBadge() {
     Text(
-        "محلي",
+        tr("محلي", "Local"),
         Modifier.background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 6.dp, vertical = 1.dp),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -75,13 +75,13 @@ fun FileTreePane(model: DesktopModel, modifier: Modifier) {
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                tree?.let { "${it.size} ملفاً" } ?: "",
+                tree?.let { tr("${it.size} ملفاً", if (it.size == 1) "1 file" else "${it.size} files") } ?: "",
                 Modifier.weight(1f).padding(start = 8.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            IconButton(onClick = model::expandAll) { Icon(Icons.Filled.UnfoldMore, "فتح الكل") }
-            IconButton(onClick = model::collapseAll) { Icon(Icons.Filled.UnfoldLess, "طيّ الكل") }
+            IconButton(onClick = model::expandAll) { Icon(Icons.Filled.UnfoldMore, tr("فتح الكل", "Expand all")) }
+            IconButton(onClick = model::collapseAll) { Icon(Icons.Filled.UnfoldLess, tr("طيّ الكل", "Collapse all")) }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(rows, key = { (if (it is TreeFolder) "d:" else "f:") + it.path }) { r ->
@@ -90,8 +90,8 @@ fun FileTreePane(model: DesktopModel, modifier: Modifier) {
                 ContextMenuArea(items = {
                     when (r) {
                         is TreeFolder -> listOf(
-                            ContextMenuItem(if (r.open) "طيّ" else "فتح") { model.toggleFolder(r.path) },
-                            ContextMenuItem("نسخ المسار") { model.copyPath(model.selectedId, r.path) },
+                            ContextMenuItem(if (r.open) tr("طيّ", "Collapse") else tr("فتح", "Expand")) { model.toggleFolder(r.path) },
+                            ContextMenuItem(tr("نسخ المسار", "Copy path")) { model.copyPath(model.selectedId, r.path) },
                         )
                         is TreeFile -> fileMenu(model, r.path, isDir = false, local = r.local) { model.openTreeFile(r) }
                     }
@@ -148,7 +148,7 @@ fun LocalEntryRow(model: DesktopModel, e: LocalEntry) {
     val shown = (model.location as? Location.File)?.let { it.local && it.path == e.path } == true
     ContextMenuArea(items = {
         fileMenu(model, e.path, e.isDir, local = true) { model.openLocal(e) } +
-            (if (e.isDir) emptyList() else listOf(ContextMenuItem("حذف الملف المحلي…") { ask = true }))
+            (if (e.isDir) emptyList() else listOf(ContextMenuItem(tr("حذف الملف المحلي…", "Delete local file…")) { ask = true }))
     }) {
     Row(
         Modifier.fillMaxWidth()
@@ -169,23 +169,23 @@ fun LocalEntryRow(model: DesktopModel, e: LocalEntry) {
         Spacer(Modifier.width(6.dp))
         LocalBadge()
         Spacer(Modifier.weight(1f))
-        if (!e.isDir) IconButton(onClick = { ask = true }, Modifier.size(32.dp)) { Icon(Icons.Filled.Delete, "حذف الملف المحلي", Modifier.size(18.dp)) }
+        if (!e.isDir) IconButton(onClick = { ask = true }, Modifier.size(32.dp)) { Icon(Icons.Filled.Delete, tr("حذف الملف المحلي", "Delete local file"), Modifier.size(18.dp)) }
     }
     }
     if (ask) {
         AlertDialog(
             onDismissRequest = { ask = false },
-            title = { Text("حذف الملف المحلي") },
-            text = { Text("يُحذف «${e.name}» من هذا الجهاز. ليس في git، فلا يعود بتحديث.") },
-            confirmButton = { TextButton(onClick = { ask = false; model.deleteLocal(e.path) }) { Text("حذف") } },
-            dismissButton = { TextButton(onClick = { ask = false }) { Text("إلغاء") } },
+            title = { Text(tr("حذف الملف المحلي", "Delete local file")) },
+            text = { Text(tr("يُحذف «${e.name}» من هذا الجهاز. ليس في git، فلا يعود بتحديث.", "“${e.name}” will be deleted from this device. It isn't in git, so an update won't bring it back.")) },
+            confirmButton = { TextButton(onClick = { ask = false; model.deleteLocal(e.path) }) { Text(tr("حذف", "Delete")) } },
+            dismissButton = { TextButton(onClick = { ask = false }) { Text(tr("إلغاء", "Cancel")) } },
         )
     }
 }
 
 /** نافذة النظام لاختيار ملفات تُضاف محلياً إلى المجلد المفتوح. */
 fun chooseLocalFiles(): List<File> {
-    val d = FileDialog(null as Frame?, "إضافة ملفات محلية", FileDialog.LOAD)
+    val d = FileDialog(null as Frame?, tr("إضافة ملفات محلية", "Add local files"), FileDialog.LOAD)
     d.isMultipleMode = true
     d.isVisible = true
     return d.files?.toList().orEmpty()
@@ -193,7 +193,7 @@ fun chooseLocalFiles(): List<File> {
 
 /** نافذة النظام لاختيار مكان الصفحة المصدَّرة، باسمها المقترح؛ null إن أُلغيت. */
 fun chooseExportFile(name: String): File? {
-    val d = FileDialog(null as Frame?, "حفظ الصفحة", FileDialog.SAVE)
+    val d = FileDialog(null as Frame?, tr("حفظ الصفحة", "Save page"), FileDialog.SAVE)
     d.file = name
     d.isVisible = true
     val file = d.file ?: return null
@@ -213,21 +213,21 @@ fun ExportDialog(model: DesktopModel, viewer: ChromiumViewer, onClose: () -> Uni
     val diff = model.location is Location.Diff
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("تصدير صفحة HTML") },
+        title = { Text(tr("تصدير صفحة HTML", "Export HTML page")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("صفحة واحدة بالتنسيق والألوان، تُفتح في أي متصفح دون التطبيق.")
+                Text(tr("صفحة واحدة بالتنسيق والألوان، تُفتح في أي متصفح دون التطبيق.", "A single page with formatting and colors that opens in any browser, without the app."))
                 if (diff && layout != null) {
-                    Text("شكل المقارنة", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("شكل المقارنة", "Comparison layout"), style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(layout == "inline", { layout = "inline" }, label = { Text("موحّد") })
-                        FilterChip(layout == "under", { layout = "under" }, label = { Text("موحّد، تحت السطر") })
-                        FilterChip(layout == "split", { layout = "split" }, label = { Text("جنباً إلى جنب") })
+                        FilterChip(layout == "inline", { layout = "inline" }, label = { Text(tr("موحّد", "Unified")) })
+                        FilterChip(layout == "under", { layout = "under" }, label = { Text(tr("موحّد، تحت السطر", "Unified, below the line")) })
+                        FilterChip(layout == "split", { layout = "split" }, label = { Text(tr("جنباً إلى جنب", "Side by side")) })
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(details, { details = it })
-                    Text("تضمين تفاصيل المستودع: اسمه، والفروع والـ commits المقارَنة، وروابط ملفاته على المنصة", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("تضمين تفاصيل المستودع: اسمه، والفروع والـ commits المقارَنة، وروابط ملفاته على المنصة", "Include repository details: its name, the compared branches and commits, and links to its files on the platform"), style = MaterialTheme.typography.bodyMedium)
                 }
                 model.exportName(details)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -238,8 +238,8 @@ fun ExportDialog(model: DesktopModel, viewer: ChromiumViewer, onClose: () -> Uni
                 onClose()
                 val file = chooseExportFile(name) ?: return@TextButton
                 scope.launch { model.export(details, layout.takeIf { diff }, file) { viewer.export(it) } }
-            }) { Text("حفظ…") }
+            }) { Text(tr("حفظ…", "Save…")) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },
     )
 }

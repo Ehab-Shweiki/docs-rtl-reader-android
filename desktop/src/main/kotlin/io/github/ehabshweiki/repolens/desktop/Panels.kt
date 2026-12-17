@@ -78,6 +78,7 @@ import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.SearchOptions
 import io.github.ehabshweiki.repolens.core.TableFit
 import io.github.ehabshweiki.repolens.core.TextDirection
+import io.github.ehabshweiki.repolens.core.AppLanguage
 import io.github.ehabshweiki.repolens.core.ThemeMode
 import io.github.ehabshweiki.repolens.core.ViewSettings
 import io.github.ehabshweiki.repolens.core.ViewerRequests
@@ -120,10 +121,10 @@ fun TabStrip(model: DesktopModel) {
             val active = i == ws.active
             ContextMenuArea(items = {
                 buildList {
-                    add(ContextMenuItem("إغلاق التبويب") { model.closeTab(t.id) })
-                    if (ws.tabs.size > 1) add(ContextMenuItem("إغلاق التبويبات الأخرى") { model.closeOtherTabs(t.id) })
-                    add(ContextMenuItem("تكرار التبويب") { model.openInNewTab(t.location) })
-                    pathOf(t.location)?.let { p -> add(ContextMenuItem("نسخ المسار") { model.copyPath(t.location.repoId, p) }) }
+                    add(ContextMenuItem(tr("إغلاق التبويب", "Close tab")) { model.closeTab(t.id) })
+                    if (ws.tabs.size > 1) add(ContextMenuItem(tr("إغلاق التبويبات الأخرى", "Close other tabs")) { model.closeOtherTabs(t.id) })
+                    add(ContextMenuItem(tr("تكرار التبويب", "Duplicate tab")) { model.openInNewTab(t.location) })
+                    pathOf(t.location)?.let { p -> add(ContextMenuItem(tr("نسخ المسار", "Copy path")) { model.copyPath(t.location.repoId, p) }) }
                 }
             }) {
             Row(
@@ -143,13 +144,13 @@ fun TabStrip(model: DesktopModel) {
                     style = MaterialTheme.typography.labelLarge.copy(textDirection = directionOf(title)),
                 )
                 IconButton(onClick = { model.closeTab(t.id) }, Modifier.size(28.dp)) {
-                    Icon(Icons.Filled.Close, "إغلاق التبويب (Ctrl+W)", Modifier.size(16.dp))
+                    Icon(Icons.Filled.Close, tr("إغلاق التبويب (Ctrl+W)", "Close tab (Ctrl+W)"), Modifier.size(16.dp))
                 }
             }
             }
         }
         model.location?.let { loc ->
-            IconButton(onClick = { model.openInNewTab(loc) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Add, "تبويب جديد (Ctrl+T)") }
+            IconButton(onClick = { model.openInNewTab(loc) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Add, tr("تبويب جديد (Ctrl+T)", "New tab (Ctrl+T)")) }
         }
     }
     HorizontalDivider()
@@ -161,7 +162,7 @@ fun SearchOptionChips(options: SearchOptions, onChange: (SearchOptions) -> Unit)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // سطر واحد لكل رقيقة: لا تنكسر حروفها عمودياً حين يضيق الشريط
         FilterChip(options.regex, { onChange(options.copy(regex = !options.regex)) }, label = { Text(".*", maxLines = 1, softWrap = false) })
-        FilterChip(options.wholeWord, { onChange(options.copy(wholeWord = !options.wholeWord)) }, label = { Text("كلمة كاملة", maxLines = 1, softWrap = false) })
+        FilterChip(options.wholeWord, { onChange(options.copy(wholeWord = !options.wholeWord)) }, label = { Text(tr("كلمة كاملة", "Whole word"), maxLines = 1, softWrap = false) })
         FilterChip(options.matchCase, { onChange(options.copy(matchCase = !options.matchCase)) }, label = { Text("Aa", maxLines = 1, softWrap = false) })
     }
 }
@@ -183,14 +184,14 @@ fun SearchBox(model: DesktopModel, focus: AppFocus? = null) {
             singleLine = true,
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
-                if (model.query.isNotEmpty()) IconButton(onClick = { model.query = "" }) { Icon(Icons.Filled.Close, "مسح البحث") }
+                if (model.query.isNotEmpty()) IconButton(onClick = { model.query = "" }) { Icon(Icons.Filled.Close, tr("مسح البحث", "Clear search")) }
             },
-            placeholder = { Text(if (model.searchMode == DesktopModel.SearchMode.NAMES) "ابحث عن ملف أو مجلد هنا" else "ابحث في نص الملفات هنا") },
+            placeholder = { Text(if (model.searchMode == DesktopModel.SearchMode.NAMES) tr("ابحث عن ملف أو مجلد هنا", "Search for a file or folder here") else tr("ابحث في نص الملفات هنا", "Search the text of files here")) },
             modifier = Modifier.fillMaxWidth().let { m -> focus?.let { m.focusRequester(it.search) } ?: m },
         )
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(model.searchMode == DesktopModel.SearchMode.NAMES, { model.searchMode = DesktopModel.SearchMode.NAMES }, label = { Text("الأسماء") })
-            FilterChip(model.searchMode == DesktopModel.SearchMode.TEXT, { model.searchMode = DesktopModel.SearchMode.TEXT }, label = { Text("النص") })
+            FilterChip(model.searchMode == DesktopModel.SearchMode.NAMES, { model.searchMode = DesktopModel.SearchMode.NAMES }, label = { Text(tr("الأسماء", "Names")) })
+            FilterChip(model.searchMode == DesktopModel.SearchMode.TEXT, { model.searchMode = DesktopModel.SearchMode.TEXT }, label = { Text(tr("النص", "Text")) })
             if (model.searchMode == DesktopModel.SearchMode.TEXT) {
                 Spacer(Modifier.width(8.dp))
                 SearchOptionChips(options) { o -> model.updateSettings { it.copy(searchOptions = o) } }
@@ -206,14 +207,20 @@ fun SearchResults(model: DesktopModel, modifier: Modifier) {
     val small = MaterialTheme.typography.bodySmall
     Column(modifier) {
         val status = when {
-            model.searchError != null -> "تعبير غير صالح: ${model.searchError}"
-            model.searching -> "يُبحث…"
-            model.searchMode == DesktopModel.SearchMode.NAMES -> model.pathFound?.let { if (it.total == 0) "لا نتائج." else "${it.total} نتيجة" }
+            model.searchError != null -> tr("تعبير غير صالح: ${model.searchError}", "Invalid regex: ${model.searchError}")
+            model.searching -> tr("يُبحث…", "Searching…")
+            model.searchMode == DesktopModel.SearchMode.NAMES -> model.pathFound?.let { if (it.total == 0) tr("لا نتائج.", "No results.") else tr("${it.total} نتيجة", if (it.total == 1) "1 result" else "${it.total} results") }
             else -> model.textFound?.let { f ->
                 when {
-                    f.hits.isEmpty() -> "لا نتائج."
-                    f.truncated -> "${f.hits.size} سطراً في ${f.files} ملفاً، والنتائج مقطوعة: ضيّق البحث"
-                    else -> "${f.hits.size} سطراً في ${f.files} ملفاً"
+                    f.hits.isEmpty() -> tr("لا نتائج.", "No results.")
+                    f.truncated -> tr(
+                        "${f.hits.size} سطراً في ${f.files} ملفاً، والنتائج مقطوعة: ضيّق البحث",
+                        "${f.hits.size} ${if (f.hits.size == 1) "line" else "lines"} in ${f.files} ${if (f.files == 1) "file" else "files"}; results truncated: narrow the search",
+                    )
+                    else -> tr(
+                        "${f.hits.size} سطراً في ${f.files} ملفاً",
+                        "${f.hits.size} ${if (f.hits.size == 1) "line" else "lines"} in ${f.files} ${if (f.files == 1) "file" else "files"}",
+                    )
                 }
             }
         }
@@ -262,9 +269,9 @@ fun SearchResults(model: DesktopModel, modifier: Modifier) {
                     val inNewTab = { model.selectedId?.let { id -> model.openInNewTab(Location.File(id, hit.path, line = hit.line, find = model.query.trim())) } }
                     ContextMenuArea(items = {
                         listOf(
-                            ContextMenuItem("فتح") { model.openTextHit(hit) },
-                            ContextMenuItem("فتح في تبويب جديد") { inNewTab() },
-                            ContextMenuItem("نسخ المسار") { model.copyPath(model.selectedId, hit.path) },
+                            ContextMenuItem(tr("فتح", "Open")) { model.openTextHit(hit) },
+                            ContextMenuItem(tr("فتح في تبويب جديد", "Open in new tab")) { inNewTab() },
+                            ContextMenuItem(tr("نسخ المسار", "Copy path")) { model.copyPath(model.selectedId, hit.path) },
                         )
                     }) {
                     Row(
@@ -305,7 +312,7 @@ fun FindBar(viewer: ChromiumViewer, options: SearchOptions, onOptions: (SearchOp
             value = ui.findQuery,
             onValueChange = { ui.findQuery = it },
             singleLine = true,
-            placeholder = { Text("ابحث في هذا الملف") },
+            placeholder = { Text(tr("ابحث في هذا الملف", "Find in this file")) },
             // يضيق مع العارض (لوحة بجانبه) حتى 320dp على الأكثر
             modifier = Modifier.weight(2f, fill = false).widthIn(min = 120.dp, max = 320.dp).focusRequester(focus).onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -317,17 +324,17 @@ fun FindBar(viewer: ChromiumViewer, options: SearchOptions, onOptions: (SearchOp
             },
         )
         val count = when {
-            ui.findError != null -> "تعبير غير صالح"
+            ui.findError != null -> tr("تعبير غير صالح", "Invalid regex")
             ui.findQuery.isBlank() -> ""
-            ui.found == 0 -> "لا تطابق"
-            else -> "${ui.foundIndex + 1} من ${ui.found}"
+            ui.found == 0 -> tr("لا تطابق", "No matches")
+            else -> tr("${ui.foundIndex + 1} من ${ui.found}", "${ui.foundIndex + 1} of ${ui.found}")
         }
         Text(count, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
-        IconButton(onClick = { viewer.findStep(-1) }, enabled = ui.found > 0) { Icon(Icons.Filled.KeyboardArrowUp, "السابق (Shift+Enter)") }
-        IconButton(onClick = { viewer.findStep(1) }, enabled = ui.found > 0) { Icon(Icons.Filled.KeyboardArrowDown, "التالي (Enter)") }
+        IconButton(onClick = { viewer.findStep(-1) }, enabled = ui.found > 0) { Icon(Icons.Filled.KeyboardArrowUp, tr("السابق (Shift+Enter)", "Previous (Shift+Enter)")) }
+        IconButton(onClick = { viewer.findStep(1) }, enabled = ui.found > 0) { Icon(Icons.Filled.KeyboardArrowDown, tr("التالي (Enter)", "Next (Enter)")) }
         SearchOptionChips(options, onOptions)
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = { ui.findOpen = false }) { Icon(Icons.Filled.Close, "إغلاق البحث (Escape)") }
+        IconButton(onClick = { ui.findOpen = false }) { Icon(Icons.Filled.Close, tr("إغلاق البحث (Escape)", "Close search (Escape)")) }
     }
 }
 
@@ -383,12 +390,12 @@ fun SettingsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("تم") } },
-        title = { Text("الإعدادات") },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("تم", "Done")) } },
+        title = { Text(tr("الإعدادات", "Settings")) },
         text = {
             Column {
                 PrimaryTabRow(selectedTabIndex = settingsTab) {
-                    listOf("العرض", "عام").forEachIndexed { i, name ->
+                    listOf(tr("العرض", "Display"), tr("عام", "General")).forEachIndexed { i, name ->
                         Tab(selected = settingsTab == i, onClick = { settingsTab = i }, text = { Text(name) })
                     }
                 }
@@ -408,42 +415,43 @@ fun SettingsDialog(
  */
 @Composable
 private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit) {
-    SectionTitle("النص")
-    Choice("السمة", settings.theme, listOf(ThemeMode.SYSTEM to "النظام", ThemeMode.LIGHT to "فاتحة", ThemeMode.DARK to "داكنة")) { v -> onChange { it.copy(theme = v) } }
-    Choice("اتجاه النص الافتراضي", settings.defaultDirection, listOf(TextDirection.AUTO to "تلقائي", TextDirection.RTL to "من اليمين", TextDirection.LTR to "من اليسار")) { v -> onChange { it.copy(defaultDirection = v) } }
+    SectionTitle(tr("النص", "Text"))
+    Choice(tr("اللغة", "Language"), if (settings.language == AppLanguage.ENGLISH) AppLanguage.ENGLISH else AppLanguage.ARABIC, listOf(AppLanguage.ARABIC to "العربية", AppLanguage.ENGLISH to "English")) { v -> onChange { it.copy(language = v) } }
+    Choice(tr("السمة", "Theme"), settings.theme, listOf(ThemeMode.SYSTEM to tr("النظام", "System"), ThemeMode.LIGHT to tr("فاتحة", "Light"), ThemeMode.DARK to tr("داكنة", "Dark"))) { v -> onChange { it.copy(theme = v) } }
+    Choice(tr("اتجاه النص الافتراضي", "Default text direction"), settings.defaultDirection, listOf(TextDirection.AUTO to tr("تلقائي", "Auto"), TextDirection.RTL to tr("من اليمين", "Right to left"), TextDirection.LTR to tr("من اليسار", "Left to right"))) { v -> onChange { it.copy(defaultDirection = v) } }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("حجم الخط: ${settings.fontSize}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Text(tr("حجم الخط: ${settings.fontSize}", "Font size: ${settings.fontSize}"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(Shortcuts.FONT_MIN)) } }) { Text("−") }
         TextButton(onClick = { onChange { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(Shortcuts.FONT_MAX)) } }) { Text("+") }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("تباعد الأسطر: ${String.format(Locale.ROOT, "%.1f", settings.lineHeight)}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Text(tr("تباعد الأسطر: ${String.format(Locale.ROOT, "%.1f", settings.lineHeight)}", "Line height: ${String.format(Locale.ROOT, "%.1f", settings.lineHeight)}"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         TextButton(onClick = { onChange { it.copy(lineHeight = ((it.lineHeight * 10).roundToInt() - 1).coerceAtLeast(12) / 10f) } }) { Text("−") }
         TextButton(onClick = { onChange { it.copy(lineHeight = ((it.lineHeight * 10).roundToInt() + 1).coerceAtMost(24) / 10f) } }) { Text("+") }
     }
-    Switched("التفاف أسطر الشيفرة", settings.wrapCode) { c -> onChange { it.copy(wrapCode = c) } }
-    Choice("الجداول العريضة", settings.tableFit, listOf(TableFit.SCREEN to "بعرض الصفحة", TableFit.FACTOR to "بمضاعف للصفحة", TableFit.OFF to "تمرير أفقي")) { v -> onChange { it.copy(tableFit = v) } }
+    Switched(tr("التفاف أسطر الشيفرة", "Wrap code lines"), settings.wrapCode) { c -> onChange { it.copy(wrapCode = c) } }
+    Choice(tr("الجداول العريضة", "Wide tables"), settings.tableFit, listOf(TableFit.SCREEN to tr("بعرض الصفحة", "Fit page width"), TableFit.FACTOR to tr("بمضاعف للصفحة", "Multiple of page width"), TableFit.OFF to tr("تمرير أفقي", "Scroll horizontally"))) { v -> onChange { it.copy(tableFit = v) } }
     // المضاعف نفسه يُختار (P5.9)، كمنزلق أندرويد: من 1.25 إلى 3 بخطوة ربع
     if (settings.tableFit == TableFit.FACTOR) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("عرض الجدول: ×${factorText(settings.tableFactor)} من عرض الصفحة", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(tr("عرض الجدول: ×${factorText(settings.tableFactor)} من عرض الصفحة", "Table width: ${factorText(settings.tableFactor)}× page width"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = { onChange { it.copy(tableFactor = stepFactor(it.tableFactor, -1)) } }, enabled = settings.tableFactor > TABLE_FACTORS.first()) { Text("−") }
             TextButton(onClick = { onChange { it.copy(tableFactor = stepFactor(it.tableFactor, 1)) } }, enabled = settings.tableFactor < TABLE_FACTORS.last()) { Text("+") }
         }
     }
     Text(
-        "عرض عمود بعينه يُغيَّر من الجدول نفسه، ويبقى لذلك الملف.",
+        tr("عرض عمود بعينه يُغيَّر من الجدول نفسه، ويبقى لذلك الملف.", "A single column's width is changed in the table itself, and is kept for that file."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    SectionTitle("المقارنة")
-    Choice("شكل المقارنة", settings.diffLayout, DIFF_LAYOUTS) { v -> onChange { it.copy(diffLayout = v) } }
-    Choice("المقارنة الموحّدة", settings.diffInline, DIFF_INLINES) { v -> onChange { it.copy(diffInline = v) } }
-    Switched("خط الشطب على المحذوف", settings.strikeRemoved, "إن أُطفئ ظهر المحذوف بلونه الأحمر وحده، فيسهل قراءته.") { c -> onChange { it.copy(strikeRemoved = c) } }
+    SectionTitle(tr("المقارنة", "Comparison"))
+    Choice(tr("شكل المقارنة", "Comparison layout"), settings.diffLayout, DIFF_LAYOUTS) { v -> onChange { it.copy(diffLayout = v) } }
+    Choice(tr("المقارنة الموحّدة", "Unified comparison"), settings.diffInline, DIFF_INLINES) { v -> onChange { it.copy(diffInline = v) } }
+    Switched(tr("خط الشطب على المحذوف", "Strike through removed text"), settings.strikeRemoved, tr("إن أُطفئ ظهر المحذوف بلونه الأحمر وحده، فيسهل قراءته.", "When off, removed text is shown in red only, which makes it easier to read.")) { c -> onChange { it.copy(strikeRemoved = c) } }
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    SectionTitle("الملاحظات")
-    Choice("الملاحظات المعروضة", settings.noteFilter, listOf(NoteFilter.CURRENT to "الحالية", NoteFilter.PREVIOUS to "السابقة", NoteFilter.BOTH to "كلاهما")) { v -> onChange { it.copy(noteFilter = v) } }
+    SectionTitle(tr("الملاحظات", "Notes"))
+    Choice(tr("الملاحظات المعروضة", "Notes shown"), settings.noteFilter, listOf(NoteFilter.CURRENT to tr("الحالية", "Current"), NoteFilter.PREVIOUS to tr("السابقة", "Previous"), NoteFilter.BOTH to tr("كلاهما", "Both"))) { v -> onChange { it.copy(noteFilter = v) } }
 }
 
 /** تبويب عام: التحديث في الخلفية، والاختصارات. */
@@ -451,29 +459,32 @@ private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) ->
 private fun GeneralSettings(settings: ViewSettings, onChange: ((ViewSettings) -> ViewSettings) -> Unit, onShortcuts: () -> Unit) {
     // التحديث في الخلفية (P5.4): الإعداد نفسه الذي في أندرويد، بلا خيار الشبكة غير المحسوبة
     val bg = settings.background
-    Switched("التحديث في الخلفية", bg.enabled) { on -> onChange { it.copy(background = it.background.copy(enabled = on)) } }
+    Switched(tr("التحديث في الخلفية", "Background updates"), bg.enabled) { on -> onChange { it.copy(background = it.background.copy(enabled = on)) } }
     if (bg.enabled) {
-        Choice("كل", bg.everyHours, BackgroundUpdates.HOURS.map { it to DesktopBackground.hoursLabel(it) }) { h -> onChange { it.copy(background = it.background.copy(everyHours = h)) } }
+        Choice(tr("كل", "Every"), bg.everyHours, BackgroundUpdates.HOURS.map { it to DesktopBackground.hoursLabel(it) }) { h -> onChange { it.copy(background = it.background.copy(everyHours = h)) } }
     }
     Text(
         if (isTraySupported) {
-            "يُفحص كل مستودع في موعده ما دام التطبيق يعمل، ويُخبَر بما تغيّر بإشعار من ويندوز. وإغلاق النافذة يُبقي التطبيق في منطقة الإشعارات (بجانب الساعة)؛ و«خروج» من قائمة أيقونته يغلقه."
+            tr(
+                "يُفحص كل مستودع في موعده ما دام التطبيق يعمل، ويُخبَر بما تغيّر بإشعار من ويندوز. وإغلاق النافذة يُبقي التطبيق في منطقة الإشعارات (بجانب الساعة)؛ و«خروج» من قائمة أيقونته يغلقه.",
+                "Each repository is checked on schedule while the app is running, and changes are reported with a Windows notification. Closing the window keeps the app in the notification area (next to the clock); choose “Quit” from its icon menu to close it.",
+            )
         } else {
-            "يُفحص كل مستودع في موعده ما دامت النافذة مفتوحة، ويُخبَر بما تغيّر برسالة فيها."
+            tr("يُفحص كل مستودع في موعده ما دامت النافذة مفتوحة، ويُخبَر بما تغيّر برسالة فيها.", "Each repository is checked on schedule while the window is open, and changes are reported with a message in it.")
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     // قائمة الاختصارات وما تفعله الفأرة (P5.5)
-    TextButton(onClick = onShortcuts) { Text("لوحة المفاتيح والفأرة (F1)") }
+    TextButton(onClick = onShortcuts) { Text(tr("لوحة المفاتيح والفأرة (F1)", "Keyboard and mouse (F1)")) }
 }
 
 /** المقارنة الموحّدة (P4.29): الكلمات في السطر نفسه، أو القديم ثم الجديد تحته مباشرة. */
-val DIFF_INLINES = listOf(DiffInline.IN_LINE to "في السطر", DiffInline.UNDER to "تحت السطر")
+val DIFF_INLINES get() = listOf(DiffInline.IN_LINE to tr("في السطر", "In the line"), DiffInline.UNDER to tr("تحت السطر", "Below the line"))
 
 /** أشكال المقارنة بأسمائها، في الإعدادات وفي قائمة شريط العارض. */
-val DIFF_LAYOUTS = listOf(DiffLayout.AUTO to "تلقائي", DiffLayout.INLINE to "موحّد", DiffLayout.SIDE_BY_SIDE to "جنباً إلى جنب")
+val DIFF_LAYOUTS get() = listOf(DiffLayout.AUTO to tr("تلقائي", "Auto"), DiffLayout.INLINE to tr("موحّد", "Unified"), DiffLayout.SIDE_BY_SIDE to tr("جنباً إلى جنب", "Side by side"))
 
 /**
  * زر «شكل المقارنة» في شريط العارض: تلقائي أو موحّد أو جنباً إلى جنب، والموحّدة في السطر أو تحته،
@@ -484,7 +495,7 @@ fun LayoutMenu(model: DesktopModel) {
     var open by remember { mutableStateOf(false) }
     val s = model.state.settings
     Box {
-        TextButton(onClick = { open = true }) { Text("شكل المقارنة", maxLines = 1, softWrap = false) }
+        TextButton(onClick = { open = true }) { Text(tr("شكل المقارنة", "Comparison layout"), maxLines = 1, softWrap = false) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for ((value, label) in DIFF_LAYOUTS) {
                 DropdownMenuItem(
@@ -495,7 +506,7 @@ fun LayoutMenu(model: DesktopModel) {
             }
             if (s.diffLayout != DiffLayout.SIDE_BY_SIDE) {
                 HorizontalDivider()
-                DropdownMenuItem(text = { Text("المقارنة الموحّدة", style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+                DropdownMenuItem(text = { Text(tr("المقارنة الموحّدة", "Unified comparison"), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
                 for ((value, label) in DIFF_INLINES) {
                     DropdownMenuItem(
                         text = { Text(label) },
@@ -517,9 +528,9 @@ fun LayoutMenu(model: DesktopModel) {
 fun DetailsDialog(details: Details, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق") } },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("إغلاق", "Close")) } },
         dismissButton = {
-            TextButton(onClick = { copy(details.rows.joinToString("\n") { (k, v) -> "$k: $v" }) }) { Text("نسخ الوصف") }
+            TextButton(onClick = { copy(details.rows.joinToString("\n") { (k, v) -> "$k: $v" }) }) { Text(tr("نسخ الوصف", "Copy description")) }
         },
         title = {
             Column {

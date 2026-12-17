@@ -39,6 +39,7 @@ import io.github.ehabshweiki.repolens.BuildConfig
 import io.github.ehabshweiki.repolens.SettingsTab
 import io.github.ehabshweiki.repolens.R
 import io.github.ehabshweiki.repolens.background.UpdateNotifications
+import io.github.ehabshweiki.repolens.core.AppLanguage
 import io.github.ehabshweiki.repolens.core.BackgroundUpdates
 import io.github.ehabshweiki.repolens.core.DiffInline
 import io.github.ehabshweiki.repolens.core.DiffLayout
@@ -175,6 +176,8 @@ private fun DisplaySettings(s: ViewSettings, update: ((ViewSettings) -> ViewSett
         valueRange = 1.2f..2.4f,
         steps = 11,
     )
+    // أسماء اللغتين بلغتيهما، في كل واجهة (P4.48)
+    Choice(R.string.language, s.language, listOf(AppLanguage.SYSTEM to R.string.language_system, AppLanguage.ARABIC to R.string.language_arabic, AppLanguage.ENGLISH to R.string.language_english)) { v -> update { it.copy(language = v) } }
     Choice(R.string.theme, s.theme, listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)) { v -> update { it.copy(theme = v) } }
     Choice(R.string.default_direction, s.defaultDirection, listOf(TextDirection.AUTO to R.string.dir_auto, TextDirection.RTL to R.string.dir_rtl, TextDirection.LTR to R.string.dir_ltr)) { v -> update { it.copy(defaultDirection = v) } }
     Switched(R.string.wrap_code, s.wrapCode) { c -> update { it.copy(wrapCode = c) } }

@@ -102,7 +102,7 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
     val cumulativeOn = s.showLineCounts && s.historyCounts != HistoryCounts.COMMIT
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { model.github.pane = DesktopGitHub.Pane.FILES }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "الملفات") }
+            IconButton(onClick = { model.github.pane = DesktopGitHub.Pane.FILES }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, tr("الملفات", "Files")) }
             Column(Modifier.weight(1f)) {
                 Text(view.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                 Text(
@@ -114,7 +114,7 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
                 )
             }
             Box {
-                IconButton(onClick = { options = true }) { Icon(Icons.Filled.MoreVert, "خيارات السجلّ") }
+                IconButton(onClick = { options = true }) { Icon(Icons.Filled.MoreVert, tr("خيارات السجلّ", "History options")) }
                 DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
                     for ((mode, label) in HISTORY_COUNT_CHOICES) {
                         DropdownMenuItem(
@@ -125,24 +125,24 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
                     }
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("السطور المضافة والمحذوفة") },
+                        text = { Text(tr("السطور المضافة والمحذوفة", "Added and removed lines")) },
                         leadingIcon = { if (s.showLineCounts) Icon(Icons.Filled.Check, null) },
                         onClick = { options = false; model.updateSettings { it.copy(showLineCounts = !it.showLineCounts) } },
                     )
                     DropdownMenuItem(
-                        text = { Text("أرقام الـ commits على الفرع") },
+                        text = { Text(tr("أرقام الـ commits على الفرع", "Commit numbers on the branch")) },
                         leadingIcon = { if (s.showCommitNumbers) Icon(Icons.Filled.Check, null) },
                         onClick = { options = false; model.updateSettings { it.copy(showCommitNumbers = !it.showCommitNumbers) } },
                     )
                     if (c.reference != null) {
-                        DropdownMenuItem(text = { Text("إعادة المرجع إلى الأحدث") }, onClick = { options = false; c.useReference(null) })
+                        DropdownMenuItem(text = { Text(tr("إعادة المرجع إلى الأحدث", "Reset reference to latest")) }, onClick = { options = false; c.useReference(null) })
                     }
                     model.github.site(entry)?.let { site ->
                         val here = if (view.path.isEmpty()) Location.Log(entry.id) else Location.History(entry.id, view.path)
                         model.github.pageAt(entry, here)?.let { url ->
                             HorizontalDivider()
                             DropdownMenuItem(
-                                text = { Text("فتح على ${site.name}") },
+                                text = { Text(tr("فتح على ${site.name}", "Open on ${site.name}")) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
                                 onClick = { options = false; model.browse(url) },
                             )
@@ -157,16 +157,16 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "اختر الـ commit الآخر للمقارنة مع ${first.shortId}",
+                    tr("اختر الـ commit الآخر للمقارنة مع ${first.shortId}", "Choose the other commit to compare with ${first.shortId}"),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
-                TextButton(onClick = c::cancelPick) { Text("إلغاء") }
+                TextButton(onClick = c::cancelPick) { Text(tr("إلغاء", "Cancel")) }
             }
         }
         if (view.commits.isEmpty()) {
-            Text("لا commits هنا.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+            Text(tr("لا commits هنا.", "No commits here."), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             itemsIndexed(view.commits, key = { _, commit -> commit.id }) { i, commit ->
@@ -182,7 +182,7 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
                         number = view.numbers[commit.id]?.takeIf { s.showCommitNumbers },
                         own = own,
                         cumulative = cumulative,
-                        tag = if (c.reference != null && i == refIndex) "المرجع" else null,
+                        tag = if (c.reference != null && i == refIndex) tr("المرجع", "Reference") else null,
                         picked = c.pick?.id == commit.id,
                     ) { scope.launch { c.tap(commit) } }
                 }
@@ -191,7 +191,7 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
             if (view.shallow) {
                 item {
                     Text(
-                        "استنساخ سطحي: السجلّ يبدأ من حدّه، فلا تُعرض أرقام الـ commits.",
+                        tr("استنساخ سطحي: السجلّ يبدأ من حدّه، فلا تُعرض أرقام الـ commits.", "Shallow clone: history starts at its depth limit, so commit numbers aren't shown."),
                         Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -202,30 +202,30 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
     }
 }
 
-private val HISTORY_COUNT_CHOICES = listOf(
-    HistoryCounts.BOTH to "أعداد كل commit والتراكمية",
-    HistoryCounts.COMMIT to "أعداد كل commit وحده",
-    HistoryCounts.CUMULATIVE to "الأعداد التراكمية وحدها",
+private val HISTORY_COUNT_CHOICES get() = listOf(
+    HistoryCounts.BOTH to tr("أعداد كل commit والتراكمية", "Per-commit and cumulative counts"),
+    HistoryCounts.COMMIT to tr("أعداد كل commit وحده", "Per-commit counts only"),
+    HistoryCounts.CUMULATIVE to tr("الأعداد التراكمية وحدها", "Cumulative counts only"),
 )
 
 /** قائمة الزر الأيمن لـ commit في السجلّ. */
 private fun commitMenu(model: DesktopModel, scope: CoroutineScope, commit: CommitInfo, repoId: String): List<ContextMenuItem> = buildList {
     val c = model.commits
     val parent = commit.parents.firstOrNull()
-    add(ContextMenuItem("ما غيّره هذا الـ commit") { scope.launch { c.openChanges(parent, commit.id, commit.shortMessage, fromLog = true) } })
-    add(ContextMenuItem("مقارنة مع commit آخر…") { c.startPick(commit) })
-    add(ContextMenuItem("اجعله مرجع الأعداد التراكمية") { c.useReference(commit) })
-    add(ContextMenuItem("وصف المقارنة") { scope.launch { c.describe(commit) } })
-    add(ContextMenuItem("تصفّح شجرة الـ commit") {
+    add(ContextMenuItem(tr("ما غيّره هذا الـ commit", "Changes in this commit")) { scope.launch { c.openChanges(parent, commit.id, commit.shortMessage, fromLog = true) } })
+    add(ContextMenuItem(tr("مقارنة مع commit آخر…", "Compare with another commit…")) { c.startPick(commit) })
+    add(ContextMenuItem(tr("اجعله مرجع الأعداد التراكمية", "Use as reference for cumulative counts")) { c.useReference(commit) })
+    add(ContextMenuItem(tr("وصف المقارنة", "Describe comparison")) { scope.launch { c.describe(commit) } })
+    add(ContextMenuItem(tr("تصفّح شجرة الـ commit", "Browse commit tree")) {
         scope.launch {
             c.openChanges(parent, commit.id, commit.shortMessage, fromLog = true)
             c.showWhole(true)
         }
     })
-    add(ContextMenuItem("نسخ معرّف الـ commit") { copy(commit.id) })
+    add(ContextMenuItem(tr("نسخ معرّف الـ commit", "Copy commit ID")) { copy(commit.id) })
     model.state.repo(repoId)?.let { entry ->
         model.github.pageAt(entry, Location.Changes(entry.id, null, commit.id))?.let { url ->
-            add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) })
+            add(ContextMenuItem(tr("فتح على ${model.github.site(entry)?.name}", "Open on ${model.github.site(entry)?.name}")) { model.browse(url) })
         }
     }
 }
@@ -296,19 +296,19 @@ fun CommitFilesPane(model: DesktopModel, modifier: Modifier) {
         ?: (model.location as? Location.File)?.takeIf { it.rev == v.to && it.repoId == v.repoId }?.path
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = c::back) { Icon(Icons.AutoMirrored.Filled.ArrowForward, if (v.fromLog) "السجلّ" else "الملفات") }
+            IconButton(onClick = c::back) { Icon(Icons.AutoMirrored.Filled.ArrowForward, if (v.fromLog) tr("السجلّ", "History") else tr("الملفات", "Files")) }
             // نقرة على العنوان تصف المقارنة، كرأس شاشة التغييرات في أندرويد
             Column(Modifier.weight(1f).clickable { scope.launch { c.describe() } }) {
                 Text(v.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(textDirection = directionOf(v.title)))
                 Text(
-                    listOfNotNull(ltr(v.range), v.between?.takeIf { it > 0 }?.let { "بينهما $it commits" }).joinToString(" · "),
+                    listOfNotNull(ltr(v.range), v.between?.takeIf { it > 0 }?.let { tr("بينهما $it commits", "$it commits between them") }).joinToString(" · "),
                     maxLines = 1,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             model.github.pageAt(entry, Location.Changes(entry.id, v.from, v.to))?.let { url ->
-                IconButton(onClick = { model.browse(url) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "فتح على ${model.github.site(entry)?.name}") }
+                IconButton(onClick = { model.browse(url) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr("فتح على ${model.github.site(entry)?.name}", "Open on ${model.github.site(entry)?.name}")) }
             }
         }
         Row(
@@ -316,11 +316,11 @@ fun CommitFilesPane(model: DesktopModel, modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterChip(selected = !c.whole && !s.changesAsTree, onClick = { c.showWhole(false); model.updateSettings { it.copy(changesAsTree = false) } }, label = { Text("قائمة") })
-            FilterChip(selected = !c.whole && s.changesAsTree, onClick = { c.showWhole(false); model.updateSettings { it.copy(changesAsTree = true) } }, label = { Text("شجرة") })
-            FilterChip(selected = c.whole, onClick = { c.showWhole(true) }, label = { Text("الـ commit كاملاً") })
+            FilterChip(selected = !c.whole && !s.changesAsTree, onClick = { c.showWhole(false); model.updateSettings { it.copy(changesAsTree = false) } }, label = { Text(tr("قائمة", "List")) })
+            FilterChip(selected = !c.whole && s.changesAsTree, onClick = { c.showWhole(false); model.updateSettings { it.copy(changesAsTree = true) } }, label = { Text(tr("شجرة", "Tree")) })
+            FilterChip(selected = c.whole, onClick = { c.showWhole(true) }, label = { Text(tr("الـ commit كاملاً", "Whole commit")) })
             Box {
-                IconButton(onClick = { filterMenu = true }) { Icon(Icons.Filled.FilterList, "تصفية الملفات") }
+                IconButton(onClick = { filterMenu = true }) { Icon(Icons.Filled.FilterList, tr("تصفية الملفات", "Filter files")) }
                 DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                     for ((mode, label) in FILTER_CHOICES) {
                         DropdownMenuItem(
@@ -332,8 +332,8 @@ fun CommitFilesPane(model: DesktopModel, modifier: Modifier) {
                 }
             }
             if (!c.whole && s.changesAsTree) {
-                IconButton(onClick = { collapsed = emptySet() }) { Icon(Icons.Filled.UnfoldMore, "فتح الكل") }
-                IconButton(onClick = { collapsed = changeFolders(shown) }) { Icon(Icons.Filled.UnfoldLess, "طيّ الكل") }
+                IconButton(onClick = { collapsed = emptySet() }) { Icon(Icons.Filled.UnfoldMore, tr("فتح الكل", "Expand all")) }
+                IconButton(onClick = { collapsed = changeFolders(shown) }) { Icon(Icons.Filled.UnfoldLess, tr("طيّ الكل", "Collapse all")) }
             }
         }
         if (s.fileFilter == FileFilterMode.CUSTOM) {
@@ -342,14 +342,14 @@ fun CommitFilesPane(model: DesktopModel, modifier: Modifier) {
                 onValueChange = { t -> model.updateSettings { it.copy(customFilter = t) } },
                 singleLine = true,
                 placeholder = { Text("md, txt, *.json") },
-                label = { Text("الأنواع المعروضة") },
+                label = { Text(tr("الأنواع المعروضة", "Shown types")) },
                 textStyle = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             )
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                fileCount(shown.size) + (if (shown.size != v.files.size) " · يظهر ${shown.size} من ${v.files.size}" else ""),
+                fileCount(shown.size) + (if (shown.size != v.files.size) tr(" · يظهر ${shown.size} من ${v.files.size}", " · showing ${shown.size} of ${v.files.size}") else ""),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -359,7 +359,7 @@ fun CommitFilesPane(model: DesktopModel, modifier: Modifier) {
         HorizontalDivider()
         when {
             c.whole -> WholeCommitTree(model, shownPath, Modifier.fillMaxWidth().weight(1f))
-            shown.isEmpty() -> Text(if (v.files.isEmpty()) "لا تغييرات." else "لا ملفات بهذه التصفية.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+            shown.isEmpty() -> Text(if (v.files.isEmpty()) tr("لا تغييرات.", "No changes.") else tr("لا ملفات بهذه التصفية.", "No files match this filter."), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
             s.changesAsTree -> LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 items(changeRows(shown, collapsed), key = { r -> if (r is ChangeRow.Folder) "d:" + r.path else "f:" + (r as ChangeRow.Leaf).change.path + r.change.kind }) { r ->
                     when (r) {
@@ -396,15 +396,15 @@ fun CommitFilesPane(model: DesktopModel, modifier: Modifier) {
     }
 }
 
-private val FILTER_CHOICES = listOf(
-    FileFilterMode.ALL to "كل الملفات",
-    FileFilterMode.MARKDOWN to "ملفات Markdown وحدها",
-    FileFilterMode.CUSTOM to "أنواع مختارة…",
+private val FILTER_CHOICES get() = listOf(
+    FileFilterMode.ALL to tr("كل الملفات", "All files"),
+    FileFilterMode.MARKDOWN to tr("ملفات Markdown وحدها", "Markdown files only"),
+    FileFilterMode.CUSTOM to tr("أنواع مختارة…", "Selected types…"),
 )
 
 private fun changeMenu(model: DesktopModel, path: String, onNewTab: () -> Unit): List<ContextMenuItem> = listOf(
-    ContextMenuItem("فتح في تبويب جديد", onNewTab),
-    ContextMenuItem("نسخ المسار") { model.copyPath(model.commits.changes?.repoId, path) },
+    ContextMenuItem(tr("فتح في تبويب جديد", "Open in new tab"), onNewTab),
+    ContextMenuItem(tr("نسخ المسار", "Copy path")) { model.copyPath(model.commits.changes?.repoId, path) },
 )
 
 /** سطر ملف في شجرة: علامة تغيّره بلونها، واسمه، وأعداده. */
@@ -470,15 +470,15 @@ private fun WholeCommitTree(model: DesktopModel, shownPath: String?, modifier: M
     var open by remember(v) { mutableStateOf(changedDirs) }
     val ctrl = ctrlPressed()
     if (tree == null) {
-        Text("تُقرأ ملفات الـ commit…", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+        Text(tr("تُقرأ ملفات الـ commit…", "Loading commit files…"), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
         return
     }
     val rows = remember(tree, open) { tree.rows(open) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${tree.size} ملفاً في الـ commit", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconButton(onClick = { open = allFolders(tree) }) { Icon(Icons.Filled.UnfoldMore, "فتح الكل") }
-            IconButton(onClick = { open = emptySet() }) { Icon(Icons.Filled.UnfoldLess, "طيّ الكل") }
+            Text(tr("${tree.size} ملفاً في الـ commit", "${tree.size} files in the commit"), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onClick = { open = allFolders(tree) }) { Icon(Icons.Filled.UnfoldMore, tr("فتح الكل", "Expand all")) }
+            IconButton(onClick = { open = emptySet() }) { Icon(Icons.Filled.UnfoldLess, tr("طيّ الكل", "Collapse all")) }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(rows, key = { (if (it is TreeFolder) "d:" else "f:") + it.path }) { r ->

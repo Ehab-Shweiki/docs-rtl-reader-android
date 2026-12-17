@@ -104,7 +104,7 @@ class DesktopGitHub(private val model: DesktopModel) {
         while (true) {
             delay(interval * 1000L)
             if (System.currentTimeMillis() >= code.expiresAt) {
-                signIn = SignIn.Failed("انتهت مهلة الرمز قبل الموافقة؛ «الدخول بحساب GitHub» يطلب رمزاً جديداً.")
+                signIn = SignIn.Failed(tr("انتهت مهلة الرمز قبل الموافقة؛ «الدخول بحساب GitHub» يطلب رمزاً جديداً.", "The code expired before approval; “Sign in with GitHub” requests a new one."))
                 return
             }
             val poll = withContext(Dispatchers.IO) { runCatching { auth.poll(code) } }.getOrElse { e ->
@@ -118,8 +118,8 @@ class DesktopGitHub(private val model: DesktopModel) {
             when (poll) {
                 DevicePoll.Pending -> Unit
                 is DevicePoll.SlowDown -> interval = poll.interval
-                DevicePoll.Denied -> { signIn = SignIn.Failed("رُفض الطلب على GitHub."); return }
-                DevicePoll.Expired -> { signIn = SignIn.Failed("انتهت مهلة الرمز قبل الموافقة؛ «الدخول بحساب GitHub» يطلب رمزاً جديداً."); return }
+                DevicePoll.Denied -> { signIn = SignIn.Failed(tr("رُفض الطلب على GitHub.", "The request was denied on GitHub.")); return }
+                DevicePoll.Expired -> { signIn = SignIn.Failed(tr("انتهت مهلة الرمز قبل الموافقة؛ «الدخول بحساب GitHub» يطلب رمزاً جديداً.", "The code expired before approval; “Sign in with GitHub” requests a new one.")); return }
                 is DevicePoll.Granted -> { finish(HostSite.gitHub(model.endpoints), poll.tokens, null, viaApp = true); return }
             }
         }
@@ -181,9 +181,9 @@ class DesktopGitHub(private val model: DesktopModel) {
             // مستودعات على خادمه بلا حساب: لا تُربط به إلا بطلب المستخدم
             val loose = model.state.repos.filter { it.accountId == null && a.serves(it.url) }
             if (isNew && loose.isNotEmpty()) {
-                model.say("أُضيف ${a.label}. على موقعه ${repoCount(loose.size)} بلا حساب: أتستعمله لها؟", "استعمله") { bindLoose(a.id) }
+                model.say(tr("أُضيف ${a.label}. على موقعه ${repoCount(loose.size)} بلا حساب: أتستعمله لها؟", "Added ${a.label}. Its site has ${repoCount(loose.size)} without an account: use it for them?"), tr("استعمله", "Use it")) { bindLoose(a.id) }
             } else {
-                model.message = "أُضيف ${a.label}."
+                model.message = tr("أُضيف ${a.label}.", "Added ${a.label}.")
             }
             // ما انتظر حسابه من تعليقات يُرسل، ونقاشات مستودعاته تُقرأ به
             model.comments.resume()
@@ -202,15 +202,15 @@ class DesktopGitHub(private val model: DesktopModel) {
         }
     }
 
-    private fun repoCount(n: Int): String = if (n == 1) "مستودع واحد" else if (n == 2) "مستودعان" else "$n مستودعات"
+    private fun repoCount(n: Int): String = if (n == 1) tr("مستودع واحد", "1 repository") else if (n == 2) tr("مستودعان", "2 repositories") else tr("$n مستودعات", "$n repositories")
 
     private fun signInError(e: Throwable, pasted: Boolean): String = when ((e as? GitHubException)?.kind) {
-        GitHubErrorKind.UNAUTHORIZED -> if (pasted) "لم يقبل الموقع هذا الرمز: يُتحقق من نسخه كاملاً، ومن أنه لم ينتهِ، ومن صلاحياته (ومن البريد في Bitbucket)." else "رفض GitHub الدخول."
-        GitHubErrorKind.NETWORK -> "لا يوجد اتصال بالخادم."
-        GitHubErrorKind.RATE_LIMITED -> "الموقع يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق."
-        GitHubErrorKind.NOT_FOUND -> "لم يجب شيء على هذا العنوان: يُتحقق من عنوان الخادم."
-        GitHubErrorKind.FORBIDDEN -> if (pasted) "فشلت العملية: ${e.message.orEmpty()}" else "الدخول برمز قصير غير مهيّأ في تطبيق GitHub (${e.message.orEmpty().substringBefore(':')}). الرمز الشخصي يعمل."
-        else -> "فشلت العملية: ${e.message ?: e.javaClass.simpleName}"
+        GitHubErrorKind.UNAUTHORIZED -> if (pasted) tr("لم يقبل الموقع هذا الرمز: يُتحقق من نسخه كاملاً، ومن أنه لم ينتهِ، ومن صلاحياته (ومن البريد في Bitbucket).", "The site did not accept this token: check that it was copied in full, has not expired, and has the right scopes (and the email, for Bitbucket).") else tr("رفض GitHub الدخول.", "GitHub refused the sign-in.")
+        GitHubErrorKind.NETWORK -> tr("لا يوجد اتصال بالخادم.", "No connection to the server.")
+        GitHubErrorKind.RATE_LIMITED -> tr("الموقع يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق.", "The site is rate-limiting requests right now; try again in a few minutes.")
+        GitHubErrorKind.NOT_FOUND -> tr("لم يجب شيء على هذا العنوان: يُتحقق من عنوان الخادم.", "Nothing answered at this address: check the server address.")
+        GitHubErrorKind.FORBIDDEN -> if (pasted) tr("فشلت العملية: ${e.message.orEmpty()}", "The operation failed: ${e.message.orEmpty()}") else tr("الدخول برمز قصير غير مهيّأ في تطبيق GitHub (${e.message.orEmpty().substringBefore(':')}). الرمز الشخصي يعمل.", "Sign-in with a short code isn't set up in the GitHub app (${e.message.orEmpty().substringBefore(':')}). A personal token works.")
+        else -> tr("فشلت العملية: ${e.message ?: e.javaClass.simpleName}", "The operation failed: ${e.message ?: e.javaClass.simpleName}")
     }
 
     /**
@@ -225,7 +225,7 @@ class DesktopGitHub(private val model: DesktopModel) {
         used.forEach(::forgetRepo)
         if (listAccount == id) listAccount = null
         withContext(Dispatchers.IO) { model.sessions.forget(id) }
-        model.message = "أُزيل ${a.label}، وحُذف رمزه من هذا الجهاز."
+        model.message = tr("أُزيل ${a.label}، وحُذف رمزه من هذا الجهاز.", "Removed ${a.label} and deleted its token from this device.")
     }
 
     // ───── مستودعات الحساب ─────
@@ -257,9 +257,9 @@ class DesktopGitHub(private val model: DesktopModel) {
     }
 
     private fun reposProblem(e: Throwable?): String = when ((e as? GitHubException)?.kind) {
-        GitHubErrorKind.NETWORK -> "لا يوجد اتصال بالخادم."
-        GitHubErrorKind.RATE_LIMITED -> "الموقع يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق."
-        else -> "تعذّرت قراءة مستودعات الحساب؛ الاستنساخ من رابط ممكن. جواب الموقع: ${e?.message ?: e?.javaClass?.simpleName.orEmpty()}"
+        GitHubErrorKind.NETWORK -> tr("لا يوجد اتصال بالخادم.", "No connection to the server.")
+        GitHubErrorKind.RATE_LIMITED -> tr("الموقع يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق.", "The site is rate-limiting requests right now; try again in a few minutes.")
+        else -> tr("تعذّرت قراءة مستودعات الحساب؛ الاستنساخ من رابط ممكن. جواب الموقع: ${e?.message ?: e?.javaClass?.simpleName.orEmpty()}", "Couldn't read the account's repositories; cloning from a link still works. The site replied: ${e?.message ?: e?.javaClass?.simpleName.orEmpty()}")
     }
 
     /** ما قُرئ بالحساب [accountId]: يُنسى حين يتغيّر رمزه أو يُزال. */
@@ -332,13 +332,13 @@ class DesktopGitHub(private val model: DesktopModel) {
         model.withGitHub(entry, block) ?: runCatching { block(GitHubApi("", model.endpoints)) }
 
     fun problemText(entry: RepoEntry?, e: Throwable?): String = when (ItemsProblem.of(e, signedIn = model.gitHubAccountOf(entry) != null)) {
-        ItemsProblem.ISSUES_OFF -> "الـ Issues معطّلة في هذا المستودع."
-        ItemsProblem.NETWORK -> "لا يوجد اتصال بالخادم."
-        ItemsProblem.RATE_LIMITED -> "GitHub يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق."
-        ItemsProblem.SIGN_IN_FOR_MORE -> "GitHub يحدّ الطلبات بلا حساب؛ اختيار حساب GitHub للمستودع يرفع هذا الحد."
-        ItemsProblem.NO_ACCESS -> "حساب GitHub المختار لهذا المستودع لا يملك قراءته."
-        ItemsProblem.SIGN_IN_TO_READ -> "غير موجود، أو المستودع خاص: قراءته تحتاج حساب GitHub يُختار للمستودع."
-        ItemsProblem.OTHER -> "فشلت العملية: ${e?.message ?: e?.javaClass?.simpleName.orEmpty()}"
+        ItemsProblem.ISSUES_OFF -> tr("الـ Issues معطّلة في هذا المستودع.", "Issues are disabled in this repository.")
+        ItemsProblem.NETWORK -> tr("لا يوجد اتصال بالخادم.", "No connection to the server.")
+        ItemsProblem.RATE_LIMITED -> tr("GitHub يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق.", "GitHub is rate-limiting requests right now; try again in a few minutes.")
+        ItemsProblem.SIGN_IN_FOR_MORE -> tr("GitHub يحدّ الطلبات بلا حساب؛ اختيار حساب GitHub للمستودع يرفع هذا الحد.", "GitHub limits requests without an account; choosing a GitHub account for the repository raises this limit.")
+        ItemsProblem.NO_ACCESS -> tr("حساب GitHub المختار لهذا المستودع لا يملك قراءته.", "The GitHub account chosen for this repository can't read it.")
+        ItemsProblem.SIGN_IN_TO_READ -> tr("غير موجود، أو المستودع خاص: قراءته تحتاج حساب GitHub يُختار للمستودع.", "Not found, or the repository is private: reading it needs a GitHub account chosen for the repository.")
+        ItemsProblem.OTHER -> tr("فشلت العملية: ${e?.message ?: e?.javaClass?.simpleName.orEmpty()}", "The operation failed: ${e?.message ?: e?.javaClass?.simpleName.orEmpty()}")
     }
 
     /** يقرأ أول صفحة من القائمة المعروضة (أو التالية بـ [more]). ما قُرئ يبقى حتى يُطلب من جديد ([force]). */
@@ -382,14 +382,14 @@ class DesktopGitHub(private val model: DesktopModel) {
         val entry = model.state.repo(repoId) ?: return false
         val remote = entry.remote ?: return false
         if (model.gitHubAccountOf(entry) == null) {
-            model.say("كتابة الرد تحتاج حساب GitHub يُختار لهذا المستودع.", "الحساب…") { model.accountFor = repoId }
+            model.say(tr("كتابة الرد تحتاج حساب GitHub يُختار لهذا المستودع.", "Replying needs a GitHub account chosen for this repository."), tr("الحساب…", "Account…")) { model.accountFor = repoId }
             return false
         }
         val result = withContext(Dispatchers.IO) { model.withGitHub(entry) { it.createIssueComment(remote, number, body.trim()) } }
         return when {
             result == null -> false
             result.isSuccess -> {
-                model.message = "أُرسل الرد."
+                model.message = tr("أُرسل الرد.", "Reply sent.")
                 loadItem(repoId, number, force = true)
                 true
             }
@@ -409,7 +409,7 @@ class DesktopGitHub(private val model: DesktopModel) {
         val entry = model.state.repo(loc.repoId) ?: return
         val repo = model.repoForId(entry.id) ?: return
         if (model.progress != null) return
-        model.progress = "يُجلب فرع #${item.number}…"
+        model.progress = tr("يُجلب فرع #${item.number}…", "Fetching the branch of #${item.number}…")
         val result = withContext(Dispatchers.IO) {
             runCatching {
                 val range = model.withGit(entry.url, model.accountOf(entry)) { creds ->
@@ -422,7 +422,7 @@ class DesktopGitHub(private val model: DesktopModel) {
         model.progress = null
         result.onSuccess { files ->
             if (files == null) {
-                model.message = "تعذّر جلب الـ Pull Request رقم ${item.number} من GitHub."
+                model.message = tr("تعذّر جلب الـ Pull Request رقم ${item.number} من GitHub.", "Couldn't fetch pull request #${item.number} from GitHub.")
                 return@onSuccess
             }
             pullFiles = files
@@ -492,26 +492,27 @@ class DesktopGitHub(private val model: DesktopModel) {
     companion object {
         private val ARABIC = Locale.forLanguageTag("ar")
         private val TIME = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(ARABIC)
+        private val TIME_EN = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(Locale.ENGLISH)
 
         /** كلمات صفحة الـ Issue بالعربية، كما في أندرويد (values-ar). */
-        val WORDS = ItemDocs.Words(
-            open = "مفتوح",
-            closed = "مغلق",
-            merged = "مدموج",
-            draft = "مسودة",
-            noDescription = "لا وصف.",
-            approved = "موافقة",
-            changesRequested = "طلب تغييرات",
-            reviewed = "مراجعة",
-            dismissed = "مراجعة مُلغاة",
-            files = "ملفات",
-            noComments = "لا تعليقات بعد.",
+        val WORDS: ItemDocs.Words get() = ItemDocs.Words(
+            open = tr("مفتوح", "Open"),
+            closed = tr("مغلق", "Closed"),
+            merged = tr("مدموج", "Merged"),
+            draft = tr("مسودة", "Draft"),
+            noDescription = tr("لا وصف.", "No description."),
+            approved = tr("موافقة", "Approved"),
+            changesRequested = tr("طلب تغييرات", "Changes requested"),
+            reviewed = tr("مراجعة", "Reviewed"),
+            dismissed = tr("مراجعة مُلغاة", "Review dismissed"),
+            files = tr("ملفات", "files"),
+            noComments = tr("لا تعليقات بعد.", "No comments yet."),
         )
 
-        fun time(ms: Long): String = TIME.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+        fun time(ms: Long): String = (if (Lang.english) TIME_EN else TIME).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
         /** ما يُعرض في مكان الصفحة قبل أن تُقرأ، أو حين تعذّرت قراءتها. */
-        fun waiting(loc: Location.Issue, error: String?): String = "# #${loc.number}\n\n" + (error ?: "تُقرأ من GitHub…") + "\n"
+        fun waiting(loc: Location.Issue, error: String?): String = "# #${loc.number}\n\n" + (error ?: tr("تُقرأ من GitHub…", "Loading from GitHub…")) + "\n"
 
         /** صفحة الـ Issue أو الـ Pull Request كما يعرضها العارض. */
         fun page(view: ItemView, entry: RepoEntry): String? {

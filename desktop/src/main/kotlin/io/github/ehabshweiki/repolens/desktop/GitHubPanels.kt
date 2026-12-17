@@ -97,10 +97,10 @@ fun AccountButton(model: DesktopModel, onOpen: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Text(
             when {
-                all.isEmpty() -> "إضافة حساب"
+                all.isEmpty() -> tr("إضافة حساب", "Add account")
                 all.size == 1 -> "@" + all.first().login
-                else -> "الحسابات (${all.size})"
-            } + if (out > 0) " · خرج $out" else "",
+                else -> tr("الحسابات (${all.size})", "Accounts (${all.size})")
+            } + if (out > 0) tr(" · خرج $out", " · $out signed out") else "",
             maxLines = 1,
         )
     }
@@ -121,16 +121,18 @@ fun AccountDialog(model: DesktopModel, onClose: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = close,
-        confirmButton = { TextButton(onClick = close) { Text("إغلاق") } },
-        title = { Text("الحسابات") },
+        confirmButton = { TextButton(onClick = close) { Text(tr("إغلاق", "Close")) } },
+        title = { Text(tr("الحسابات", "Accounts")) },
         text = { AccountContent(model, job, onJob = { job = it }, onClose = onClose) },
     )
 }
 
 /** المواقع التي يُضاف عليها حساب، بترتيب اختيارها. */
-enum class SiteChoice(val label: String) {
+enum class SiteChoice(private val arLabel: String, private val enLabel: String = arLabel) {
     GITHUB("GitHub"), GITLAB("GitLab"), BITBUCKET("Bitbucket"), CODEBERG("Codeberg"),
-    SELF_GITLAB("GitLab (خادم خاص)"), SELF_GITEA("Gitea أو Forgejo (خادم خاص)");
+    SELF_GITLAB("GitLab (خادم خاص)", "GitLab (self-hosted)"), SELF_GITEA("Gitea أو Forgejo (خادم خاص)", "Gitea or Forgejo (self-hosted)");
+
+    val label: String get() = tr(arLabel, enLabel)
 
     companion object {
         /** الموقع الذي أُضيف عليه [a]: به يُفتح النموذج لإدخال رمز جديد له. */
@@ -145,7 +147,7 @@ enum class SiteChoice(val label: String) {
 }
 
 /** اسم الحساب في قوائم الاختيار: الموقع والاسم، و«خارج» إن رفض الموقع رمزه. */
-fun accountText(a: HostAccount): String = "${HostSite.of(a).name}: " + ltr("@" + a.login) + if (a.signedOut) " (خارج)" else ""
+fun accountText(a: HostAccount): String = "${HostSite.of(a).name}: " + ltr("@" + a.login) + if (a.signedOut) tr(" (خارج)", " (signed out)") else ""
 
 /** ما في نافذة الحسابات. [job] الدخول الجاري، يُلغى بـ «إلغاء» أو بإغلاق النافذة. */
 @Composable
@@ -172,7 +174,7 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
     LazyColumn(Modifier.width(620.dp).heightIn(max = 640.dp)) {
         item(key = "intro") {
             Text(
-                "كل مستودع يستعمل الحساب المختار له وحده، وكل رمز محفوظ مشفَّراً بحساب ويندوز ولا يُرسل إلا إلى موقعه.",
+                tr("كل مستودع يستعمل الحساب المختار له وحده، وكل رمز محفوظ مشفَّراً بحساب ويندوز ولا يُرسل إلا إلى موقعه.", "Each repository uses only the account chosen for it. Every token is stored encrypted with your Windows account and is sent only to its own site."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp),
@@ -194,18 +196,18 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
                     AddAccountForm(model, again, job, onJob, onCancel = if (accounts.isEmpty()) null else ({ job?.cancel(); gh.cancelSignIn(); adding = false; again = null }))
                 }
             } else {
-                OutlinedButton(onClick = { adding = true }, modifier = Modifier.padding(vertical = 8.dp)) { Text("إضافة حساب") }
+                OutlinedButton(onClick = { adding = true }, modifier = Modifier.padding(vertical = 8.dp)) { Text(tr("إضافة حساب", "Add account")) }
             }
         }
         if (shown != null) {
             item(key = "reposHead") {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("مستودعات ${accountText(shown)}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(tr("مستودعات ${accountText(shown)}", "Repositories for ${accountText(shown)}"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     IconButton(onClick = { scope.launch { gh.loadReachable(shown.id, force = true) } }, enabled = shown.id !in gh.reachableLoading) {
-                        Icon(Icons.Filled.Refresh, "تحديث القائمة")
+                        Icon(Icons.Filled.Refresh, tr("تحديث القائمة", "Refresh list"))
                     }
-                    if (shown.kind == WebHostKind.GITHUB && shown.viaApp) gh.chooseReposUrl?.let { url -> TextButton(onClick = { model.browse(url) }) { Text("اختيارها على GitHub ↗") } }
+                    if (shown.kind == WebHostKind.GITHUB && shown.viaApp) gh.chooseReposUrl?.let { url -> TextButton(onClick = { model.browse(url) }) { Text(tr("اختيارها على GitHub ↗", "Choose them on GitHub ↗")) } }
                 }
                 if (shown.id in gh.reachableLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 gh.reachableError[shown.id]?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -213,7 +215,7 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
             val all = gh.reachable[shown.id]?.repos.orEmpty()
             if (gh.reachable[shown.id] != null && all.isEmpty()) {
                 item(key = "none") {
-                    Text(if (shown.viaApp) "لا مستودعات بعد: تُختار على GitHub." else "لا يذكر الموقع مستودعاً لهذا الحساب.", style = MaterialTheme.typography.bodySmall)
+                    Text(if (shown.viaApp) tr("لا مستودعات بعد: تُختار على GitHub.", "No repositories yet: choose them on GitHub.") else tr("لا يذكر الموقع مستودعاً لهذا الحساب.", "The site lists no repositories for this account."), style = MaterialTheme.typography.bodySmall)
                 }
             }
             // تصفية القائمة بالاسم أو الوصف حين تطول (P5.8)، كما في أندرويد
@@ -223,14 +225,14 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
                         value = filter,
                         onValueChange = { filter = it },
                         singleLine = true,
-                        placeholder = { Text("تصفية بالاسم أو الوصف") },
+                        placeholder = { Text(tr("تصفية بالاسم أو الوصف", "Filter by name or description")) },
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     )
                 }
             }
             val q = filter.trim()
             val repos = if (q.isEmpty()) all else all.filter { it.fullName.contains(q, ignoreCase = true) || it.description?.contains(q, ignoreCase = true) == true }
-            if (q.isNotEmpty() && repos.isEmpty()) item(key = "noMatch") { Text("لا مستودع يطابق «$q».", style = MaterialTheme.typography.bodySmall) }
+            if (q.isNotEmpty() && repos.isEmpty()) item(key = "noMatch") { Text(tr("لا مستودع يطابق «$q».", "No repository matches “$q”."), style = MaterialTheme.typography.bodySmall) }
             val added = model.state.repos.map { normalizeRepoUrl(it.url).lowercase() }.toSet()
             items(repos, key = { "repo:" + it.fullName }) { r ->
                 val isAdded = normalizeRepoUrl(r.cloneUrl).lowercase() in added
@@ -241,7 +243,7 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
                     }
                     // يُستنسخ بهذا الحساب ويُربط به
                     TextButton(onClick = { scope.launch { model.add(r.cloneUrl, accountId = shown.id) }; onClose() }, enabled = !isAdded && model.progress == null) {
-                        Text(if (isAdded) "مضاف" else "استنساخ")
+                        Text(if (isAdded) tr("مضاف", "Added") else tr("استنساخ", "Clone"))
                     }
                 }
             }
@@ -251,12 +253,12 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
         val used = model.state.repos.count { it.accountId == a.id }
         AlertDialog(
             onDismissRequest = { removing = null },
-            confirmButton = { TextButton(onClick = { scope.launch { gh.removeAccount(a.id) }; removing = null }) { Text("إزالة", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("إلغاء") } },
-            title = { Text("إزالة ${a.label}؟") },
+            confirmButton = { TextButton(onClick = { scope.launch { gh.removeAccount(a.id) }; removing = null }) { Text(tr("إزالة", "Remove"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("إلغاء", "Cancel")) } },
+            title = { Text(tr("إزالة ${a.label}؟", "Remove ${a.label}?")) },
             text = {
                 Text(
-                    "يُحذف الحساب ورمزه من هذا الجهاز." + if (used > 0) " مستودعاته ($used) تبقى للقراءة بلا حساب، وتحديث الخاص منها يحتاج حساباً." else "",
+                    tr("يُحذف الحساب ورمزه من هذا الجهاز.", "The account and its token are removed from this device.") + if (used > 0) tr(" مستودعاته ($used) تبقى للقراءة بلا حساب، وتحديث الخاص منها يحتاج حساباً.", " Its repositories ($used) stay readable without an account; updating private ones needs an account.") else "",
                 )
             },
         )
@@ -280,16 +282,16 @@ private fun AccountRow(model: DesktopModel, a: HostAccount, selected: Boolean, o
                 )
                 val notes = buildList {
                     add(ltr(a.webBase.removePrefix("https://")))
-                    if (a.viaApp) add("بتطبيق GitHub: الرمز يتجدد وحده")
-                    a.tokenExpiresAt?.takeIf { !a.signedOut }?.let { add((if (it < System.currentTimeMillis()) "انتهى الرمز في " else "ينتهي الرمز في ") + DesktopGitHub.time(it)) }
-                    if (a.lacksRepoScope) add("الرمز بلا صلاحية repo: المستودعات الخاصة لا تُفتح")
-                    if (used > 0) add("مستودعات تستعمله: $used")
+                    if (a.viaApp) add(tr("بتطبيق GitHub: الرمز يتجدد وحده", "Via the GitHub app: the token renews itself"))
+                    a.tokenExpiresAt?.takeIf { !a.signedOut }?.let { add((if (it < System.currentTimeMillis()) tr("انتهى الرمز في ", "Token expired on ") else tr("ينتهي الرمز في ", "Token expires on ")) + DesktopGitHub.time(it)) }
+                    if (a.lacksRepoScope) add(tr("الرمز بلا صلاحية repo: المستودعات الخاصة لا تُفتح", "Token lacks the repo scope: private repositories won't open"))
+                    if (used > 0) add(tr("مستودعات تستعمله: $used", "Repositories using it: $used"))
                 }
                 Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (a.signedOut) Text("لم يعد الموقع يقبل رمزه: يُدخل له رمز جديد، وتبقى مستودعاته عليه.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (a.signedOut) Text(tr("لم يعد الموقع يقبل رمزه: يُدخل له رمز جديد، وتبقى مستودعاته عليه.", "The site no longer accepts its token: enter a new one; its repositories stay with it."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            if (a.signedOut) Button(onClick = onSignInAgain) { Text("رمز جديد…") }
-            TextButton(onClick = onRemove) { Text("إزالة") }
+            if (a.signedOut) Button(onClick = onSignInAgain) { Text(tr("رمز جديد…", "New token…")) }
+            TextButton(onClick = onRemove) { Text(tr("إزالة", "Remove")) }
         }
     }
 }
@@ -308,7 +310,7 @@ private fun AddAccountForm(model: DesktopModel, preset: HostAccount?, job: Job?,
     var server by remember(choice) { mutableStateOf(preset?.takeIf { SiteChoice.of(it) == choice && (choice == SiteChoice.SELF_GITLAB || choice == SiteChoice.SELF_GITEA) }?.webBase.orEmpty()) }
     var email by remember(choice) { mutableStateOf(preset?.email.orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(if (preset != null) "رمز جديد لـ ${preset.label}" else "إضافة حساب", style = MaterialTheme.typography.titleSmall)
+        Text(if (preset != null) tr("رمز جديد لـ ${preset.label}", "New token for ${preset.label}") else tr("إضافة حساب", "Add account"), style = MaterialTheme.typography.titleSmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SiteChoice.entries.forEach { c ->
                 FilterChip(selected = c == choice, onClick = {
@@ -337,14 +339,14 @@ private fun AddAccountForm(model: DesktopModel, preset: HostAccount?, job: Job?,
             is DesktopGitHub.SignIn.Device -> DeviceCodeBox(s, model, onCancel = { job?.cancel(); gh.cancelSignIn() })
             DesktopGitHub.SignIn.Checking -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("يُسأل الموقع…")
+                Text(tr("يُسأل الموقع…", "Checking with the site…"))
             }
             else -> {
                 (s as? DesktopGitHub.SignIn.Failed)?.let { Text(it.message, color = MaterialTheme.colorScheme.error) }
                 if (choice == SiteChoice.GITHUB && gh.canUseApp) {
-                    Text("يعرض التطبيق رمزاً قصيراً يُكتب على GitHub في المتصفح، ثم الموافقة. لا كلمة مرور ولا رمز يُنسخ باليد.", style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { onJob(scope.launch { gh.signInWithGitHub() }) }) { Text("الدخول بحساب GitHub") }
-                    Text("أو برمز وصول شخصي (Personal access token):", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("يعرض التطبيق رمزاً قصيراً يُكتب على GitHub في المتصفح، ثم الموافقة. لا كلمة مرور ولا رمز يُنسخ باليد.", "The app shows a short code to enter on GitHub in your browser, then you approve. No password, and no token to copy by hand."), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = { onJob(scope.launch { gh.signInWithGitHub() }) }) { Text(tr("الدخول بحساب GitHub", "Sign in with GitHub")) }
+                    Text(tr("أو برمز وصول شخصي (Personal access token):", "Or with a personal access token:"), style = MaterialTheme.typography.titleSmall)
                 }
                 if (selfKind != null) {
                     val bad = server.isNotBlank() && site == null
@@ -352,10 +354,10 @@ private fun AddAccountForm(model: DesktopModel, preset: HostAccount?, job: Job?,
                         value = server,
                         onValueChange = { server = it; gh.clearSignInError() },
                         singleLine = true,
-                        label = { Text("عنوان الخادم") },
+                        label = { Text(tr("عنوان الخادم", "Server address")) },
                         placeholder = { Text("git.example.com") },
                         isError = bad,
-                        supportingText = if (bad) ({ Text("يُكتب عنوان الخادم بـ https، مثل git.example.com") }) else null,
+                        supportingText = if (bad) ({ Text(tr("يُكتب عنوان الخادم بـ https، مثل git.example.com", "Enter an https server address, e.g. git.example.com")) }) else null,
                         textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -365,7 +367,7 @@ private fun AddAccountForm(model: DesktopModel, preset: HostAccount?, job: Job?,
                         value = email,
                         onValueChange = { email = it; gh.clearSignInError() },
                         singleLine = true,
-                        label = { Text("بريد حساب Atlassian") },
+                        label = { Text(tr("بريد حساب Atlassian", "Atlassian account email")) },
                         textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -377,7 +379,7 @@ private fun AddAccountForm(model: DesktopModel, preset: HostAccount?, job: Job?,
                         onValueChange = { token = it; gh.clearSignInError() },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        label = { Text("رمز الوصول") },
+                        label = { Text(tr("رمز الوصول", "Access token")) },
                         textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                         modifier = Modifier.weight(1f),
                     )
@@ -387,22 +389,22 @@ private fun AddAccountForm(model: DesktopModel, preset: HostAccount?, job: Job?,
                         val t2 = token
                         token = ""
                         onJob(scope.launch { gh.addAccount(s2, t2, email.takeIf { s2.needsEmail }) })
-                    }, enabled = ready) { Text("إضافة") }
+                    }, enabled = ready) { Text(tr("إضافة", "Add")) }
                 }
                 site?.let { s2 ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "الصلاحيات: ${s2.scopes}. لا يُرسل الرمز إلا إلى ${ltr(s2.host)}.",
+                            tr("الصلاحيات: ${s2.scopes}. لا يُرسل الرمز إلا إلى ${ltr(s2.host)}.", "Scopes: ${s2.scopes}. The token is sent only to ${ltr(s2.host)}."),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton(onClick = { model.browse(s2.tokenPage) }) { Text("إنشاء رمز ↗") }
+                        TextButton(onClick = { model.browse(s2.tokenPage) }) { Text(tr("إنشاء رمز ↗", "Create token ↗")) }
                     }
                 }
             }
         }
-        onCancel?.let { TextButton(onClick = it) { Text("إلغاء") } }
+        onCancel?.let { TextButton(onClick = it) { Text(tr("إلغاء", "Cancel")) } }
     }
 }
 
@@ -416,22 +418,22 @@ fun RepoAccountDialog(model: DesktopModel, entry: RepoEntry, onAddAccount: () ->
     var chosen by remember(entry.id) { mutableStateOf(AccountBinding.of(model.state.accounts, entry)?.id) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("حساب ${entry.name}") },
+        title = { Text(tr("حساب ${entry.name}", "Account for ${entry.name}")) },
         text = {
             Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (candidates.isEmpty()) {
                     val host = RemoteIdentity.parse(entry.url)?.host ?: entry.url
-                    Text("لا حساب على ${ltr(host)}. يُضاف من نافذة الحسابات.")
+                    Text(tr("لا حساب على ${ltr(host)}. يُضاف من نافذة الحسابات.", "No account on ${ltr(host)}. Add one in the Accounts window."))
                 } else {
                     (candidates.map { it.id } + listOf<String?>(null)).forEach { id ->
                         val a = candidates.firstOrNull { it.id == id }
                         Row(Modifier.fillMaxWidth().clickable { chosen = id }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = chosen == id, onClick = { chosen = id })
-                            Text(a?.let(::accountText) ?: "بلا حساب (عام)")
+                            Text(a?.let(::accountText) ?: tr("بلا حساب (عام)", "No account (public)"))
                         }
                     }
                     Text(
-                        "لا يُرسل لهذا المستودع إلا رمز الحساب المختار، ولا يُرسل إلا إلى موقعه.",
+                        tr("لا يُرسل لهذا المستودع إلا رمز الحساب المختار، ولا يُرسل إلا إلى موقعه.", "Only the chosen account's token is sent for this repository, and only to its site."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -440,19 +442,19 @@ fun RepoAccountDialog(model: DesktopModel, entry: RepoEntry, onAddAccount: () ->
         },
         confirmButton = {
             if (candidates.isEmpty()) {
-                TextButton(onClick = { onClose(); onAddAccount() }) { Text("إضافة حساب…") }
+                TextButton(onClick = { onClose(); onAddAccount() }) { Text(tr("إضافة حساب…", "Add account…")) }
             } else {
-                TextButton(onClick = { model.setRepoAccount(entry.id, chosen) }) { Text("استعماله") }
+                TextButton(onClick = { model.setRepoAccount(entry.id, chosen) }) { Text(tr("استعماله", "Use")) }
             }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },
     )
 }
 
 @Composable
 private fun DeviceCodeBox(s: DesktopGitHub.SignIn.Device, model: DesktopModel, onCancel: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        Text("اكتب هذا الرمز على GitHub ثم وافق:", style = MaterialTheme.typography.bodyMedium)
+        Text(tr("اكتب هذا الرمز على GitHub ثم وافق:", "Enter this code on GitHub, then approve:"), style = MaterialTheme.typography.bodyMedium)
         SelectionContainer {
             Text(s.userCode, fontFamily = FontFamily.Monospace, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
         }
@@ -460,12 +462,12 @@ private fun DeviceCodeBox(s: DesktopGitHub.SignIn.Device, model: DesktopModel, o
             Button(onClick = {
                 copy(s.userCode)
                 model.browse(s.uri)
-            }) { Text("نسخ الرمز وفتح GitHub") }
-            TextButton(onClick = onCancel) { Text("إلغاء") }
+            }) { Text(tr("نسخ الرمز وفتح GitHub", "Copy code and open GitHub")) }
+            TextButton(onClick = onCancel) { Text(tr("إلغاء", "Cancel")) }
         }
         Text(s.uri, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
         LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-        Text("بانتظار الموافقة على GitHub…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+        Text(tr("بانتظار الموافقة على GitHub…", "Waiting for approval on GitHub…"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -474,16 +476,16 @@ fun ltr(text: String): String = "\u2066$text\u2069"
 
 /** «ملف واحد»، «ملفان»، «3 ملفات»، «11 ملفاً». */
 fun fileCount(n: Int): String = when {
-    n == 1 -> "ملف واحد"
-    n == 2 -> "ملفان"
-    n % 100 in 3..10 -> "$n ملفات"
-    else -> "$n ملفاً"
+    n == 1 -> tr("ملف واحد", "1 file")
+    n == 2 -> tr("ملفان", "2 files")
+    n % 100 in 3..10 -> tr("$n ملفات", "$n files")
+    else -> tr("$n ملفاً", "$n files")
 }
 
 /** «512 بايت»، «3.4 ك.ب»، «12.0 م.ب»، «1.2 غ.ب». */
 fun humanSize(bytes: Long): String {
-    if (bytes < 1024) return "$bytes بايت"
-    val units = listOf("ك.ب", "م.ب", "غ.ب", "ت.ب")
+    if (bytes < 1024) return tr("$bytes بايت", "$bytes bytes")
+    val units = listOf(tr("ك.ب", "KB"), tr("م.ب", "MB"), tr("غ.ب", "GB"), tr("ت.ب", "TB"))
     var v = bytes / 1024.0
     var i = 0
     while (v >= 1024 && i < units.size - 1) { v /= 1024; i++ }
@@ -509,7 +511,7 @@ fun PaneChips(model: DesktopModel) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(selected = pane == DesktopGitHub.Pane.FILES || pane == DesktopGitHub.Pane.UPDATE, onClick = { gh.pane = DesktopGitHub.Pane.FILES }, label = { Text("الملفات") })
+        FilterChip(selected = pane == DesktopGitHub.Pane.FILES || pane == DesktopGitHub.Pane.UPDATE, onClick = { gh.pane = DesktopGitHub.Pane.FILES }, label = { Text(tr("الملفات", "Files")) })
         if (onGitHub) {
             FilterChip(selected = pane == DesktopGitHub.Pane.ISSUES, onClick = { gh.pane = DesktopGitHub.Pane.ISSUES; scope.launch { gh.loadList() } }, label = { Text("Issues") })
             FilterChip(selected = pane == DesktopGitHub.Pane.PULLS || pane == DesktopGitHub.Pane.CHANGES, onClick = { gh.pane = DesktopGitHub.Pane.PULLS; scope.launch { gh.loadList() } }, label = { Text("PRs") })
@@ -518,14 +520,14 @@ fun PaneChips(model: DesktopModel) {
         FilterChip(
             selected = pane == DesktopGitHub.Pane.LOG || pane == DesktopGitHub.Pane.COMMIT,
             onClick = { scope.launch { model.commits.openLog() } },
-            label = { Text("السجلّ") },
+            label = { Text(tr("السجلّ", "History")) },
         )
         FilterChip(
             selected = pane == DesktopGitHub.Pane.COMMENTS,
             onClick = { gh.pane = DesktopGitHub.Pane.COMMENTS },
-            label = { Text(if (unsent > 0) "التعليقات ($unsent)" else "التعليقات") },
+            label = { Text(if (unsent > 0) tr("التعليقات ($unsent)", "Comments ($unsent)") else tr("التعليقات", "Comments")) },
         )
-        if (onGitHub) IconButton(onClick = { gh.repoUrl(entry)?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "المستودع على GitHub") }
+        if (onGitHub) IconButton(onClick = { gh.repoUrl(entry)?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr("المستودع على GitHub", "Repository on GitHub")) }
     }
 }
 
@@ -541,19 +543,19 @@ fun ItemsPane(model: DesktopModel, modifier: Modifier) {
     val ctrl = ctrlPressed()
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = !gh.closed, onClick = { gh.closed = false }, label = { Text("المفتوح") })
-            FilterChip(selected = gh.closed, onClick = { gh.closed = true }, label = { Text("المغلق") })
+            FilterChip(selected = !gh.closed, onClick = { gh.closed = false }, label = { Text(tr("المفتوح", "Open")) })
+            FilterChip(selected = gh.closed, onClick = { gh.closed = true }, label = { Text(tr("المغلق", "Closed")) })
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { scope.launch { gh.loadList(force = true) } }, enabled = view?.loading != true) { Icon(Icons.Filled.Refresh, "تحديث") }
-            IconButton(onClick = { gh.listUrl()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "فتح على GitHub") }
+            IconButton(onClick = { scope.launch { gh.loadList(force = true) } }, enabled = view?.loading != true) { Icon(Icons.Filled.Refresh, tr("تحديث", "Refresh")) }
+            IconButton(onClick = { gh.listUrl()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr("فتح على GitHub", "Open on GitHub")) }
         }
         OutlinedTextField(
             value = typed,
             onValueChange = { typed = it },
             singleLine = true,
-            placeholder = { Text(if (key.pulls) "بحث في الـ Pull Requests" else "بحث في الـ Issues") },
+            placeholder = { Text(if (key.pulls) tr("بحث في الـ Pull Requests", "Search pull requests") else tr("بحث في الـ Issues", "Search issues")) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { if (typed.isNotEmpty()) IconButton(onClick = { typed = ""; gh.words = "" }) { Icon(Icons.Filled.Close, "مسح") } },
+            trailingIcon = { if (typed.isNotEmpty()) IconButton(onClick = { typed = ""; gh.words = "" }) { Icon(Icons.Filled.Close, tr("مسح", "Clear")) } },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).onPreviewKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) { gh.words = typed.trim(); true } else false
             },
@@ -565,19 +567,19 @@ fun ItemsPane(model: DesktopModel, modifier: Modifier) {
             view?.error != null && list.isEmpty() -> Message(view.error) { scope.launch { gh.loadList(force = true) } }
             view != null && !view.loading && list.isEmpty() -> Message(
                 when {
-                    key.words.isNotEmpty() -> "لا شيء يطابق هذا البحث."
-                    key.pulls -> if (key.closed) "لا Pull Requests مغلقة." else "لا Pull Requests مفتوحة."
-                    else -> if (key.closed) "لا Issues مغلقة." else "لا Issues مفتوحة."
+                    key.words.isNotEmpty() -> tr("لا شيء يطابق هذا البحث.", "Nothing matches this search.")
+                    key.pulls -> if (key.closed) tr("لا Pull Requests مغلقة.", "No closed pull requests.") else tr("لا Pull Requests مفتوحة.", "No open pull requests.")
+                    else -> if (key.closed) tr("لا Issues مغلقة.", "No closed issues.") else tr("لا Issues مفتوحة.", "No open issues.")
                 },
             )
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.number }) { item ->
                     ContextMenuArea(items = {
                         listOf(
-                            ContextMenuItem("فتح") { gh.openItem(item.number) },
-                            ContextMenuItem("فتح في تبويب جديد") { gh.openItem(item.number, newTab = true) },
-                            ContextMenuItem("فتح على GitHub") { model.browse(item.url) },
-                            ContextMenuItem("نسخ الرابط") { copy(item.url) },
+                            ContextMenuItem(tr("فتح", "Open")) { gh.openItem(item.number) },
+                            ContextMenuItem(tr("فتح في تبويب جديد", "Open in new tab")) { gh.openItem(item.number, newTab = true) },
+                            ContextMenuItem(tr("فتح على GitHub", "Open on GitHub")) { model.browse(item.url) },
+                            ContextMenuItem(tr("نسخ الرابط", "Copy link")) { copy(item.url) },
                         )
                     }) {
                         ItemRow(item, selected = item.number == shown) { gh.openItem(item.number, newTab = ctrl()) }
@@ -586,7 +588,7 @@ fun ItemsPane(model: DesktopModel, modifier: Modifier) {
                 }
                 if (view?.error != null) item { Message(view.error) { scope.launch { gh.loadList(more = true) } } }
                 else if (view?.more == true) item {
-                    TextButton(onClick = { scope.launch { gh.loadList(more = true) } }, enabled = !view.loading, modifier = Modifier.fillMaxWidth()) { Text("عرض المزيد") }
+                    TextButton(onClick = { scope.launch { gh.loadList(more = true) } }, enabled = !view.loading, modifier = Modifier.fillMaxWidth()) { Text(tr("عرض المزيد", "Show more")) }
                 }
             }
         }
@@ -597,7 +599,7 @@ fun ItemsPane(model: DesktopModel, modifier: Modifier) {
 private fun Message(text: String, onRetry: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (onRetry != null) TextButton(onClick = onRetry) { Text("إعادة المحاولة") }
+        if (onRetry != null) TextButton(onClick = onRetry) { Text(tr("إعادة المحاولة", "Retry")) }
     }
 }
 
@@ -630,7 +632,7 @@ private fun ItemRow(item: GitHubItem, selected: Boolean, onOpen: () -> Unit) {
         }
         Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(item.title)))
         val parts = listOfNotNull(
-            "حُدّث " + DesktopGitHub.time(item.updatedAt),
+            tr("حُدّث ", "Updated ") + DesktopGitHub.time(item.updatedAt),
             item.comments.takeIf { it > 0 }?.let { "💬 $it" },
             if (item.pull && item.head != null && item.base != null) ltr("${item.head} → ${item.base}") else null,
         )
@@ -655,7 +657,7 @@ fun PullFilesPane(model: DesktopModel, modifier: Modifier) {
     val ctrl = ctrlPressed()
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { gh.pane = DesktopGitHub.Pane.PULLS }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "قائمة الـ Pull Requests") }
+            IconButton(onClick = { gh.pane = DesktopGitHub.Pane.PULLS }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, tr("قائمة الـ Pull Requests", "Pull request list")) }
             Column(Modifier.weight(1f)) {
                 val title = "#${p.item.number} ${p.item.title}"
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(textDirection = directionOf(title)))
@@ -678,9 +680,9 @@ fun ChangedFilesList(files: List<FileChange>, shown: String?, onCopy: (String) -
         items(files, key = { it.path }) { f ->
             ContextMenuArea(items = {
                 buildList {
-                    add(ContextMenuItem("فتح") { onOpen(f) })
-                    onNewTab?.let { add(ContextMenuItem("فتح في تبويب جديد") { it(f) }) }
-                    add(ContextMenuItem("نسخ المسار") { onCopy(f.path) })
+                    add(ContextMenuItem(tr("فتح", "Open")) { onOpen(f) })
+                    onNewTab?.let { add(ContextMenuItem(tr("فتح في تبويب جديد", "Open in new tab")) { it(f) }) }
+                    add(ContextMenuItem(tr("نسخ المسار", "Copy path")) { onCopy(f.path) })
                 }
             }) {
             Row(
@@ -715,9 +717,9 @@ fun UpdateFilesPane(model: DesktopModel, modifier: Modifier) {
     val ctrl = ctrlPressed()
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { model.github.pane = DesktopGitHub.Pane.FILES }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "الملفات") }
+            IconButton(onClick = { model.github.pane = DesktopGitHub.Pane.FILES }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, tr("الملفات", "Files")) }
             Column(Modifier.weight(1f)) {
-                Text("ما تغيّر في آخر تحديث", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                Text(tr("ما تغيّر في آخر تحديث", "Changed in the last update"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                 val range = ltr("${u.from?.take(7) ?: "…"} → ${u.to.take(7)}")
                 Text(
                     fileCount(u.files.size) + " · " + ltr(formatTime(u.record.at / 1000)) + " · " + range,
@@ -742,8 +744,8 @@ fun IssueBar(model: DesktopModel, loc: Location.Issue, replying: Boolean, onRepl
     val view = gh.view(loc)
     val item = view?.item
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = model::back, enabled = model.tab?.canGoBack == true) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع (Alt+←)") }
-        IconButton(onClick = model::forward, enabled = model.tab?.canGoForward == true) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "تقدّم (Alt+→)") }
+        IconButton(onClick = model::back, enabled = model.tab?.canGoBack == true) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("رجوع (Alt+←)", "Back (Alt+←)")) }
+        IconButton(onClick = model::forward, enabled = model.tab?.canGoForward == true) { Icon(Icons.AutoMirrored.Filled.ArrowForward, tr("تقدّم (Alt+→)", "Forward (Alt+→)")) }
         if (item != null) StateBadge(item)
         val title = item?.let { "#${it.number} ${it.title}" } ?: "#${loc.number}"
         Text(
@@ -759,16 +761,16 @@ fun IssueBar(model: DesktopModel, loc: Location.Issue, replying: Boolean, onRepl
             TextButton(onClick = { scope.launch { gh.openPullFiles(item) } }, enabled = model.progress == null) {
                 Icon(Icons.AutoMirrored.Filled.CompareArrows, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(item.changedFiles?.let { "الملفات المتغيرة ($it)" } ?: "الملفات المتغيرة", maxLines = 1, softWrap = false)
+                Text(item.changedFiles?.let { tr("الملفات المتغيرة ($it)", "Changed files ($it)") } ?: tr("الملفات المتغيرة", "Changed files"), maxLines = 1, softWrap = false)
             }
         }
         TextButton(onClick = onReply, enabled = item != null && !replying) {
             Icon(Icons.Outlined.AddComment, null, Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text("رد", maxLines = 1)
+            Text(tr("رد", "Reply"), maxLines = 1)
         }
-        IconButton(onClick = { scope.launch { gh.loadItem(loc.repoId, loc.number, force = true) } }, enabled = view?.loading != true) { Icon(Icons.Filled.Refresh, "قراءتها من جديد") }
-        IconButton(onClick = { gh.webUrl(loc)?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "فتح على GitHub") }
+        IconButton(onClick = { scope.launch { gh.loadItem(loc.repoId, loc.number, force = true) } }, enabled = view?.loading != true) { Icon(Icons.Filled.Refresh, tr("قراءتها من جديد", "Reload")) }
+        IconButton(onClick = { gh.webUrl(loc)?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr("فتح على GitHub", "Open on GitHub")) }
     }
     if (view == null || view.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     view?.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -784,24 +786,24 @@ fun ReplyPane(model: DesktopModel, loc: Location.Issue, onOpenAccount: () -> Uni
     var sending by remember { mutableStateOf(false) }
     Column(modifier.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("رد على #${loc.number}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            IconButton(onClick = onClose, enabled = !sending) { Icon(Icons.Filled.Close, "إغلاق") }
+            Text(tr("رد على #${loc.number}", "Reply to #${loc.number}"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            IconButton(onClick = onClose, enabled = !sending) { Icon(Icons.Filled.Close, tr("إغلاق", "Close")) }
         }
         if (model.gitHubAccountOf(model.state.repo(loc.repoId)) == null) {
-            Text("كتابة الرد تحتاج حساب GitHub يُختار لهذا المستودع.", style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onOpenAccount, modifier = Modifier.padding(top = 8.dp)) { Text("اختيار الحساب…") }
+            Text(tr("كتابة الرد تحتاج حساب GitHub يُختار لهذا المستودع.", "Replying needs a GitHub account chosen for this repository."), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onOpenAccount, modifier = Modifier.padding(top = 8.dp)) { Text(tr("اختيار الحساب…", "Choose account…")) }
             return@Column
         }
         OutlinedTextField(
             value = body,
             onValueChange = { body = it },
             minLines = 6,
-            placeholder = { Text("نص الرد (Markdown)") },
+            placeholder = { Text(tr("نص الرد (Markdown)", "Reply text (Markdown)")) },
             textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(body)),
             modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
         )
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onClose, enabled = !sending) { Text("إلغاء") }
+            TextButton(onClick = onClose, enabled = !sending) { Text(tr("إلغاء", "Cancel")) }
             Button(
                 onClick = {
                     sending = true
@@ -815,7 +817,7 @@ fun ReplyPane(model: DesktopModel, loc: Location.Issue, onOpenAccount: () -> Uni
                     }
                 },
                 enabled = body.isNotBlank() && !sending,
-            ) { Text(if (sending) "يُرسل…" else "إرسال") }
+            ) { Text(if (sending) tr("يُرسل…", "Sending…") else tr("إرسال", "Send")) }
         }
     }
 }

@@ -4,32 +4,35 @@ import io.github.ehabshweiki.repolens.core.ViewSettings
 import java.awt.event.KeyEvent
 
 /** فعل يُطلب من لوحة المفاتيح، والتركيز في واجهة التطبيق أو في العارض. اسمه كما في قائمة الاختصارات (F1). */
-enum class Shortcut(val label: String) {
-    HELP("قائمة الاختصارات"),
-    UPDATE("تحديث المستودع المختار"),
-    FOCUS_LINK("خانة رابط المستودع"),
-    SEARCH_NAMES("البحث بالاسم في المجلد المفتوح"),
-    SEARCH_TEXT("البحث في نص الملفات"),
-    FIND("البحث في الملف المعروض"),
-    NEXT_CHANGE("التغيير التالي في المقارنة"),
-    PREV_CHANGE("التغيير السابق في المقارنة"),
-    BACK("رجوع"),
-    FORWARD("تقدّم"),
-    UP("المجلد الأعلى"),
-    NEW_TAB("المعروض في تبويب جديد"),
-    CLOSE_TAB("إغلاق التبويب"),
-    NEXT_TAB("التبويب التالي"),
-    PREV_TAB("التبويب السابق"),
-    HISTORY("سجلّ الملف"),
-    TREE("شجرة الملفات أو قائمة المجلد"),
-    COMMENT("وضع التعليق"),
-    NOTE("ملاحظة على العبارة المحدَّدة"),
-    EXPORT("تصدير صفحة HTML"),
-    GITHUB("المعروض على موقع المستودع (GitHub أو GitLab أو غيرهما): الملف أو المجلد أو المقارنة"),
-    SETTINGS("الإعدادات"),
-    ZOOM_IN("تكبير الخط"),
-    ZOOM_OUT("تصغير الخط"),
-    ZOOM_RESET("حجم الخط الافتراضي"),
+enum class Shortcut(private val ar: String, private val en: String) {
+    HELP("قائمة الاختصارات", "Keyboard shortcuts"),
+    UPDATE("تحديث المستودع المختار", "Update the selected repository"),
+    FOCUS_LINK("خانة رابط المستودع", "Repository link field"),
+    SEARCH_NAMES("البحث بالاسم في المجلد المفتوح", "Search by name in the open folder"),
+    SEARCH_TEXT("البحث في نص الملفات", "Search in file contents"),
+    FIND("البحث في الملف المعروض", "Find in the displayed file"),
+    NEXT_CHANGE("التغيير التالي في المقارنة", "Next change in the comparison"),
+    PREV_CHANGE("التغيير السابق في المقارنة", "Previous change in the comparison"),
+    BACK("رجوع", "Back"),
+    FORWARD("تقدّم", "Forward"),
+    UP("المجلد الأعلى", "Parent folder"),
+    NEW_TAB("المعروض في تبويب جديد", "Open the current view in a new tab"),
+    CLOSE_TAB("إغلاق التبويب", "Close tab"),
+    NEXT_TAB("التبويب التالي", "Next tab"),
+    PREV_TAB("التبويب السابق", "Previous tab"),
+    HISTORY("سجلّ الملف", "File history"),
+    TREE("شجرة الملفات أو قائمة المجلد", "File tree or folder list"),
+    COMMENT("وضع التعليق", "Comment mode"),
+    NOTE("ملاحظة على العبارة المحدَّدة", "Note on the selected text"),
+    EXPORT("تصدير صفحة HTML", "Export as HTML page"),
+    GITHUB("المعروض على موقع المستودع (GitHub أو GitLab أو غيرهما): الملف أو المجلد أو المقارنة", "Open on the repository's website (GitHub, GitLab, etc.): the file, folder or comparison"),
+    SETTINGS("الإعدادات", "Settings"),
+    ZOOM_IN("تكبير الخط", "Increase font size"),
+    ZOOM_OUT("تصغير الخط", "Decrease font size"),
+    ZOOM_RESET("حجم الخط الافتراضي", "Default font size");
+
+    /** اسم الفعل بلغة الواجهة ([tr]). */
+    val label: String get() = tr(ar, en)
 }
 
 /** مفتاح ([key] برمز AWT) ومعه Ctrl وShift وAlt. */

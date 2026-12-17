@@ -3,6 +3,7 @@ package io.github.ehabshweiki.repolens
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -11,6 +12,7 @@ import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.ehabshweiki.repolens.core.AppLanguage
 import io.github.ehabshweiki.repolens.core.WebHostKind
 import io.github.ehabshweiki.repolens.core.HostSite
 import io.github.ehabshweiki.repolens.core.HostApis
@@ -308,7 +310,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
     }
 
-    private fun str(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
+    private fun str(@StringRes id: Int, vararg args: Any): String = localized().getString(id, *args)
+
+    /** سياق بلغة الواجهة المختارة (P4.48)، يُعاد إنشاؤه حين تتغيّر. */
+    private var localizedFor: Pair<AppLanguage, Context>? = null
+
+    private fun localized(): Context {
+        val language = _state.value.settings.language
+        localizedFor?.takeIf { it.first == language }?.let { return it.second }
+        return AppLocale.wrap(getApplication<Application>(), language).also { localizedFor = language to it }
+    }
 
     /** رسالة قصيرة أسفل الشاشة من نص في الموارد (لما تفعله الشاشات بنفسها، كالتصدير). */
     fun say(@StringRes id: Int) = message(str(id))

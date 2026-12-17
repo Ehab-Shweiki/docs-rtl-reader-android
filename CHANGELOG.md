@@ -6,6 +6,11 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.48 A choice of language
+
+- **Language**: *Settings*, *Language*: English or Arabic (and *As the device* on Android), applied
+  at once with its direction, in both apps, including notifications, the tray menu and exported pages.
+
 ### P4.47 A repository renamed on its site is followed
 
 - **Renamed repositories followed**: after an update, once a day, the repository's site is asked for

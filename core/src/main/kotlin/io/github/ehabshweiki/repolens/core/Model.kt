@@ -295,6 +295,13 @@ enum class TextDirection { AUTO, RTL, LTR }
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/**
+ * لغة الواجهة (P4.48): تتبع النظام، أو العربية، أو الإنجليزية. في سطح المكتب «النظام» هي العربية، لغته منذ
+ * بدايته.
+ */
+@Serializable
+enum class AppLanguage(val tag: String?) { SYSTEM(null), ARABIC("ar"), ENGLISH("en") }
+
 @Serializable
 data class ViewSettings(
     val fontSize: Int = 16,
@@ -322,6 +329,8 @@ data class ViewSettings(
     val repoSortAscending: Boolean = true,
     /** المستودعات مجموعةً بحسابها، تفصل بين الحسابات خطوط ملوّنة ([RepoGroups]، P4.46). */
     val groupByAccount: Boolean = true,
+    /** لغة الواجهة ([AppLanguage]، P4.48). */
+    val language: AppLanguage = AppLanguage.SYSTEM,
     /** ملاءمة الجداول العريضة: عرض الشاشة، أو العرض مضروباً في tableFactor، أو بلا ملاءمة (تمرير أفقي). */
     val tableFit: TableFit = TableFit.SCREEN,
     val tableFactor: Float = 1.5f,

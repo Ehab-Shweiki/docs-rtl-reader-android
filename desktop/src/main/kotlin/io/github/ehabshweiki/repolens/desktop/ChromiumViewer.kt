@@ -380,7 +380,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         client.addContextMenuHandler(object : CefContextMenuHandlerAdapter() {
             override fun onBeforeContextMenu(browser: CefBrowser?, frame: CefFrame?, params: CefContextMenuParams, model: CefMenuModel) {
                 model.clear()
-                if (!params.selectionText.isNullOrBlank()) model.addItem(CefMenuModel.MenuId.MENU_ID_COPY, "نسخ")
+                if (!params.selectionText.isNullOrBlank()) model.addItem(CefMenuModel.MenuId.MENU_ID_COPY, tr("نسخ", "Copy"))
             }
         })
         browser = client.createBrowser("$ORIGIN/assets/web/viewer.html", Chromium.isOffscreen, false)

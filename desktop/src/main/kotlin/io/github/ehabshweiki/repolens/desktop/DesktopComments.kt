@@ -141,8 +141,8 @@ class DesktopComments(private val model: DesktopModel) {
     fun save(c: Comment) {
         val isNew = all.none { it.id == c.id }
         change { list -> if (isNew) list + c else list.map { if (it.id == c.id) c else it } }
-        val text = if (isNew) "حُفظ التعليق على هذا الجهاز." else "عُدّل التعليق."
-        if (canSend(c.repoId) && !c.queued && !c.isSent) model.say(text, "إرسال") { send(listOf(c.id)) } else model.message = text
+        val text = if (isNew) tr("حُفظ التعليق على هذا الجهاز.", "Comment saved on this device.") else tr("عُدّل التعليق.", "Comment updated.")
+        if (canSend(c.repoId) && !c.queued && !c.isSent) model.say(text, tr("إرسال", "Send")) { send(listOf(c.id)) } else model.message = text
     }
 
     /**
@@ -203,7 +203,7 @@ class DesktopComments(private val model: DesktopModel) {
         val before = all.firstOrNull { it.id == id } ?: return
         val after = before.copy(more = before.more + part, updatedAt = System.currentTimeMillis())
         change { list -> list.map { if (it.id == id) after else it } }
-        model.say("أُضيف العنصر إلى التعليق.", "تراجع") {
+        model.say(tr("أُضيف العنصر إلى التعليق.", "Element added to the comment."), tr("تراجع", "Undo")) {
             change { list -> list.map { if (it.id == id && it == after) before else it } }
         }
     }
@@ -214,7 +214,7 @@ class DesktopComments(private val model: DesktopModel) {
         if (index < 0) return
         val removed = all[index]
         change { list -> list.filterNot { it.id == id } }
-        model.say(if (removed.isSent) "أُزيل من هذا الجهاز، وهو باقٍ على GitHub." else "حُذف التعليق.", "تراجع") {
+        model.say(if (removed.isSent) tr("أُزيل من هذا الجهاز، وهو باقٍ على GitHub.", "Removed from this device. It stays on GitHub.") else tr("حُذف التعليق.", "Comment deleted."), tr("تراجع", "Undo")) {
             change { list -> if (list.any { it.id == id }) list else list.toMutableList().apply { add(index.coerceAtMost(size), removed) } }
         }
     }
@@ -240,7 +240,7 @@ class DesktopComments(private val model: DesktopModel) {
         val orphan = repos.firstOrNull { !hasAccount(it) }
         if (orphan != null) {
             val name = model.state.repo(orphan)?.name.orEmpty()
-            model.say("لا حساب GitHub لـ $name: يُختار له حساب لإرسال تعليقاته. التعليقات باقية على هذا الجهاز.", "الحساب…") { model.accountFor = orphan }
+            model.say(tr("لا حساب GitHub لـ $name: يُختار له حساب لإرسال تعليقاته. التعليقات باقية على هذا الجهاز.", "$name has no GitHub account: choose one to send its comments. The comments stay on this device."), tr("الحساب…", "Account…")) { model.accountFor = orphan }
             if (repos.none(::hasAccount)) return null
         }
         change { CommentQueue.enqueue(it, ids, asIssue, ::canSend) }
@@ -286,21 +286,21 @@ class DesktopComments(private val model: DesktopModel) {
         val parts = mutableListOf<String>()
         val one = out.last
         when {
-            out.sent == 1 && one != null -> parts += "أُرسل: ${sentLabel(one)}."
-            out.grouped > 1 && out.grouped == out.sent -> parts += "أُرسلت التعليقات (${out.grouped}) مراجعةً واحدة على Pull Request رقم ${out.groupedPull ?: 0}."
-            out.sent > 1 -> parts += "تعليقات أُرسلت: ${out.sent}."
+            out.sent == 1 && one != null -> parts += tr("أُرسل: ${sentLabel(one)}.", "Sent: ${sentLabel(one)}.")
+            out.grouped > 1 && out.grouped == out.sent -> parts += tr("أُرسلت التعليقات (${out.grouped}) مراجعةً واحدة على Pull Request رقم ${out.groupedPull ?: 0}.", "${out.grouped} comments sent as one review on pull request #${out.groupedPull ?: 0}.")
+            out.sent > 1 -> parts += tr("تعليقات أُرسلت: ${out.sent}.", "Comments sent: ${out.sent}.")
         }
-        if (out.refused > 0) parts += "رفض GitHub عدداً من التعليقات: ${out.refused}. السبب مكتوب تحت كل تعليق."
+        if (out.refused > 0) parts += tr("رفض GitHub عدداً من التعليقات: ${out.refused}. السبب مكتوب تحت كل تعليق.", "GitHub refused some comments: ${out.refused}. The reason is shown under each comment.")
         when (out.stopped) {
-            GitHubErrorKind.NETWORK -> parts += "لا اتصال. تعليقات تنتظر: ${out.waiting}، وتُرسل عند التحديث التالي."
-            GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER -> parts += "GitHub لا يقبل الطلبات الآن. تعليقات تنتظر: ${out.waiting}؛ الإرسال ممكن بعد دقائق."
+            GitHubErrorKind.NETWORK -> parts += tr("لا اتصال. تعليقات تنتظر: ${out.waiting}، وتُرسل عند التحديث التالي.", "No connection. Comments waiting: ${out.waiting}. They are sent on the next update.")
+            GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER -> parts += tr("GitHub لا يقبل الطلبات الآن. تعليقات تنتظر: ${out.waiting}؛ الإرسال ممكن بعد دقائق.", "GitHub is not accepting requests right now. Comments waiting: ${out.waiting}. Try sending again in a few minutes.")
             // رمز مرفوض: withGitHub أخرج الحساب وقال ذلك
             else -> Unit
         }
-        if (out.signedOut) parts += "تعليقات تنتظر حساب GitHub لمستودعها (النقر الأيمن على المستودع ← الحساب…)."
+        if (out.signedOut) parts += tr("تعليقات تنتظر حساب GitHub لمستودعها (النقر الأيمن على المستودع ← الحساب…).", "Some comments are waiting for a GitHub account for their repository (right-click the repository → Account…).")
         if (parts.isEmpty()) return
         val text = parts.joinToString(" ")
-        if (out.sent == 1 && one != null) model.say(text, "فتح") { model.browse(one.url) } else model.message = text
+        if (out.sent == 1 && one != null) model.say(text, tr("فتح", "Open")) { model.browse(one.url) } else model.message = text
     }
 
     // ───── القراءة من GitHub ─────
@@ -331,7 +331,7 @@ class DesktopComments(private val model: DesktopModel) {
                 )
             val fresh = read.fresh(before, login)
             if (fresh > 0) {
-                model.say("تعليقات جديدة على GitHub في ${entry.name}: $fresh", "عرض") {
+                model.say(tr("تعليقات جديدة على GitHub في ${entry.name}: $fresh", "New comments on GitHub in ${entry.name}: $fresh"), tr("عرض", "Show")) {
                     model.select(repoId)
                     model.github.pane = DesktopGitHub.Pane.COMMENTS
                 }
@@ -344,7 +344,10 @@ class DesktopComments(private val model: DesktopModel) {
         val github = e as? GitHubException ?: return
         // صلاحية ناقصة تُقال؛ انقطاع الاتصال لا يُذكر: المحفوظ يبقى معروضاً
         if (github.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission != null) {
-            model.message = "تعذّرت قراءة التعليقات من GitHub: الدخول الحالي لا يملك الصلاحية التي يطلبها GitHub وهي ${github.requiredPermission}."
+            model.message = tr(
+                "تعذّرت قراءة التعليقات من GitHub: الدخول الحالي لا يملك الصلاحية التي يطلبها GitHub وهي ${github.requiredPermission}.",
+                "Could not read comments from GitHub: the current sign-in lacks the permission GitHub asks for: ${github.requiredPermission}.",
+            )
         }
     }
 
@@ -424,17 +427,17 @@ class DesktopComments(private val model: DesktopModel) {
     companion object {
         /** «تعليق مراجعة على Pull Request رقم 7» وما شابه. */
         fun sentLabel(sent: Sent): String = when (sent.target) {
-            CommentTarget.REVIEW -> "تعليق مراجعة على Pull Request رقم ${sent.number ?: 0}"
-            CommentTarget.COMMIT -> "تعليق على الـ commit"
-            CommentTarget.ISSUE -> "Issue رقم ${sent.number ?: 0}"
+            CommentTarget.REVIEW -> tr("تعليق مراجعة على Pull Request رقم ${sent.number ?: 0}", "Review comment on pull request #${sent.number ?: 0}")
+            CommentTarget.COMMIT -> tr("تعليق على الـ commit", "Commit comment")
+            CommentTarget.ISSUE -> tr("Issue رقم ${sent.number ?: 0}", "Issue #${sent.number ?: 0}")
         }
 
         /** أين نقاش من GitHub: مراجعة، أو Issue، أو محادثة Pull Request، أو commit. */
         fun remoteWhere(c: RemoteComment): String = when {
-            c.target == CommentTarget.REVIEW -> "تعليق مراجعة على Pull Request رقم ${c.pull ?: 0}"
-            c.target == CommentTarget.ISSUE && c.issue != null -> "Issue رقم ${c.issue}"
-            c.target == CommentTarget.ISSUE -> "محادثة Pull Request رقم ${c.pull ?: 0}"
-            else -> "تعليق على الـ commit"
+            c.target == CommentTarget.REVIEW -> tr("تعليق مراجعة على Pull Request رقم ${c.pull ?: 0}", "Review comment on pull request #${c.pull ?: 0}")
+            c.target == CommentTarget.ISSUE && c.issue != null -> tr("Issue رقم ${c.issue}", "Issue #${c.issue}")
+            c.target == CommentTarget.ISSUE -> tr("محادثة Pull Request رقم ${c.pull ?: 0}", "Pull request #${c.pull ?: 0} conversation")
+            else -> tr("تعليق على الـ commit", "Commit comment")
         }
 
         /** حالة التعليق: لم يُرسل، ينتظر، يُرسَل، أُرسل إلى ...، أو يبقى على الجهاز لمستودع خارج GitHub. */
@@ -442,10 +445,10 @@ class DesktopComments(private val model: DesktopModel) {
             val sent = c.sent
             return when {
                 sent != null -> sentLabel(sent)
-                sending -> "يُرسَل…"
-                c.queued -> "ينتظر الإرسال"
-                !sendable -> "يبقى على هذا الجهاز"
-                else -> "لم يُرسل بعد"
+                sending -> tr("يُرسَل…", "Sending…")
+                c.queued -> tr("ينتظر الإرسال", "Waiting to be sent")
+                !sendable -> tr("يبقى على هذا الجهاز", "Stays on this device")
+                else -> tr("لم يُرسل بعد", "Not sent yet")
             }
         }
 
@@ -453,25 +456,25 @@ class DesktopComments(private val model: DesktopModel) {
         fun failureText(f: SendFailure, reply: Boolean = false): String {
             val permission = f.permission
             return when {
-                f.status == 410 -> "الـ Issues مطفأة في هذا المستودع، فلا مكان يُرسل إليه التعليق."
-                reply && f.kind == GitHubErrorKind.NOT_FOUND -> "لم يجد GitHub هذا النقاش: حُذف، أو أن الدخول الحالي لا يشمل المستودع."
+                f.status == 410 -> tr("الـ Issues مطفأة في هذا المستودع، فلا مكان يُرسل إليه التعليق.", "Issues are turned off in this repository, so the comment has nowhere to go.")
+                reply && f.kind == GitHubErrorKind.NOT_FOUND -> tr("لم يجد GitHub هذا النقاش: حُذف، أو أن الدخول الحالي لا يشمل المستودع.", "GitHub did not find this discussion: it was deleted, or the current sign-in does not include the repository.")
                 f.kind == GitHubErrorKind.FORBIDDEN && permission != null ->
-                    if (permission.startsWith("pull_requests=read")) "الدخول الحالي لا يقرأ الـ Pull Requests (GitHub يطلب: $permission). الإرسال كـ Issue ممكن."
-                    else "الدخول الحالي لا يسمح بهذا. GitHub يطلب الصلاحية: $permission"
-                f.kind == GitHubErrorKind.NOT_FOUND -> "لم يجد GitHub هذا المستودع بالدخول الحالي. يلزم أن يشمله الدخول."
-                else -> "رفض GitHub: ${f.message}"
+                    if (permission.startsWith("pull_requests=read")) tr("الدخول الحالي لا يقرأ الـ Pull Requests (GitHub يطلب: $permission). الإرسال كـ Issue ممكن.", "The current sign-in cannot read pull requests (GitHub asks for: $permission). You can send it as an issue.")
+                    else tr("الدخول الحالي لا يسمح بهذا. GitHub يطلب الصلاحية: $permission", "The current sign-in does not allow this. GitHub asks for the permission: $permission")
+                f.kind == GitHubErrorKind.NOT_FOUND -> tr("لم يجد GitHub هذا المستودع بالدخول الحالي. يلزم أن يشمله الدخول.", "GitHub did not find this repository with the current sign-in. The sign-in must include it.")
+                else -> tr("رفض GitHub: ${f.message}", "GitHub refused: ${f.message}")
             }
         }
 
         fun typeLabel(type: CommentType): String = when (type) {
-            CommentType.NOTE -> "ملاحظة"
-            CommentType.QUESTION -> "سؤال"
-            CommentType.SUGGESTION -> "اقتراح"
-            CommentType.ERROR -> "خطأ"
+            CommentType.NOTE -> tr("ملاحظة", "Note")
+            CommentType.QUESTION -> tr("سؤال", "Question")
+            CommentType.SUGGESTION -> tr("اقتراح", "Suggestion")
+            CommentType.ERROR -> tr("خطأ", "Error")
         }
 
         /** «السطر 6» أو «السطور 3-4»، والمدى معزول فلا ينقلب بعد كلمة عربية. */
         fun linesLabel(range: LineRange): String =
-            (if (range.count == 1) "السطر " else "السطور ") + "⁦$range⁩"
+            (if (range.count == 1) tr("السطر ", "Line ") else tr("السطور ", "Lines ")) + "⁦$range⁩"
     }
 }

@@ -41,7 +41,7 @@ class DesktopCommits(private val model: DesktopModel) {
         val shallow: Boolean,
         val numbers: Map<String, Int>,
     ) {
-        val title: String get() = if (path.isEmpty()) "سجلّ المستودع" else "سجلّ المجلد: ${path.substringAfterLast('/')}"
+        val title: String get() = if (path.isEmpty()) tr("سجلّ المستودع", "Repository history") else tr("سجلّ المجلد: ${path.substringAfterLast('/')}", "Folder history: ${path.substringAfterLast('/')}")
     }
 
     var log by mutableStateOf<LogView?>(null)
@@ -137,7 +137,7 @@ class DesktopCommits(private val model: DesktopModel) {
             if (first.id == c.id) return
             val list = log?.commits.orEmpty()
             val (older, newer) = if (list.indexOfFirst { it.id == first.id } > list.indexOfFirst { it.id == c.id }) first to c else c to first
-            openChanges(older.id, newer.id, "مقارنة commitين", fromLog = true)
+            openChanges(older.id, newer.id, tr("مقارنة commitين", "Compare commits"), fromLog = true)
             return
         }
         openChanges(c.parents.firstOrNull(), c.id, c.shortMessage, fromLog = true)
@@ -179,7 +179,7 @@ class DesktopCommits(private val model: DesktopModel) {
     fun readChanges(entry: RepoEntry, from: String?, to: String, title: String, fromLog: Boolean): ChangesView? {
         val git = model.repoForId(entry.id) ?: return null
         val files = runCatching { git.changedFiles(from, to, withStats = true) }.getOrElse {
-            model.message = "تعذّرت قراءة التغييرات: ${it.message}"
+            model.message = tr("تعذّرت قراءة التغييرات: ${it.message}", "Couldn't read the changes: ${it.message}")
             return null
         }
         val between = from?.let { runCatching { git.commitsBetween(it, to) }.getOrNull() }
@@ -201,7 +201,7 @@ class DesktopCommits(private val model: DesktopModel) {
     /** ملف من الملفات المتغيرة مقارنةً بالأصل. */
     fun openChange(change: FileChange, newTab: Boolean = false) {
         val v = changes ?: return
-        val label = v.from?.take(7) ?: "الجذر (أول commit)"
+        val label = v.from?.take(7) ?: tr("الجذر (أول commit)", "Root (first commit)")
         val diff = FileCompare.ofChange(v.repoId, change, v.from, v.to, label)
         if (newTab) model.openInNewTab(diff) else model.navigate(diff)
     }
@@ -232,7 +232,7 @@ class DesktopCommits(private val model: DesktopModel) {
     suspend fun describe() {
         val v = changes ?: return
         val entry = model.state.repo(v.repoId) ?: return
-        val rest = if (v.from == null) listOf("المقارنة مع" to "الجذر (أول commit)") else emptyList()
+        val rest = if (v.from == null) listOf(tr("المقارنة مع", "Compared with") to tr("الجذر (أول commit)", "Root (first commit)")) else emptyList()
         val rows = withContext(Dispatchers.IO) { model.detailRows(entry, v.to, rest, v.from) }
         model.showDetails(Details(v.title, "", rows))
     }
@@ -242,8 +242,8 @@ class DesktopCommits(private val model: DesktopModel) {
         val entry = model.selected ?: return
         val parent = c.parents.firstOrNull()
         val rest = listOfNotNull(
-            log?.path?.takeIf { it.isNotEmpty() }?.let { "المسار" to it },
-            if (parent == null) "المقارنة مع" to "الجذر (أول commit)" else null,
+            log?.path?.takeIf { it.isNotEmpty() }?.let { tr("المسار", "Path") to it },
+            if (parent == null) tr("المقارنة مع", "Compared with") to tr("الجذر (أول commit)", "Root (first commit)") else null,
         )
         val rows = withContext(Dispatchers.IO) { model.detailRows(entry, c.id, rest, parent) }
         model.showDetails(Details(c.shortMessage, "", rows))

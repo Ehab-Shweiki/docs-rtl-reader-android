@@ -135,7 +135,9 @@ object UpdateNotifications {
 
     fun enabled(context: Context): Boolean = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
 
-    fun show(context: Context, notice: UpdateNotice) {
+    fun show(base: Context, notice: UpdateNotice) {
+        // نص الإشعار بلغة الواجهة المختارة في التطبيق (P4.48)
+        val context = io.github.ehabshweiki.repolens.AppLocale.wrap(base, io.github.ehabshweiki.repolens.AppLocale.saved(base))
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         // أندرويد 13 فأحدث: بلا إذن الإشعارات يبقى التحديث، بلا إشعار
         if (!nm.areNotificationsEnabled()) return

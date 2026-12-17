@@ -89,11 +89,12 @@ class NoteDraft(selection: NoteSelection?, val editing: Note?, commit: String?) 
     }
 }
 
-private val NOTE_FILTERS = listOf(
-    NoteFilter.CURRENT to "الحالية: على نص بقي كما كان",
-    NoteFilter.PREVIOUS to "السابقة: على نص تغيّر أو حُذف",
-    NoteFilter.BOTH to "كلاهما",
-)
+private val NOTE_FILTERS: List<Pair<NoteFilter, String>>
+    get() = listOf(
+        NoteFilter.CURRENT to tr("الحالية: على نص بقي كما كان", "Current: on text as it was"),
+        NoteFilter.PREVIOUS to tr("السابقة: على نص تغيّر أو حُذف", "Previous: on text that changed or was deleted"),
+        NoteFilter.BOTH to tr("كلاهما", "Both"),
+    )
 
 /** زر «الملاحظات» في شريط العارض: أيها يُرسم، وملاحظات الملف كلها في لوحتها. */
 @Composable
@@ -101,9 +102,9 @@ fun NotesMenu(model: DesktopModel, onAll: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val count = model.fileNotes.size
     Box {
-        TextButton(onClick = { open = true }) { Text(if (count > 0) "الملاحظات ($count)" else "الملاحظات") }
+        TextButton(onClick = { open = true }) { Text(if (count > 0) tr("الملاحظات ($count)", "Notes ($count)") else tr("الملاحظات", "Notes")) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("الملاحظات المعروضة", style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+            DropdownMenuItem(text = { Text(tr("الملاحظات المعروضة", "Notes shown"), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
             val filter = model.state.settings.noteFilter
             for ((value, label) in NOTE_FILTERS) {
                 DropdownMenuItem(
@@ -114,7 +115,7 @@ fun NotesMenu(model: DesktopModel, onAll: () -> Unit) {
             }
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("ملاحظات هذا الملف ($count)") },
+                text = { Text(tr("ملاحظات هذا الملف ($count)", "Notes on this file ($count)")) },
                 enabled = count > 0,
                 onClick = { open = false; onAll() },
             )
@@ -171,14 +172,14 @@ fun NoteComposer(
     Column(modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (draft.editing != null) "تعديل الملاحظة" else "ملاحظة سريعة",
+                if (draft.editing != null) tr("تعديل الملاحظة", "Edit note") else tr("ملاحظة سريعة", "Quick note"),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = QuickNoteColor,
             )
-            TextButton(onClick = onCancel) { Text("إلغاء") }
-            Button(onClick = onSave, enabled = canSave) { Text("حفظ") }
+            TextButton(onClick = onCancel) { Text(tr("إلغاء", "Cancel")) }
+            Button(onClick = onSave, enabled = canSave) { Text(tr("حفظ", "Save")) }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             draft.parts.forEachIndexed { i, p ->
@@ -186,16 +187,16 @@ fun NoteComposer(
                     PartIndex(i, draft.parts.size)
                     Column(Modifier.weight(1f)) { Quote("«${p.part.phrase}»", maxLines = 3) }
                     if (draft.parts.size > 1) {
-                        IconButton(onClick = { onRemove(i) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "إزالة هذه العبارة", Modifier.size(18.dp)) }
+                        IconButton(onClick = { onRemove(i) }, Modifier.size(32.dp)) { Icon(Icons.Filled.Close, tr("إزالة هذه العبارة", "Remove this phrase"), Modifier.size(18.dp)) }
                     }
                 }
             }
             // عبارة أخرى محدَّدة في العارض: تُضاف إلى هذه الملاحظة
             if (selection != null && !draft.has(selection)) {
-                TextButton(onClick = { onAdd(selection) }) { Text("+ إضافة العبارة المحدّدة") }
+                TextButton(onClick = { onAdd(selection) }) { Text(tr("+ إضافة العبارة المحدّدة", "+ Add the selected phrase")) }
             } else {
                 Text(
-                    "تُضاف عبارة أخرى إلى هذه الملاحظة بتظليلها في العارض.",
+                    tr("تُضاف عبارة أخرى إلى هذه الملاحظة بتظليلها في العارض.", "Highlight another phrase in the viewer to add it to this note."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
@@ -204,7 +205,7 @@ fun NoteComposer(
             OutlinedTextField(
                 value = draft.body,
                 onValueChange = { draft.body = it },
-                placeholder = { Text("نص الملاحظة") },
+                placeholder = { Text(tr("نص الملاحظة", "Note text")) },
                 minLines = 3,
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp).focusRequester(focus).onPreviewKeyEvent { e ->
@@ -217,7 +218,7 @@ fun NoteComposer(
                 },
             )
             Text(
-                "على هذا الجهاز وحده، لا تُرسَل إلى GitHub. Ctrl+Enter للحفظ.",
+                tr("على هذا الجهاز وحده، لا تُرسَل إلى GitHub. Ctrl+Enter للحفظ.", "Kept on this device only, never sent to GitHub. Ctrl+Enter to save."),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -227,10 +228,10 @@ fun NoteComposer(
 }
 
 private fun stateLabel(state: String?): String? = when (state) {
-    "same" -> "على النص كما كان"
-    "changed" -> "تغيّر عنصرها بعدها"
-    "removed" -> "حُذفت عبارتها في هذه المقارنة"
-    "gone" -> "حُذف ما كُتبت عليه"
+    "same" -> tr("على النص كما كان", "On the text as it was")
+    "changed" -> tr("تغيّر عنصرها بعدها", "Its element changed since")
+    "removed" -> tr("حُذفت عبارتها في هذه المقارنة", "Its phrase was deleted in this comparison")
+    "gone" -> tr("حُذف ما كُتبت عليه", "What it was on was deleted")
     else -> null
 }
 
@@ -256,12 +257,12 @@ fun NoteList(
     Column(modifier) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "إغلاق") }
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("إغلاق", "Close")) }
         }
         HorizontalDivider()
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             if (notes.isEmpty()) {
-                Text("لا ملاحظات.", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("لا ملاحظات.", "No notes."), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             notes.forEachIndexed { i, n ->
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp))
@@ -321,7 +322,7 @@ private fun NoteItem(
                     // ما كُتبت عليه، إن لم يبقَ كما كان
                     if (partState != null && partState != "same" && p.context.isNotBlank()) {
                         Text(
-                            "كُتبت على:",
+                            tr("كُتبت على:", "Written on:"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -339,14 +340,14 @@ private fun NoteItem(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (ask) {
                 // حذف بخطوتين في اللوحة نفسها: لا نافذة تُفتح فوق العارض
-                Text("تُحذف هذه الملاحظة؟", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { ask = false }) { Text("إلغاء") }
-                TextButton(onClick = { ask = false; onDelete(n) }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                Text(tr("تُحذف هذه الملاحظة؟", "Delete this note?"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { ask = false }) { Text(tr("إلغاء", "Cancel")) }
+                TextButton(onClick = { ask = false; onDelete(n) }) { Text(tr("حذف", "Delete"), color = MaterialTheme.colorScheme.error) }
             } else {
-                TextButton(onClick = { ask = true }) { Text("حذف") }
-                TextButton(onClick = { onEdit(n) }) { Text("تعديل") }
-                if (onGoTo != null) TextButton(onClick = { onGoTo(n) }) { Text("الانتقال إليها") }
-                if (moved) TextButton(onClick = { onOpenVersion(n) }) { Text("فتح نسختها") }
+                TextButton(onClick = { ask = true }) { Text(tr("حذف", "Delete")) }
+                TextButton(onClick = { onEdit(n) }) { Text(tr("تعديل", "Edit")) }
+                if (onGoTo != null) TextButton(onClick = { onGoTo(n) }) { Text(tr("الانتقال إليها", "Go to")) }
+                if (moved) TextButton(onClick = { onOpenVersion(n) }) { Text(tr("فتح نسختها", "Open its version")) }
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -386,7 +387,7 @@ fun NotesPane(model: DesktopModel, viewer: ChromiumViewer, all: Boolean, onClose
     val tapped = viewer.ui.tappedNotes
     val shown = if (all) fileNotes else fileNotes.filter { it.id in tapped }
     NoteList(
-        title = if (all) "ملاحظات هذا الملف (${fileNotes.size})" else "الملاحظات",
+        title = if (all) tr("ملاحظات هذا الملف (${fileNotes.size})", "Notes on this file (${fileNotes.size})") else tr("الملاحظات", "Notes"),
         notes = shown,
         states = viewer.ui.noteStates,
         partStates = viewer.ui.notePartStates,
@@ -410,7 +411,7 @@ fun NotesPane(model: DesktopModel, viewer: ChromiumViewer, all: Boolean, onClose
 
 /** نص زر الملاحظة في شريط العارض، بأول العبارة المحدَّدة. */
 fun noteButtonLabel(sel: NoteSelection?): String = when {
-    sel == null -> "ملاحظة"
-    sel.phrase.length <= 24 -> "ملاحظة على «${sel.phrase}»"
-    else -> "ملاحظة على «${sel.phrase.take(22)}…»"
+    sel == null -> tr("ملاحظة", "Note")
+    sel.phrase.length <= 24 -> tr("ملاحظة على «${sel.phrase}»", "Note on “${sel.phrase}”")
+    else -> tr("ملاحظة على «${sel.phrase.take(22)}…»", "Note on “${sel.phrase.take(22)}…”")
 }

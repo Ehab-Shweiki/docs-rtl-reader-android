@@ -16,7 +16,6 @@ import org.json.JSONObject
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * ما يخص أندرويد في تصدير المعروض صفحةً (الصفحة نفسها يبنيها العارض، واسمها في [PageExport]):
@@ -43,7 +42,7 @@ internal object PageExporter {
             modified = context.getString(R.string.modified),
             commitDate = { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it * 1000)) },
         )
-        val json = PageExport.request(git, repo, loc, title, rtl, details, layout, Locale.getDefault().toLanguageTag(), labels)
+        val json = PageExport.request(git, repo, loc, title, rtl, details, layout, context.resources.configuration.locales[0].toLanguageTag(), labels)
         return JSONObject(json.toString())
     }
 
