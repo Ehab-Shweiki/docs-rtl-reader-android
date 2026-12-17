@@ -6,6 +6,10 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### Records
+
+- The repository is now `repo-lens-rtl` on GitHub; the links to it in the release notes and a test report use the new address.
+
 ### P4.43 Accounts on several sites
 
 - **Accounts on GitLab, Bitbucket, Codeberg and Gitea**, and on a GitLab, Gitea or Forgejo server of
