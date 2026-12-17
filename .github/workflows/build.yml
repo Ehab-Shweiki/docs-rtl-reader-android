@@ -112,7 +112,7 @@ jobs:
 
       - name: Smoke, offscreen
         env:
-          DOCS_READER_OFFSCREEN: "true"
+          REPO_LENS_OFFSCREEN: "true"
         run: ./tools/desktop-smoke.ps1 -Out out/desktop-readme-offscreen.png
 
       # jpackage يكتب ما قاله WiX في ملفات تحت build/compose/logs لا في سجلّ الخطوة: تُطبع إن فشل البناء،

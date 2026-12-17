@@ -3,7 +3,7 @@
 # ADR-0011 - The app's name: RepoLens RTL (`repo-lens-rtl`), and the identifiers that stay
 
 Status: accepted (2026-12-16, before 0.3.3; owner: "rename the app to repo-lens-rtl, with RepoLens RTL as
-its general name").
+its general name"). The identifiers it kept were renamed on 2026-12-17 by [ADR-0012](0012-every-name.md).
 
 ## Context
 

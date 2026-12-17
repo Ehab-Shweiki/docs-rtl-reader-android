@@ -45,8 +45,8 @@
 
 | الملف | المسار |
 | --- | --- |
-| شاشة الإعدادات | app/src/main/java/io/github/ehabshweiki/docsreader/ui/SettingsScreen.kt |
-| عرض الجداول | io.github.ehabshweiki.docsreader.core.TableWidths.MAX_FILES |
+| شاشة الإعدادات | app/src/main/java/io/github/ehabshweiki/repolens/ui/SettingsScreen.kt |
+| عرض الجداول | io.github.ehabshweiki.repolens.core.TableWidths.MAX_FILES |
 | رابط | https://github.com/markdown-it/markdown-it/blob/master/lib/rules_block/table.mjs |
 
 ## محتوى غني في الخلايا

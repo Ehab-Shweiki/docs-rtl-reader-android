@@ -86,7 +86,7 @@ val jcefJvmArgs = listOf("--add-opens", "java.desktop/sun.awt=ALL-UNNAMED") +
 
 compose.desktop {
     application {
-        mainClass = "io.github.ehabshweiki.docsreader.desktop.MainKt"
+        mainClass = "io.github.ehabshweiki.repolens.desktop.MainKt"
         jvmArgs += jcefJvmArgs
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
@@ -108,12 +108,12 @@ compose.desktop {
                 shortcut = true
                 perUserInstall = true
                 dirChooser = true
-                // البرنامج في %LOCALAPPDATA%\RepoLens RTL، لا في %LOCALAPPDATA%\DocsRtlReader حيث بياناته
+                // البرنامج في %LOCALAPPDATA%\RepoLens RTL، لا في %LOCALAPPDATA%\RepoLensRTL حيث بياناته
                 // (DesktopDirs): فلا تمسّ إزالةُ البرنامج المستودعاتِ والتعليقات. ومجلد واحد لا مجلدان:
-                // Programs\DocsRtlReader يرفضه WiX (ICE64: مجلد في ملف المستخدم لا يُحذف عند الإزالة)، فـ jpackage
+                // Programs\RepoLensRTL يرفضه WiX (ICE64: مجلد في ملف المستخدم لا يُحذف عند الإزالة)، فـ jpackage
                 // في JDK 17 لا يضيف حذف المجلد الوسيط (فحص b807b49).
-                // الاسم الجديد (0.3.3، ADR-0011): المجلد والاسم في قائمة ابدأ تغيّرا، ومعرّف الترقية لم يتغيّر، فيُزيل
-                // المثبّتُ الجديد البرنامجَ القديم من «Docs RTL Reader» ويضع الجديد هنا؛ والبيانات في مكانها
+                // الاسم الجديد (ADR-0011، ADR-0012): معرّف الترقية لم يتغيّر، فيُزيل المثبّتُ الجديد البرنامجَ القديم
+                // من «Docs RTL Reader» ويضع الجديد هنا؛ والبيانات تبدأ من جديد في RepoLensRTL
                 installationPath = "RepoLens RTL"
                 menuGroup = "RepoLens RTL"
                 // ثابت لكل الإصدارات: به يعرف مثبّت ويندوز أن الإصدار الجديد تحديث للقديم
@@ -130,7 +130,7 @@ tasks.register<JavaExec>("smoke") {
     description = "Opens a file of a repository in the desktop viewer, reports what it drew, and exits"
     dependsOn("classes")
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("io.github.ehabshweiki.docsreader.desktop.MainKt")
+    mainClass.set("io.github.ehabshweiki.repolens.desktop.MainKt")
     jvmArgs(jcefJvmArgs + listOf("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"))
     // شاشة لينكس الوهمية (Xvfb) بلا OpenGL: رسم Compose بالمعالج مباشرة بدل محاولة فاشلة أولاً
     if (nativesPlatform.startsWith("linux")) systemProperty("skiko.renderApi", "SOFTWARE")

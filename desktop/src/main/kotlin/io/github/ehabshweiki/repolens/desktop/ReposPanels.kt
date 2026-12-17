@@ -1,0 +1,421 @@
+package io.github.ehabshweiki.repolens.desktop
+
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.ehabshweiki.repolens.core.RepoEntry
+import io.github.ehabshweiki.repolens.core.RepoFolder
+import io.github.ehabshweiki.repolens.core.RepoSort
+import kotlinx.coroutines.launch
+
+/** «مستودع واحد»، «مستودعان»، «3 مستودعات»، «11 مستودعاً». */
+fun repoCount(n: Int): String = when {
+    n == 1 -> "مستودع واحد"
+    n == 2 -> "مستودعان"
+    n % 100 in 3..10 -> "$n مستودعات"
+    else -> "$n مستودعاً"
+}
+
+/** اسم يُطلب في نافذة صغيرة: مجلد جديد (ويُنقل إليه مستودع إن طُلب)، أو اسم جديد لمجلد. */
+private sealed interface NameAsk {
+    data class NewFolder(val moveRepo: String?) : NameAsk
+    data class Rename(val folder: RepoFolder) : NameAsk
+}
+
+private val SORT_CHOICES = listOf(RepoSort.ADDED to "تاريخ الإضافة", RepoSort.OPENED to "آخر فتح", RepoSort.NAME to "الاسم")
+
+/**
+ * قائمة المستودعات في الشريط الجانبي (P5.8)، كالصفحة الرئيسية في أندرويد: المجلدات أولاً، يُفتح كلٌّ منها
+ * في مكانه، ثم المستودعات خارجها؛ والكل بالترتيب المختار. في رأسها: الترتيب، ومجلد جديد، و«تحديث الكل».
+ */
+@Composable
+fun RepoListPane(model: DesktopModel, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    var ask by remember { mutableStateOf<NameAsk?>(null) }
+    var branchFor by remember { mutableStateOf<RepoEntry?>(null) }
+    var removing by remember { mutableStateOf<RepoFolder?>(null) }
+    var sortOpen by remember { mutableStateOf(false) }
+    val settings = model.state.settings
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("المستودعات", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            IconButton(onClick = { sortOpen = true }) {
+                Icon(Icons.AutoMirrored.Filled.Sort, "ترتيب المستودعات")
+                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                    SORT_CHOICES.forEach { (sort, label) ->
+                        val current = settings.repoSort == sort
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (!current) label
+                                    else label + if (settings.repoSortAscending) "  ↑ تصاعدي" else "  ↓ تنازلي",
+                                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            },
+                            onClick = { model.sortRepos(sort); sortOpen = false },
+                        )
+                    }
+                    HorizontalDividerSmall()
+                    Text(
+                        "اختيار الترتيب نفسه مرة أخرى يعكس اتجاهه.",
+                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = { ask = NameAsk.NewFolder(null) }) { Icon(Icons.Filled.CreateNewFolder, "مجلد جديد…") }
+            IconButton(onClick = { scope.launch { model.updateAll() } }, enabled = model.progress == null && model.state.repos.isNotEmpty()) {
+                Icon(Icons.Filled.Sync, "تحديث الكل")
+            }
+        }
+        val list = model.repoList()
+        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            if (list.folders.isEmpty() && list.repos.isEmpty()) {
+                item {
+                    Text(
+                        "لا مستودعات بعد: الصق رابطاً في الأعلى ثم «استنساخ»، أو اختر من حساب GitHub.",
+                        Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            list.folders.forEach { f ->
+                val open = f.folder.id in model.openFolders
+                item(key = "folder:" + f.folder.id) {
+                    ContextMenuArea(items = {
+                        listOf(
+                            androidx.compose.foundation.ContextMenuItem(if (open) "طيّ" else "فتح") { model.toggleRepoFolder(f.folder.id) },
+                            androidx.compose.foundation.ContextMenuItem("إعادة التسمية…") { ask = NameAsk.Rename(f.folder) },
+                            androidx.compose.foundation.ContextMenuItem("إزالة المجلد (تبقى مستودعاته)…") { removing = f.folder },
+                        )
+                    }) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { model.toggleRepoFolder(f.folder.id) }.padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(if (open) Icons.Filled.FolderOpen else Icons.Filled.Folder, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    f.folder.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = FontWeight.Medium,
+                                    style = LocalTextStyle.current.copy(textDirection = directionOf(f.folder.name)),
+                                )
+                                Text(
+                                    if (f.repos == 0) "فارغ" else repoCount(f.repos),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (f.unseen > 0) {
+                                    Text(
+                                        "جديد في " + repoCount(f.unseen),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "طيّ" else "فتح")
+                        }
+                    }
+                }
+                if (open) {
+                    val inside = model.reposIn(f.folder.id)
+                    if (inside.isEmpty()) {
+                        item(key = "empty:" + f.folder.id) {
+                            Text(
+                                "المجلد فارغ: انقل إليه مستودعاً من قائمته (النقر الأيمن ← نقل إلى…).",
+                                Modifier.padding(start = 42.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(inside, key = { it.id }) { r ->
+                        RepoRow(model, r, indent = true, onBranch = { branchFor = r }, onNewFolder = { ask = NameAsk.NewFolder(r.id) })
+                    }
+                }
+            }
+            items(list.repos, key = { it.id }) { r ->
+                RepoRow(model, r, indent = false, onBranch = { branchFor = r }, onNewFolder = { ask = NameAsk.NewFolder(r.id) })
+            }
+        }
+    }
+    when (val a = ask) {
+        is NameAsk.NewFolder -> NameDialog(
+            title = if (a.moveRepo == null) "مجلد جديد" else "نقل إلى مجلد جديد",
+            initial = "",
+            confirm = "إنشاء",
+            onDone = { name -> model.createFolder(name, a.moveRepo) },
+        ) { ask = null }
+        is NameAsk.Rename -> NameDialog(title = "إعادة تسمية المجلد", initial = a.folder.name, confirm = "حفظ", onDone = { name -> model.renameFolder(a.folder.id, name) }) { ask = null }
+        null -> {}
+    }
+    branchFor?.let { r -> BranchDialog(model, r) { branchFor = null } }
+    removing?.let { f ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            confirmButton = { TextButton(onClick = { model.deleteFolder(f.id); removing = null }) { Text("إزالة") } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("إلغاء") } },
+            title = { Text("إزالة المجلد «${f.name}»؟") },
+            text = { Text("مستودعاته تعود إلى المستوى الأعلى، ولا يُحذف منها شيء.") },
+        )
+    }
+}
+
+@Composable
+private fun HorizontalDividerSmall() = androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+/** سطر مستودع: اسمه وفرعه، و«جديد» إن جاءه في الخلفية ما لم يُفتح؛ والمختار بزرَّي التحديث والحذف. */
+@Composable
+private fun RepoRow(model: DesktopModel, r: RepoEntry, indent: Boolean, onBranch: () -> Unit, onNewFolder: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val selected = r.id == model.selectedId
+    ContextMenuArea(items = {
+        repoMenu(model, r, onUpdate = { scope.launch { model.update() } }, onBranch = onBranch, onNewFolder = onNewFolder) {
+            scope.launch { model.storageDetails(r) }
+        }
+    }) {
+        Row(
+            Modifier.fillMaxWidth()
+                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background)
+                .clickable {
+                    model.select(r.id)
+                    model.markSeen(r.id)
+                }
+                .padding(start = if (indent) 34.dp else 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Inventory2, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    r.name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    style = LocalTextStyle.current.copy(textDirection = directionOf(r.name)),
+                )
+                // الفرع: النقر عليه يبدّله
+                Text(
+                    r.branch + if (r.shallow) "  · سطحي" else "",
+                    Modifier.clickable(onClick = onBranch),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(r.branch)),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // جاءه في الخلفية جديد لم يُفتح بعد
+                r.lastUpdate?.takeIf { it.unseen && it.changedFiles > 0 }?.let { u ->
+                    Text(
+                        "جديد: تغيّر " + fileCount(u.changedFiles),
+                        maxLines = 1,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            if (selected) {
+                IconButton(onClick = { scope.launch { model.update() } }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, "تحديث (F5)") }
+                IconButton(onClick = { model.remove(r.id) }) { Icon(Icons.Filled.Delete, "حذف المستودع") }
+            }
+        }
+    }
+}
+
+/** نافذة اسم: Enter يحفظ، والاسم الفارغ لا يُقبل. */
+@Composable
+private fun NameDialog(title: String, initial: String, confirm: String, onDone: (String) -> Unit, onClose: () -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    val submit = {
+        if (name.isNotBlank()) {
+            onDone(name)
+            onClose()
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = submit, enabled = name.isNotBlank()) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text("اسم المجلد") },
+                modifier = Modifier.width(360.dp).focusRequester(focus).onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
+                        submit()
+                        true
+                    } else {
+                        false
+                    }
+                },
+            )
+        },
+    )
+}
+
+/**
+ * تبديل فرع المستودع بين فروع نسخته. نسخة استُنسخ فيها فرع واحد لا تعرف غيره، فيُقال كيف تُضاف بفروعها كلها.
+ */
+@Composable
+private fun BranchDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> Unit) {
+    val branches = remember(entry.id) { model.branchesOf(entry.id) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق") } },
+        title = { Text("فرع ${entry.name}") },
+        text = {
+            Column(Modifier.width(420.dp)) {
+                if (branches.isEmpty()) Text("تعذّرت قراءة فروع النسخة.", style = MaterialTheme.typography.bodyMedium)
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    items(branches, key = { it }) { b ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                model.switchBranch(entry.id, b)
+                                onClose()
+                            }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = b == entry.branch, onClick = {
+                                model.switchBranch(entry.id, b)
+                                onClose()
+                            })
+                            Text(b, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
+                        }
+                    }
+                }
+                if (branches.size <= 1) {
+                    Text(
+                        "في النسخة هذا الفرع وحده، لأنه اختير عند الاستنساخ. لفروع أخرى: احذف المستودع وأضفه من جديد بلا فرع محدد.",
+                        Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+    )
+}
+
+/**
+ * خيارا الاستنساخ (P5.8)، كما في أندرويد: فرع واحد يُستنسخ وحده (فارغ: الافتراضي والفروع كلها)، و«سطحي»
+ * لآخر commit وحده.
+ */
+@Composable
+fun CloneDialog(initialUrl: String, onClone: (url: String, branch: String?, shallow: Boolean) -> Unit, onClose: () -> Unit) {
+    var url by remember { mutableStateOf(initialUrl) }
+    var branch by remember { mutableStateOf("") }
+    var shallow by remember { mutableStateOf(false) }
+    val submit = {
+        if (url.isNotBlank()) {
+            onClone(url, branch.trim().ifEmpty { null }, shallow)
+            onClose()
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = submit, enabled = url.isNotBlank()) { Text("استنساخ") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
+        title = { Text("استنساخ مستودع") },
+        text = {
+            Column(Modifier.width(520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    singleLine = true,
+                    label = { Text("رابط المستودع") },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = branch,
+                    onValueChange = { branch = it },
+                    singleLine = true,
+                    label = { Text("الفرع (فارغ: الافتراضي، مع الفروع كلها)") },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "فرع محدد يُستنسخ وحده، فلا تُبدَّل الفروع بعدها.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.fillMaxWidth().clickable { shallow = !shallow }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = shallow, onCheckedChange = { shallow = it })
+                    Column {
+                        Text("استنساخ سطحي: آخر commit وحده", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "أسرع وأصغر، لكن بلا سجلّ سابق ولا مقارنة مع ما قبله.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}

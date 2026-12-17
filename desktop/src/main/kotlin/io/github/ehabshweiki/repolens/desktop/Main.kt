@@ -1,0 +1,954 @@
+package io.github.ehabshweiki.repolens.desktop
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.AddComment
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.SwingPanel
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Notification
+import androidx.compose.ui.window.Tray
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.isTraySupported
+import androidx.compose.ui.window.rememberTrayState
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import io.github.ehabshweiki.repolens.core.FileKinds
+import io.github.ehabshweiki.repolens.core.EntryKind
+import io.github.ehabshweiki.repolens.core.CommentMarks
+import io.github.ehabshweiki.repolens.core.Location
+import io.github.ehabshweiki.repolens.core.SentIndex
+import io.github.ehabshweiki.repolens.core.NoteSelection
+import io.github.ehabshweiki.repolens.core.ThemeMode
+import io.github.ehabshweiki.repolens.core.UpdateRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.system.exitProcess
+
+const val APP_TITLE = "RepoLens RTL"
+
+/** خاصية Compose التي تختار أين تُرسم القوائم والنوافذ المنبثقة. */
+const val LAYERS_PROPERTY = "compose.layers.type"
+
+/**
+ * القوائم والنوافذ المنبثقة (الإعدادات، والتصدير، وقائمة الملاحظات) نوافذ مستقلة فوق العارض: في ويندوز
+ * يُرسم Chromium في نافذة أصلية تغطي ما يُرسم على لوحة Compose نفسها. قيمة مَن يشغّل التطبيق (-D) تبقى.
+ */
+fun popupsAboveTheBrowser() {
+    if (System.getProperty(LAYERS_PROPERTY).isNullOrBlank()) System.setProperty(LAYERS_PROPERTY, "WINDOW")
+}
+
+fun main(args: Array<String>) {
+    popupsAboveTheBrowser()
+    val base = DesktopDirs.current()
+    if (args.firstOrNull() == "--smoke") {
+        exitProcess(Smoke.run(args.drop(1), base))
+    }
+    // Chromium قبل أول نافذة: في لينكس يبدأ قبل AWT، وفي أول تشغيل تُفكّ ملفاته
+    val cef = Chromium.init(base) { state, percent -> println("Chromium: $state ${if (percent >= 0) "${percent.toInt()}%" else ""}") }
+    application {
+        val model = remember { DesktopModel(base) }
+        val viewer = remember { ChromiumViewer(cef, model) }
+        val scope = rememberCoroutineScope()
+        val tray = rememberTrayState()
+        val icon = rememberAppIcon()
+        var visible by remember { mutableStateOf(true) }
+        // أُخبر بالبقاء في منطقة الإشعارات مرة في كل تشغيل
+        var toldTray by remember { mutableStateOf(false) }
+        val background = model.state.settings.background
+        // التحديث في الخلفية: إغلاق النافذة يُبقي التطبيق في منطقة الإشعارات ليفحص في موعده
+        val inTray = background.enabled && isTraySupported
+        val quit = {
+            viewer.close()
+            Chromium.dispose()
+            exitApplication()
+        }
+        val show = {
+            visible = true
+            scope.launch { model.background.openNotice() }
+        }
+        if (inTray || !visible) {
+            Tray(
+                icon = icon,
+                state = tray,
+                tooltip = APP_TITLE,
+                // نقرة مزدوجة على الأيقونة، أو نقرة على الإشعار: النافذة، وما تغيّر
+                onAction = { show() },
+                menu = {
+                    Item("فتح النافذة", onClick = { visible = true })
+                    Item("التحديث الآن", enabled = !model.background.checking, onClick = {
+                        scope.launch { model.background.check(force = true)?.let { tray.sendNotification(Notification(DesktopBackground.title(it), DesktopBackground.text(it))) } }
+                    })
+                    Separator()
+                    Item("خروج", onClick = quit)
+                },
+            )
+        }
+        // الفحص في موعده ما دام التطبيق يعمل؛ يبدأ من جديد إذا تغيّر الإعداد
+        LaunchedEffect(background) {
+            model.background.run(background) { notice ->
+                if (inTray) tray.sendNotification(Notification(DesktopBackground.title(notice), DesktopBackground.text(notice)))
+                model.say(DesktopBackground.title(notice), "عرض") { scope.launch { model.background.openNotice() } }
+            }
+        }
+        val windowState = rememberWindowState(
+            size = DpSize((model.layout.windowWidth ?: DesktopLayout.WINDOW_WIDTH).dp, (model.layout.windowHeight ?: DesktopLayout.WINDOW_HEIGHT).dp),
+            placement = if (model.layout.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+        )
+        Window(
+            onCloseRequest = {
+                if (inTray) {
+                    visible = false
+                    if (!toldTray) {
+                        toldTray = true
+                        tray.sendNotification(Notification(APP_TITLE, "باقٍ في منطقة الإشعارات ليفحص المستودعات في موعدها. «خروج» من قائمة أيقونته يغلقه."))
+                    }
+                } else {
+                    quit()
+                }
+            },
+            visible = visible,
+            title = APP_TITLE,
+            icon = icon,
+            state = windowState,
+        ) {
+            // حجم النافذة وهل هي مكبَّرة: يُحفظ بعد أن يستقرّ، فتعود به في التشغيل التالي
+            LaunchedEffect(windowState) {
+                snapshotFlow { windowState.size to windowState.placement }.collectLatest { (size, placement) ->
+                    delay(600)
+                    model.keepWindow(size.width.value, size.height.value, placement != WindowPlacement.Floating)
+                }
+            }
+            // النافذة تعود من منطقة الإشعارات أمام غيرها
+            LaunchedEffect(visible) {
+                if (visible) {
+                    window.toFront()
+                    window.requestFocus()
+                }
+            }
+            DesktopApp(model, viewer)
+        }
+    }
+    exitProcess(0)
+}
+
+/** هل الواجهة داكنة: من الإعداد، أو من النظام إن تُرك له. */
+@Composable
+fun darkFor(theme: ThemeMode): Boolean {
+    val system = isSystemInDarkTheme()
+    return when (theme) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> system
+    }
+}
+
+@Composable
+fun DesktopTheme(dark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+        // الواجهة بالعربية: من اليمين إلى اليسار
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
+        }
+    }
+}
+
+@Composable
+fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
+    val scope = rememberCoroutineScope()
+    val dark = darkFor(model.state.settings.theme)
+    // الموضع المعروض (ملف أو مقارنة) يُبنى طلبه خارج خيط الواجهة (قراءة من git) ثم يُعرض
+    var settingsOpen by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
+    var accountOpen by remember { mutableStateOf(false) }
+    var helpOpen by remember { mutableStateOf(false) }
+    val focus = remember { AppFocus() }
+    // صفحة Issue أو Pull Request: تُقرأ من GitHub عند فتحها، وتُرسم من جديد كلما قُرئت
+    val issue = model.location as? Location.Issue
+    val issueView = issue?.let { model.github.view(it) }
+    var replying by remember(issue) { mutableStateOf(false) }
+    LaunchedEffect(issue) { issue?.let { model.github.loadItem(it.repoId, it.number) } }
+    LaunchedEffect(model.location, model.revision, model.state.settings, dark, issueView?.readAt, issueView?.error) {
+        val loc = model.location ?: return@LaunchedEffect
+        // المستودع مستودع الموضع المعروض: قد يكون تبويباً لمستودع غير المختار في القائمة
+        val entry = model.state.repo(loc.repoId) ?: return@LaunchedEffect
+        val repo = model.repoForId(entry.id) ?: return@LaunchedEffect
+        val scrollY = model.tab?.current?.scrollY ?: 0
+        val spec = withContext(Dispatchers.IO) {
+            if (loc is Location.Issue) {
+                val view = model.github.view(loc)
+                val text = view?.let { DesktopGitHub.page(it, entry) } ?: DesktopGitHub.waiting(loc, view?.error)
+                DesktopRequests.document(model.state, entry, repo, "#${loc.number}", text, (view?.readAt ?: 0).toString(), scrollY, dark)
+            } else {
+                DesktopRequests.build(model.state, entry, repo, loc, scrollY, dark, model.localFiles(entry.id))
+            }
+        }
+        if (spec == null) {
+            viewer.ui.error = "الملف غير موجود في هذه النسخة."
+            return@LaunchedEffect
+        }
+        viewer.show(spec.key, spec.json)
+        model.shown(spec)
+    }
+    // سطر من البحث في النص يُفتح والبحث فيه جارٍ: شريط البحث يظهر بالاستعلام نفسه
+    LaunchedEffect(model.location) {
+        (model.location as? Location.File)?.find?.takeIf { it.isNotBlank() }?.let {
+            viewer.ui.findQuery = it
+            viewer.ui.findOpen = true
+        }
+    }
+    LaunchedEffect(viewer.ui.findOpen) { if (!viewer.ui.findOpen) viewer.findClear() }
+    // ───── الملاحظات السريعة: تُرسم على عباراتها بعد كل رسم، وكلما تغيّرت أو تغيّر ما يُرسم منها ─────
+    val fileNotes = model.fileNotes
+    val noteFilter = model.state.settings.noteFilter
+    // «ملاحظات هذا الملف»: كلها في اللوحة، لا ملاحظات ما نُقر فقط
+    var allNotesOpen by remember(model.location) { mutableStateOf(false) }
+    LaunchedEffect(viewer.ui.renderCount, fileNotes, noteFilter, model.notable) {
+        if (viewer.ui.loading || !model.notable) return@LaunchedEffect
+        val list = withContext(Dispatchers.IO) { model.placeNotes(fileNotes) } ?: return@LaunchedEffect
+        viewer.setNotes(list, noteFilter.name.lowercase())
+    }
+    fun closeNotes() {
+        viewer.ui.tappedNotes = emptyList()
+        allNotesOpen = false
+        viewer.focusNotes(emptyList())
+    }
+    // ───── التعليقات: علاماتها على المعروض بعد كل رسم، ولوحتها بجانب العارض ─────
+    val cu = remember(model.location) { CommentUi() }
+    val cm = model.comments
+    val commentRepo = model.location?.repoId
+    val commentPath = model.shownPath
+    val fileRemote = cm.remote[commentRepo].orEmpty().filter { it.path == commentPath }
+    val fileComments = if (commentRepo == null || commentPath == null) emptyList() else CommentMarks.own(cm.all, fileRemote, commentRepo, commentPath)
+    // ما انتظر الإرسال من تشغيل سابق يُرسل
+    LaunchedEffect(Unit) { cm.resume() }
+    // الخروج من وضع التعليق بأي طريق ينهي إضافة العنصر
+    LaunchedEffect(viewer.ui.commentMode) { if (!viewer.ui.commentMode) cu.addingTo = null }
+    // تعليقات الـ commit المعروض تُقرأ من GitHub مرة (بصمت إن لم يكن اتصال)
+    LaunchedEffect(model.shownCommit, model.state.account?.login, model.notable) {
+        val c = model.shownCommit ?: return@LaunchedEffect
+        if (model.notable && commentRepo != null) cm.readCommit(commentRepo, c)
+    }
+    LaunchedEffect(viewer.ui.renderCount, fileComments, fileRemote, model.notable) {
+        val repoId = commentRepo ?: return@LaunchedEffect
+        val path = commentPath ?: return@LaunchedEffect
+        val commit = model.shownCommit ?: return@LaunchedEffect
+        if (viewer.ui.loading || !model.notable) return@LaunchedEffect
+        val sentIndex = SentIndex(cm.all.filter { it.repoId == repoId })
+        val (placedRemote, placed, placedParts) = withContext(Dispatchers.IO) {
+            // كل عنصر إضافي علامة مستقلة تُتبَّع كما يُتبَّع التعليق، ونقرها يفتح التعليق نفسه
+            val parts = CommentMarks.parts(fileComments)
+            Triple(cm.placeRemote(repoId, path, commit), cm.place(repoId, path, commit, fileComments), cm.place(repoId, path, commit, parts))
+        }
+        cu.remoteMarks = placedRemote
+        cu.marks = placed
+        cu.outdated = (fileComments.size - placed.size) + (fileRemote.map { it.thread }.toSet().size - placedRemote.size)
+        viewer.setComments(CommentMarks.viewerList(placedRemote, placed + placedParts, sentIndex))
+    }
+    val commentOpen = model.location != null && (viewer.ui.commentMode || cu.editing != null || cu.replying != null || viewer.ui.tappedComments.isNotEmpty())
+    // ملاحظة جديدة على العبارة المحدَّدة: تبقى مظلَّلة في العارض حتى تُحفظ أو تُلغى
+    fun startNote() {
+        val sel = viewer.ui.noteSelection ?: return
+        val key = model.startNote(sel) ?: return
+        viewer.ui.tappedNotes = emptyList()
+        allNotesOpen = false
+        viewer.holdNoteSelection(key)
+    }
+    fun toggleComment() {
+        val on = !viewer.ui.commentMode
+        if (on) {
+            // لوحة واحدة بجانب العارض: الكتابة تغلق ما نُقر من ملاحظات وتعليقات
+            closeNotes()
+            viewer.ui.tappedComments = emptyList()
+            cu.editing = null
+            cu.replying = null
+        }
+        viewer.setCommentMode(on)
+    }
+    /** اختصار من لوحة المفاتيح ([Shortcuts])؛ false إن لم يكن له عمل الآن، فيمضي المفتاح إلى غيره. */
+    fun perform(s: Shortcut): Boolean {
+        val loc = model.location
+        when (s) {
+            Shortcut.HELP -> helpOpen = true
+            Shortcut.UPDATE -> scope.launch { model.update() }
+            Shortcut.FOCUS_LINK -> runCatching { focus.link.requestFocus() }
+            Shortcut.SEARCH_NAMES, Shortcut.SEARCH_TEXT -> {
+                if (model.selected == null) return false
+                model.searchMode = if (s == Shortcut.SEARCH_TEXT) DesktopModel.SearchMode.TEXT else DesktopModel.SearchMode.NAMES
+                // خانة البحث في قائمة الملفات: تُعرض إن كانت القائمة على غيرها
+                model.github.pane = DesktopGitHub.Pane.FILES
+                focus.searchAsked++
+            }
+            Shortcut.FIND -> if (loc != null) viewer.ui.findOpen = true else return false
+            Shortcut.NEXT_CHANGE, Shortcut.PREV_CHANGE -> if (loc is Location.Diff) viewer.gotoChange(if (s == Shortcut.NEXT_CHANGE) 1 else -1) else return false
+            Shortcut.BACK -> model.back()
+            Shortcut.FORWARD -> model.forward()
+            Shortcut.UP -> model.up()
+            Shortcut.NEW_TAB -> loc?.let(model::openInNewTab) ?: return false
+            Shortcut.CLOSE_TAB -> model.tab?.let { model.closeTab(it.id) } ?: return false
+            Shortcut.NEXT_TAB -> model.stepTab(1)
+            Shortcut.PREV_TAB -> model.stepTab(-1)
+            Shortcut.HISTORY -> if (loc != null && issue == null && !(loc is Location.File && loc.local)) model.toggleHistory() else return false
+            Shortcut.TREE -> if (model.selected != null) model.setTreeMode(!model.treeMode) else return false
+            Shortcut.COMMENT -> if (model.notable) toggleComment() else return false
+            Shortcut.NOTE -> if (model.notable && viewer.ui.noteSelection != null && model.noteDraft == null) startNote() else return false
+            Shortcut.EXPORT -> if (model.canExport) exportOpen = true else return false
+            Shortcut.GITHUB -> model.github.pageHere()?.let(model::browse) ?: return false
+            Shortcut.SETTINGS -> settingsOpen = true
+            Shortcut.ZOOM_IN -> model.updateSettings { it.copy(fontSize = (it.fontSize + 1).coerceAtMost(Shortcuts.FONT_MAX)) }
+            Shortcut.ZOOM_OUT -> model.updateSettings { it.copy(fontSize = (it.fontSize - 1).coerceAtLeast(Shortcuts.FONT_MIN)) }
+            Shortcut.ZOOM_RESET -> model.updateSettings { it.copy(fontSize = Shortcuts.FONT_DEFAULT) }
+        }
+        return true
+    }
+    // الاختصار والتركيز في العارض: يصل من معالج مفاتيح Chromium، ويُنفَّذ هنا كما لو ضُغط في الواجهة
+    val latest = rememberUpdatedState(::perform)
+    DisposableEffect(viewer) {
+        viewer.onShortcut = { s -> latest.value(s) }
+        onDispose { viewer.onShortcut = null }
+    }
+    DesktopTheme(dark) { ThemedContextMenus {
+        Column(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val s = Shortcuts.of(e.key.nativeKeyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed) ?: return@onPreviewKeyEvent false
+            perform(s)
+        }) {
+            TopBar(onAdd = { url, branch, shallow -> scope.launch { model.add(url, branch, shallow) } }, busy = model.progress != null, focus = focus, onSettings = { settingsOpen = true }) {
+                AccountButton(model) { accountOpen = true }
+            }
+            model.details?.let { DetailsDialog(it, model::closeDetails) }
+            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }) { settingsOpen = false }
+            if (helpOpen) ShortcutsDialog { helpOpen = false }
+            if (accountOpen) AccountDialog(model) { accountOpen = false }
+            if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
+            model.progress?.let {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, Modifier.weight(1f).padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+                    // الاستنساخ والتحديث يُلغيان (P5.8)
+                    if (model.cancellable) TextButton(onClick = model::cancelOperation) { Text("إلغاء") }
+                }
+            }
+            model.message?.let { msg ->
+                // رسالة يُنقر عليها (حفظ صفحة): النقر عليها كالضغط على زرها
+                val tapAction = model.messageAction?.takeIf { it.tap }
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer)
+                        .then(
+                            if (tapAction == null) Modifier
+                            else Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { model.message = null; tapAction.run() },
+                        )
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(msg, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    // زر الرسالة: «تراجع» بعد حذف، و«إرسال» بعد حفظ تعليق، وما شابه
+                    model.messageAction?.let { a ->
+                        TextButton(onClick = {
+                            model.message = null
+                            a.run()
+                        }) { Text(a.label) }
+                    }
+                    IconButton(onClick = { model.message = null }) { Icon(Icons.Filled.Close, "إغلاق") }
+                }
+            }
+            HorizontalDivider()
+            // لوحة واحدة بجانب العارض (آخر الصف): الرد، أو السجلّ، أو التعليق، أو الملاحظات
+            val sidePanel = when {
+                issue != null && replying -> Panel.REPLY
+                model.showHistory && model.location != null && issue == null -> Panel.HISTORY
+                commentOpen -> Panel.COMMENT
+                model.location != null && (model.noteDraft != null || allNotesOpen || viewer.ui.tappedNotes.isNotEmpty()) -> Panel.NOTES
+                else -> null
+            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+            // عرض كل لوحة كما سُحب حدّها، ويضيق إن ضاقت النافذة فيبقى للعارض ما يكفيه
+            val layout = model.layout
+            val (sidebarWidth, sideWidth) = DesktopLayout.fit(
+                layout.width(Panel.SIDEBAR), Panel.SIDEBAR.min,
+                sidePanel?.let(layout::width) ?: 0f, sidePanel?.min ?: 0f,
+                maxWidth.value,
+            )
+            Row(Modifier.fillMaxSize()) {
+                Sidebar(model, focus, onOpenAccount = { accountOpen = true }, Modifier.width(sidebarWidth.dp).fillMaxHeight())
+                PaneHandle(model, Panel.SIDEBAR)
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    TabStrip(model)
+                    if (issue != null) IssueBar(model, issue, replying) { replying = true }
+                    else ViewerBar(
+                        model,
+                        viewer.ui.stats,
+                        change = viewer.ui.changeIndex to viewer.ui.changeTotal,
+                        onChange = viewer::gotoChange,
+                        onExport = { exportOpen = true },
+                        selection = viewer.ui.noteSelection,
+                        onNote = ::startNote,
+                        onAllNotes = {
+                            viewer.ui.tappedNotes = emptyList()
+                            viewer.ui.tappedComments = emptyList()
+                            allNotesOpen = true
+                        },
+                        commentMode = viewer.ui.commentMode,
+                        onComment = ::toggleComment,
+                        shownDir = viewer.ui.dir,
+                        dirFromFile = viewer.ui.dirSource == "frontmatter",
+                    )
+                    Banners(model)
+                    if (viewer.ui.findOpen && model.location != null) {
+                        FindBar(viewer, model.state.settings.searchOptions) { o -> model.updateSettings { it.copy(searchOptions = o) } }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        // العارض مكوّن AWT من Chromium، يُضمَّن كما هو
+                        SwingPanel(factory = { viewer.component }, modifier = Modifier.fillMaxSize())
+                        if (model.location == null) {
+                            Text(
+                                if (model.state.repos.isEmpty()) "أضف مستودعاً برابطه في الأعلى، ثم اختر ملفاً." else "اختر ملفاً من القائمة.",
+                                Modifier.align(Alignment.Center),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                        viewer.ui.error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
+                        // النقر الأيمن على رابط في العارض: قائمة أفعاله عند موضع النقر
+                        LinkMenuPopup(model)
+                    }
+                }
+                if (sidePanel != null) {
+                    PaneHandle(model, sidePanel)
+                    val paneModifier = Modifier.width(sideWidth.dp).fillMaxHeight()
+                    when (sidePanel) {
+                        Panel.REPLY -> if (issue != null) ReplyPane(model, issue, onOpenAccount = { accountOpen = true }, onClose = { replying = false }, paneModifier)
+                        Panel.HISTORY -> HistoryPane(model, paneModifier)
+                        // لوحة التعليق: كتابة تعليق أو ردّ، أو ما على كتلة نُقرت شارتها
+                        Panel.COMMENT -> CommentPane(model, viewer, cu, onOpenAccount = { accountOpen = true }, paneModifier)
+                        // لوحة الملاحظات: تُكتب فيها ملاحظة، أو تُعرض ملاحظات ما نُقر في العارض أو الملف كله
+                        Panel.NOTES -> NotesPane(model, viewer, allNotesOpen, onClose = ::closeNotes, paneModifier)
+                        Panel.SIDEBAR -> {}
+                    }
+                }
+            }
+            }
+        }
+    } }
+}
+
+@Composable
+private fun TopBar(onAdd: (String, String?, Boolean) -> Unit, busy: Boolean, focus: AppFocus, onSettings: () -> Unit, account: @Composable () -> Unit) {
+    var url by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf(false) }
+    val submit = {
+        if (url.isNotBlank() && !busy) {
+            onAdd(url, null, false)
+            url = ""
+        }
+    }
+    if (options) CloneDialog(url, onClone = { u, branch, shallow -> onAdd(u, branch, shallow); url = "" }) { options = false }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(APP_TITLE, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            singleLine = true,
+            placeholder = { Text("رابط مستودع git، مثل https://github.com/owner/repo") },
+            modifier = Modifier.width(460.dp).focusRequester(focus.link).onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
+                    submit()
+                    true
+                } else {
+                    false
+                }
+            },
+        )
+        Button(onClick = submit, enabled = !busy && url.isNotBlank()) { Text("استنساخ") }
+        // فرع واحد، أو استنساخ سطحي (P5.8)
+        IconButton(onClick = { options = true }, enabled = !busy) { Icon(Icons.Filled.Tune, "خيارات الاستنساخ…") }
+        account()
+        IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "الإعدادات (Ctrl+,)") }
+    }
+}
+
+@Composable
+private fun Sidebar(model: DesktopModel, focus: AppFocus, onOpenAccount: () -> Unit, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    Column(modifier) {
+        // المستودعات بمجلداتها وترتيبها، و«تحديث الكل» (P5.8)
+        RepoListPane(model, Modifier.fillMaxWidth().weight(0.35f))
+        HorizontalDivider()
+        val entry = model.selected
+        if (entry != null) {
+            // مستودع على GitHub: ملفاته، أو الـ Issues، أو الـ Pull Requests، أو ملفات Pull Request مفتوح
+            PaneChips(model)
+            when (model.github.paneFor(entry)) {
+                DesktopGitHub.Pane.ISSUES, DesktopGitHub.Pane.PULLS -> {
+                    ItemsPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.CHANGES -> {
+                    PullFilesPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.COMMENTS -> {
+                    CommentsPane(model, onOpenAccount, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.UPDATE -> {
+                    UpdateFilesPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.LOG -> {
+                    LogPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.COMMIT -> {
+                    CommitFilesPane(model, Modifier.fillMaxWidth().weight(0.65f))
+                    return@Column
+                }
+                DesktopGitHub.Pane.FILES -> {}
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = model::up, enabled = model.dir.isNotEmpty() && !model.treeMode) { Icon(Icons.Filled.ArrowUpward, "المجلد الأعلى (Alt+↑)") }
+                val crumbs = listOf(entry.name).plus(model.dir.split('/').filter { it.isNotEmpty() }).joinToString(" / ")
+                Text(
+                    crumbs,
+                    Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge.copy(textDirection = directionOf(crumbs)),
+                )
+                // سجلّ المجلد المفتوح، أو المستودع كله في جذره (P5.7)
+                IconButton(onClick = { scope.launch { model.commits.openLog(if (model.treeMode) "" else model.dir) } }) {
+                    Icon(Icons.Filled.History, if (model.dir.isEmpty() || model.treeMode) "سجلّ المستودع" else "سجلّ هذا المجلد")
+                }
+                IconButton(onClick = { model.setTreeMode(!model.treeMode) }) {
+                    Icon(if (model.treeMode) Icons.AutoMirrored.Filled.List else Icons.Filled.AccountTree, if (model.treeMode) "قائمة المجلد (Ctrl+Shift+E)" else "شجرة الملفات (Ctrl+Shift+E)")
+                }
+                IconButton(onClick = { chooseLocalFiles().takeIf { it.isNotEmpty() }?.let { scope.launch { model.addLocal(it) } } }) {
+                    Icon(Icons.AutoMirrored.Filled.NoteAdd, "إضافة ملفات محلية… (خارج git، إلى المجلد المفتوح)")
+                }
+            }
+            SearchBox(model, focus)
+            // ما تغيّر في آخر تحديث، كزرّه أعلى جذر المستودع في أندرويد
+            model.lastUpdateOf(entry)?.takeIf { model.query.isBlank() && (model.dir.isEmpty() || model.treeMode) }?.let { u ->
+                UpdateRow(u) { scope.launch { model.openUpdate(entry.id) } }
+            }
+            if (model.query.isNotBlank()) {
+                SearchResults(model, Modifier.fillMaxWidth().weight(0.65f))
+                return@Column
+            }
+            if (model.treeMode) {
+                FileTreePane(model, Modifier.fillMaxWidth().weight(0.65f))
+                return@Column
+            }
+            val ctrl = ctrlPressed()
+            // لكل مجلد موضع قائمته: الرجوع إلى مجلد سابق يعود حيث كانت (P4.27)
+            val listKey = model.listKey
+            val listState = remember(listKey) { model.listPosition(listKey).let { (first, offset) -> LazyListState(first, offset) } }
+            LaunchedEffect(listState) {
+                snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                    .collect { (first, offset) -> model.keepListPosition(listKey, first, offset) }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(0.65f), state = listState) {
+                items(model.localEntries.filter { it.isDir }, key = { "ld:" + it.path }) { e -> LocalEntryRow(model, e) }
+                items(model.entries, key = { it.path }) { e ->
+                    val shown = model.shownPath == e.path && (model.location as? Location.File)?.local != true
+                    ContextMenuArea(items = { fileMenu(model, e.path, e.kind == EntryKind.DIR || e.kind == EntryKind.SUBMODULE) { model.enter(e) } }) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(if (shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
+                            .clickable { if (e.kind == EntryKind.FILE && ctrl() && model.comparing == null) model.openFileInNewTab(e.path) else model.enter(e) }
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(if (e.kind == EntryKind.DIR) Icons.Filled.Folder else Icons.AutoMirrored.Filled.InsertDriveFile, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            e.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = LocalTextStyle.current.copy(textDirection = directionOf(e.name)),
+                        )
+                    }
+                    }
+                }
+                items(model.localEntries.filter { !it.isDir }, key = { "lf:" + it.path }) { e -> LocalEntryRow(model, e) }
+            }
+        }
+    }
+}
+
+/** «تغيّر N في آخر تحديث» وتاريخه وأعداد سطوره؛ بخط عريض إن جاء في الخلفية ولم يُفتح بعد. */
+@Composable
+private fun UpdateRow(u: UpdateRecord, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.NewReleases, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            (if (u.unseen) "جديد: " else "") + "تغيّر ${fileCount(u.changedFiles)} في آخر تحديث · " + ltr(formatTime(u.at / 1000)),
+            Modifier.weight(1f),
+            maxLines = 2,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = if (u.unseen) FontWeight.Bold else FontWeight.Normal,
+        )
+        if (u.added != null && u.removed != null) {
+            Text(ltr("+${u.added} −${u.removed}"), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+internal val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+
+/** تاريخ بثوانٍ منذ 1970 ([seconds]) أو بأجزاء الألف منها. */
+fun formatTime(seconds: Long): String = DATE.format(Instant.ofEpochSecond(seconds))
+
+/**
+ * ما فوق العارض: الرجوع والتقدّم، وما يُعرض، وأعداد التغييرات، ثم أفعال الملف أو المقارنة. حين يضيق
+ * العارض (لوحة السجلّ أو الملاحظات بجانبه، أو نافذة صغيرة) تنزل الأفعال إلى صف ثانٍ، فيبقى اسم الملف ظاهراً.
+ */
+@Composable
+private fun ViewerBar(
+    model: DesktopModel,
+    stats: DiffStats?,
+    change: Pair<Int, Int>,
+    onChange: (Int) -> Unit,
+    onExport: () -> Unit,
+    selection: NoteSelection?,
+    onNote: () -> Unit,
+    onAllNotes: () -> Unit,
+    commentMode: Boolean,
+    onComment: () -> Unit,
+    shownDir: String?,
+    dirFromFile: Boolean,
+) {
+    val loc = model.location ?: return
+    val scope = rememberCoroutineScope()
+    var compareOpen by remember { mutableStateOf(false) }
+    if (compareOpen) CompareWithDialog(model) { compareOpen = false }
+    // جهتا المقارنة لزرّي النسخة القديمة والجديدة: قراءة من git خارج خيط الواجهة
+    val sides by produceState<Pair<Location.File?, Location.File?>>(null to null, loc) {
+        value = (loc as? Location.Diff)?.let { d -> withContext(Dispatchers.IO) { model.compareSides(d) } } ?: (null to null)
+    }
+    val describable = !(loc is Location.File && loc.local)
+    val title = when (loc) {
+        is Location.File -> loc.path
+        is Location.Diff -> loc.path
+        else -> ""
+    }
+    val sub = when (loc) {
+        is Location.File -> if (loc.local) DesktopModel.LOCAL_BADGE else loc.rev?.let { "نسخة ${it.take(7)}" }
+        is Location.Diff -> "مقارنة مع: " + (loc.baseLabel ?: loc.baseRev?.take(7) ?: "لا أصل (ملف جديد)")
+        else -> null
+    }
+    val nav: @Composable () -> Unit = {
+        IconButton(onClick = model::back, enabled = model.tab?.canGoBack == true) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع (Alt+←)") }
+        IconButton(onClick = model::forward, enabled = model.tab?.canGoForward == true) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "تقدّم (Alt+→)") }
+    }
+    val heading: @Composable (Modifier) -> Unit = { modifier ->
+        // نقرة على العنوان تصف المعروض: الـ commit، أو المقارنة بين نسختين بمداها وجهتيها (P4.38)
+        val click = if (describable) Modifier.clickable { scope.launch { model.describeHere() } }.pointerHoverIcon(PointerIcon.Hand) else Modifier
+        Column(modifier.then(click).padding(horizontal = 4.dp)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall.copy(textDirection = directionOf(title)))
+            sub?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+    val actions: @Composable () -> Unit = {
+        if (loc is Location.Diff) {
+            stats?.let { Text("+${it.added}  ~${it.modified}  −${it.removed}", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
+            // التنقل بين التغييرات: إلى الكلمات التي تغيّرت نفسها، وترتيب الحالي منها
+            IconButton(onClick = { onChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, "التغيير السابق (Shift+F7)") }
+            if (change.second > 0) Text(if (change.first >= 0) "${change.first + 1}/${change.second}" else "${change.second}", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+            IconButton(onClick = { onChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, "التغيير التالي (F7)") }
+            // الاسمان موحّدان مع أندرويد (P4.34): «عرض فروق النص» و«عرض المنسّق»
+            if (FileKinds.isMarkdown(loc.path)) {
+                TextButton(onClick = { model.replace(loc.copy(asText = !loc.asText)) }) {
+                    Text(if (loc.asText) "عرض المنسّق" else "عرض فروق النص", maxLines = 1, softWrap = false)
+                }
+            }
+            if (!loc.asText) LayoutMenu(model)
+            if (loc.files) TextButton(onClick = model::swap) { Text("تبديل الجهتين", maxLines = 1, softWrap = false) }
+            // كل جهة تُفتح وحدها بنسختها، كما في أندرويد (P4.38): القديمة إن وُجد الملف فيها، والجديدة إن لم يُحذف
+            // ولمقارنة ملفين: كل ملف باسمه
+            val open = { f: Location.File, label: String -> if (loc.files) "فتح «${f.path.substringAfterLast('/')}»" else label }
+            sides.first?.let { old -> TextButton(onClick = { model.navigate(old) }) { Text(open(old, "عرض النسخة القديمة"), maxLines = 1, softWrap = false) } }
+            sides.second?.let { new -> TextButton(onClick = { model.navigate(new) }) { Text(open(new, "عرض النسخة الجديدة"), maxLines = 1, softWrap = false) } }
+        }
+        if (loc is Location.File && FileKinds.isMarkdown(loc.path)) {
+            TextButton(onClick = { model.replace(loc.copy(asSource = !loc.asSource)) }) {
+                Text(if (loc.asSource) "عرض المنسّق" else "عرض المصدر", maxLines = 1, softWrap = false)
+            }
+        }
+        // «مقارنة مع…»: ملف آخر، أو آخر قراءة، أو فرع، أو commit من سجلّه (P5.9)؛ والملف المحلي بملف آخر وحده
+        if (loc is Location.File && loc.local) {
+            TextButton(onClick = model::startCompare) { Text("مقارنة مع ملف آخر…", maxLines = 1, softWrap = false) }
+        } else if (!(loc is Location.Diff && loc.localNew)) {
+            TextButton(onClick = { compareOpen = true }) { Text("مقارنة مع…", maxLines = 1, softWrap = false) }
+        }
+        // السجلّ قبل الاتجاه (P4.40)، كما في أندرويد حيث أخذ مكانه؛ والملف المحلي خارج git: لا سجلّ له
+        if (!(loc is Location.File && loc.local)) {
+            TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) "إخفاء السجلّ" else "السجلّ", maxLines = 1, softWrap = false) }
+        }
+        // اتجاه النص لهذا الملف وحده (P5.9)
+        if (loc is Location.File || loc is Location.Diff) DirectionButton(model, shownDir, dirFromFile)
+        // ملاحظة سريعة على العبارة المظلَّلة في العارض، وقائمة ما يُرسم من الملاحظات
+        if (model.notable) {
+            // وضع التعليق: نقرة على فقرة أو سطر تختاره للتعليق (يُرسل إلى GitHub لمستودع عليه)
+            if (commentMode) {
+                Button(onClick = onComment) { Text("إنهاء التعليق", maxLines = 1, softWrap = false) }
+            } else {
+                TextButton(onClick = onComment) {
+                    Icon(Icons.Outlined.AddComment, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("تعليق", maxLines = 1, softWrap = false)
+                }
+            }
+            TextButton(onClick = onNote, enabled = selection != null && model.noteDraft == null) {
+                Icon(Icons.AutoMirrored.Outlined.StickyNote2, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(noteButtonLabel(selection), maxLines = 1, softWrap = false)
+            }
+            NotesMenu(model, onAllNotes)
+        }
+        IconButton(onClick = onExport, enabled = model.canExport) { Icon(Icons.Filled.SaveAlt, "تصدير صفحة HTML… (Ctrl+S)") }
+        // الملف بنسخته وسطوره، أو المقارنة على ملفها، على موقع المستودع وباسمه (P4.28، P4.33)
+        model.github.siteHere()?.let { site ->
+            IconButton(onClick = { model.github.pageHere()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "فتح على ${site.name} (Ctrl+Shift+G)") }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= VIEWER_BAR_ONE_ROW) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                nav()
+                heading(Modifier.weight(1f))
+                actions()
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    nav()
+                    heading(Modifier.weight(1f))
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { actions() }
+            }
+        }
+    }
+    // المسار: نقرة على جزء تفتح مجلده، ونقرة يمنى تنسخ المسار حتى هناك (P5.9)
+    PathBar(model)
+    HorizontalDivider()
+}
+
+/** أقل عرض للعارض تتّسع فيه أفعال شريطه في صف واحد مع اسم الملف. */
+private val VIEWER_BAR_ONE_ROW = 900.dp
+
+/** أشرطة فوق العارض: اختيار الملف الآخر لمقارنة ملفين، و«تغيّر منذ آخر قراءة». */
+@Composable
+private fun Banners(model: DesktopModel) {
+    model.comparing?.let { side ->
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "اختر من القائمة الملف الذي تقارن به «${side.path.substringAfterLast('/')}»",
+                Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            TextButton(onClick = model::cancelCompare) { Text("إلغاء") }
+        }
+    }
+    model.sinceRead?.let { mark ->
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "تغيّر منذ آخر قراءة لك (${DATE.format(Instant.ofEpochMilli(mark.at))})",
+                Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            TextButton(onClick = model::showSinceRead) { Text("عرض التغييرات") }
+            IconButton(onClick = model::dismissSinceRead) { Icon(Icons.Filled.Close, "إغلاق") }
+        }
+    }
+}
+
+/**
+ * سجلّ الملف المعروض: نقرة على commit تقارن نسخته بالحالية (أول السجلّ، مظلَّلة)، ونقرة على الحالية تعرض ما
+ * غيّره commitها (P4.39)؛ ومن قائمته مقارنة هذا الملف مع commit آخر، وما غيّره، وعرض نسخته، ووصف المقارنة.
+ */
+@Composable
+private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    Column(modifier) {
+        Text("سجلّ الملف", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+        model.historyPick?.let { first ->
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "اختر الـ commit الآخر لمقارنة هذا الملف مع ${first.commit.shortId}",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                TextButton(onClick = model::cancelHistoryPick) { Text("إلغاء") }
+            }
+        }
+        if (model.history.isEmpty()) {
+            Text("لا سجلّ لهذا الملف في هذه النسخة.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            itemsIndexed(model.history, key = { _, fc -> fc.commit.id + fc.path }) { i, fc ->
+                ContextMenuArea(items = {
+                    buildList {
+                        add(ContextMenuItem("مقارنة هذا الملف مع commit آخر…") { model.startHistoryPick(fc) })
+                        add(ContextMenuItem("مقارنة مع السابقة") { model.historyChanges(fc) })
+                        add(ContextMenuItem("عرض هذه النسخة") { model.historyVersion(fc) })
+                        if (i > 0) add(ContextMenuItem("مقارنة مع الحالية") { model.historyWithCurrent(fc) })
+                        add(ContextMenuItem("وصف المقارنة") { scope.launch { model.describeHistory(fc) } })
+                        add(ContextMenuItem("نسخ معرّف الـ commit") { copy(fc.commit.id) })
+                        model.selected?.let { entry ->
+                            model.github.pageAt(entry, Location.Changes(entry.id, null, fc.commit.id))?.let { url ->
+                                add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) })
+                            }
+                        }
+                    }
+                }) {
+                // الحالية مظلَّلة وهي مرجع المقارنة؛ والمختار أولاً في «مع commit آخر» بلون آخر
+                val shade = when {
+                    model.historyPick?.commit?.id == fc.commit.id -> MaterialTheme.colorScheme.secondaryContainer
+                    i == 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    else -> androidx.compose.ui.graphics.Color.Transparent
+                }
+                Column(Modifier.fillMaxWidth().background(shade).clickable { model.historyTap(fc) }.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(
+                        fc.commit.shortMessage,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(fc.commit.shortMessage)),
+                    )
+                    if (i == 0) Text("الحالية", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "${fc.commit.authorName} · ${formatTime(fc.commit.time)} · ${fc.commit.shortId}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val older = model.history.getOrNull(i + 1)
+                    if (older != null && older.path != fc.path) {
+                        Text("كان اسمه ${older.path}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                    Row {
+                        TextButton(onClick = { model.historyChanges(fc) }) { Text("مقارنة مع السابقة") }
+                        TextButton(onClick = { model.historyVersion(fc) }) { Text("عرض") }
+                    }
+                }
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}

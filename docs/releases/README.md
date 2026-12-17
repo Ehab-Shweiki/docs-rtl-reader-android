@@ -57,7 +57,7 @@ without deleting anything.
 `repo-lens-rtl-<version>.msi` installs the desktop app for the user alone, without an
 administrator, in `%LOCALAPPDATA%\RepoLens RTL` (`Docs RTL Reader` up to 0.3.2: the MSI of 0.3.3 removes
 that program and installs the new one, by the same upgrade id); the data stays in
-`%LOCALAPPDATA%\DocsRtlReader` and is kept when the program is uninstalled. Its upgrade id never
+`%LOCALAPPDATA%\RepoLensRTL` (`DocsRtlReader` up to 0.3.3: [ADR-0012](../adr/0012-every-name.md)) and is kept when the program is uninstalled. Its upgrade id never
 changes, so the MSI of a later version replaces the installed one. Windows compares the first three
 numbers of the version, so the same version cannot be installed over itself: uninstall it first.
 

@@ -15,13 +15,13 @@
 
 # kotlinx.serialization
 -keepattributes *Annotation*, InnerClasses
--keepclassmembers class io.github.ehabshweiki.docsreader.core.** {
+-keepclassmembers class io.github.ehabshweiki.repolens.core.** {
     *** Companion;
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class io.github.ehabshweiki.docsreader.core.**$$serializer { *; }
+-keep,includedescriptorclasses class io.github.ehabshweiki.repolens.core.**$$serializer { *; }
 
 # جسر JavaScript
--keepclassmembers class io.github.ehabshweiki.docsreader.web.** {
+-keepclassmembers class io.github.ehabshweiki.repolens.web.** {
     @android.webkit.JavascriptInterface <methods>;
 }

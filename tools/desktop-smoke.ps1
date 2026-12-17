@@ -21,14 +21,14 @@ $repo = (Get-Location).Path
 $shot = Join-Path $repo $Out
 New-Item -ItemType Directory -Force -Path (Split-Path $shot) | Out-Null
 # بيانات منفصلة لكل تشغيل: لا حالة ولا ملفات Chromium من تشغيل سابق
-$env:DOCS_READER_HOME = Join-Path $env:RUNNER_TEMP ("docs-reader-" + [guid]::NewGuid())
+$env:REPO_LENS_HOME = Join-Path $env:RUNNER_TEMP ("repo-lens-" + [guid]::NewGuid())
 $net = $null
 if ($NetLog) {
     $net = Join-Path $repo $NetLog
     New-Item -ItemType Directory -Force -Path (Split-Path $net) | Out-Null
-    $env:DOCS_READER_CEF_ARGS = "--log-net-log=$net"
+    $env:REPO_LENS_CEF_ARGS = "--log-net-log=$net"
 } else {
-    Remove-Item Env:DOCS_READER_CEF_ARGS -ErrorAction SilentlyContinue
+    Remove-Item Env:REPO_LENS_CEF_ARGS -ErrorAction SilentlyContinue
 }
 if ($Installed) {
     # تثبيت للمستخدم وحده بلا أسئلة، وسجلّه بجانب الصور إن فشل
@@ -44,12 +44,12 @@ if ($Installed) {
     Write-Host "installed: $exe"
     # البرنامج المثبَّت نافذة بلا طرفية: أسطر الفحص تُنسخ إلى ملف
     $log = Join-Path $env:RUNNER_TEMP ("smoke-installed-" + [guid]::NewGuid() + ".log")
-    $env:DOCS_READER_SMOKE_LOG = $log
+    $env:REPO_LENS_SMOKE_LOG = $log
     $p = Start-Process -FilePath $exe -ArgumentList @("--smoke", "`"$repo`"", $Path, "`"$shot`"") -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "::error::the installed app did not finish"; exit 1 }
     $code = $p.ExitCode
-    Remove-Item Env:DOCS_READER_SMOKE_LOG
+    Remove-Item Env:REPO_LENS_SMOKE_LOG
     $lines = if (Test-Path $log) { Get-Content $log -Encoding utf8 } else { @() }
     Write-Host "installed run: exit $code, $(@($lines).Count) lines in $log"
     $lines | ForEach-Object { Write-Host $_ }

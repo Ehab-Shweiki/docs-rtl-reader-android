@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-16 | records 0.3.3 | not changed | not changed | - | the release workflow green on `8c92aa8`; the released APK downloaded: its SHA-256 matches `sha256sums.txt`, signed CN=Docs RTL Reader sideload, versionCode 7, versionName 0.3.3, label RepoLens RTL | - |
+| this commit | 2026-12-17 | P4.41 | 131 pass (no change) | 229 pass (no change); desktop 64 pass (2 changed) | not run (the emulator was not used) | MT-585 - MT-586 **not run** | [P4.41](2026-12-17-p4.41.md) |
+| `4c89165` | 2026-12-16 | records 0.3.3 | not changed | not changed | - | the release workflow green on `8c92aa8`; the released APK downloaded: its SHA-256 matches `sha256sums.txt`, signed CN=Docs RTL Reader sideload, versionCode 7, versionName 0.3.3, label RepoLens RTL | - |
 | `8c92aa8` | 2026-12-16 | release 0.3.3 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.3 --skip-tag` passes; CI green on every commit from `b300117` to `dd9c6e5`, the Windows `desktop` job too | - |
 | `dd9c6e5` | 2026-12-16 | name | 131 pass (no change) | 229 pass (no change); desktop 64 pass (no change) | not run (the emulator was not used) | MT-583 - MT-584 **not run** | [ADR-0011](../../adr/0011-app-name.md) |
 | `0574899` | 2026-12-16 | P4.40 | 131 pass (no change) | 229 pass (no change); desktop 64 pass (2 changed) | not run (the emulator was not used) | MT-579 - MT-582 **not run** | [P4.40](2026-12-16-p4.40.md) |

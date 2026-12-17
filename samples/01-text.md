@@ -121,7 +121,7 @@ Short: yes.
 
 ## نص طويل بلا مسافات
 
-`io.github.ehabshweiki.docsreader.core.SomeVeryLongClassNameThatDoesNotFitOnAPhoneScreenAtAll`
+`io.github.ehabshweiki.repolens.core.SomeVeryLongClassNameThatDoesNotFitOnAPhoneScreenAtAll`
 
 https://example.com/a/very/long/path/that/goes/on/and/on/and/does/not/fit/on/a/narrow/phone/screen/at/all
 

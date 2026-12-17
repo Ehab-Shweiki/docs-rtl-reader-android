@@ -3,7 +3,9 @@
 # ADR-0008 - The application id `io.github.ehabshweiki.docsreader`
 
 Status: accepted (chosen when the project started, 2026-12-05; written down on
-2026-12-10 after the owner asked why the folder carries that name).
+2026-12-10 after the owner asked why the folder carries that name). Since 2026-12-17 the id and the
+packages are `io.github.ehabshweiki.repolens` ([ADR-0012](0012-every-name.md)); the reasoning below
+holds for the new name.
 
 ## Context
 

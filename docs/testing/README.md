@@ -62,7 +62,7 @@ is written in the test report of a commit that changes the viewer page.
 ## Fake GitHub
 
 The core tests run the GitHub client and private clones against
-[FakeGitHub](../../core/src/test/kotlin/io/github/ehabshweiki/docsreader/core/FakeGitHub.kt):
+[FakeGitHub](../../core/src/test/kotlin/io/github/ehabshweiki/repolens/core/FakeGitHub.kt):
 a local server with the REST paths the app uses under `/api` and repositories over
 smart HTTP (through `git http-backend`), asking for the token the way GitHub does. It
 records every request, so a test can assert what was sent, and what was **not**.
@@ -73,7 +73,7 @@ up on the command line; none is ever written to the repository:
 ```sh
 ./gradlew :core:fakeGitHubClasspath          # writes core/build/fake-github.classpath
 TOKEN="ghp_$(openssl rand -hex 18)"
-java -cp "$(cat core/build/fake-github.classpath)" io.github.ehabshweiki.docsreader.core.FakeGitHub \
+java -cp "$(cat core/build/fake-github.classpath)" io.github.ehabshweiki.repolens.core.FakeGitHub \
   --port 8099 --repos /path/to/root --user "$TOKEN=octo" --private team/handbook
 # root holds <owner>/<name>.git; --deny <token>=<owner>/<name> hides a repository from a token
 # for sending comments:
@@ -127,7 +127,7 @@ private repository only when the GitHub App was given it.
 A **debug** build is pointed at it with an intent extra (and back with `off`):
 
 ```sh
-adb shell am start -n io.github.ehabshweiki.docsreader/.MainActivity --es fakeGitHub http://10.0.2.2:8099
+adb shell am start -n io.github.ehabshweiki.repolens/.MainActivity --es fakeGitHub http://10.0.2.2:8099
 ```
 
 Settings then shows a red line "DEBUG: fake GitHub at ...". The repository URL in the

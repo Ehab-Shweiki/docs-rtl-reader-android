@@ -507,7 +507,7 @@ commit pushed to each between the steps. The decisions are JVM tests
 | --- | --- | --- | --- |
 | MT-254 | Settings -> *Background updates*: turn on *Check the repositories for changes* on Android 13 or later | Android asks to allow notifications; the interval (1 h to 24 h, 6 h chosen) and *Only on Wi-Fi* appear | not run |
 | MT-255 | Refuse the notifications | A red line says the repositories are still updated, without a notification | not run |
-| MT-256 | With notifications allowed: push a commit to one repository, then run the job (`adb shell cmd jobscheduler run -f io.github.ehabshweiki.docsreader 1001`) | A notification *name: N files changed*, *Since you last opened it* and the line counts; the home card says *New since you last opened it* in bold | not run |
+| MT-256 | With notifications allowed: push a commit to one repository, then run the job (`adb shell cmd jobscheduler run -f io.github.ehabshweiki.repolens 1001`) | A notification *name: N files changed*, *Since you last opened it* and the line counts; the home card says *New since you last opened it* in bold | not run |
 | MT-257 | Push another commit to the same repository, run the job again, without opening the app | One notification, with the files of **both** commits; the card counts both | not run |
 | MT-258 | Tap the notification | The app opens on that repository's changed files, from before the first commit to after the second | not run |
 | MT-259 | Back to the home screen | The card is no longer bold; the next check counts from here | not run |
@@ -539,7 +539,7 @@ One full clone and one shallow clone. The layout and the count are JVM tests
 
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
-| MT-272 | Home: a repository's ⋮ -> *Storage location* | The path `/data/user/0/io.github.ehabshweiki.docsreader/files/repos/...` left to right; *Measuring the size…*, then the size and the number of files; the text says the copy is bare and in the app's private storage | not run |
+| MT-272 | Home: a repository's ⋮ -> *Storage location* | The path `/data/user/0/io.github.ehabshweiki.repolens/files/repos/...` left to right; *Measuring the size…*, then the size and the number of files; the text says the copy is bare and in the app's private storage | not run |
 | MT-273 | The copy button, then paste in another app | The path pasted whole | not run |
 | MT-274 | Open a repository; ⋮ in its bar | *Switch branch* and *Storage location*, the same dialog; at an old commit only *Storage location* | not run |
 | MT-275 | The shallow clone's *Storage location* | It says the copy holds the last commit only; the size is smaller than the full clone's | not run |
@@ -615,7 +615,7 @@ run** by hand.
 | MT-300 | Click a link in the viewer to another file of the repository, then one to a folder | The file opens and its row is marked in the list; the folder opens in the list | not run |
 | MT-301 | Click a link to another site | It opens in the default browser; the viewer stays on the file | not run |
 | MT-302 | Close the app and start it again | The repositories are still there, the first one chosen and its `README.md` open | not run |
-| MT-303 | Choose a repository, then the bin beside it | It leaves the list, and its folder under `%LOCALAPPDATA%\DocsRtlReader\repos` is deleted | not run |
+| MT-303 | Choose a repository, then the bin beside it | It leaves the list, and its folder under `%LOCALAPPDATA%\RepoLensRTL\repos` is deleted | not run |
 | MT-304 | Set Windows to the dark mode, then start the app | The window and the viewer are dark | not run |
 | MT-305 | A repository with `.github` and `.gitignore` at its top | The list shows `.github` and `.gitignore` with the dot first, not `github.` | not run |
 
@@ -863,7 +863,7 @@ and offscreen ([report](reports/2026-12-15-p5.3.md)); with the real GitHub and t
 | Id | Do | Expect | Last run |
 | --- | --- | --- | --- |
 | MT-423 | *الدخول إلى GitHub* in the top bar, then *الدخول بحساب GitHub* | A short code; *نسخ الرمز وفتح GitHub* copies it and opens `github.com/login/device`; after the approval the window shows the account and the button shows `@login` | not run |
-| MT-424 | Close the app and open it again; open `%LOCALAPPDATA%\DocsRtlReader\account.bin` in Notepad | Still signed in; the file holds no readable token | not run |
+| MT-424 | Close the app and open it again; open `%LOCALAPPDATA%\RepoLensRTL\account.bin` in Notepad | Still signed in; the file holds no readable token | not run |
 | MT-425 | Sign out, then sign in with a personal access token; then with a wrong one | `@login` with the right token; a message, not a crash, with the wrong one | not run |
 | MT-426 | In the account window: the repositories the app reaches | Each with 🔒 when private and its description; *استنساخ* clones it and closes the window; an added one says *مضاف*; *اختيارها على GitHub ↗* opens the app's installation page | not run |
 | MT-427 | F5 on a private repository; then sign out and clone another private one | The update fetches; signed out, the clone fails with a message that says to sign in | not run |
@@ -959,11 +959,11 @@ from it and uninstalls it ([report](reports/2026-12-15-p5.6.md)); a person insta
 | --- | --- | --- | --- |
 | MT-480 | Open the MSI | Windows may warn that it does not know the publisher (SmartScreen: the MSI is not signed): *More info* → *Run anyway*. The installer asks no administrator's consent, offers the folder `%LOCALAPPDATA%\RepoLens RTL`, and finishes | not run |
 | MT-481 | Start menu → *RepoLens RTL*; also the shortcut on the desktop | The app starts; the first start takes some seconds to unpack Chromium; the window is right to left | not run |
-| MT-482 | Settings → Apps → Installed apps | *RepoLensRTL* with its version; *Uninstall* removes the program and its shortcuts, and leaves the data in `%LOCALAPPDATA%\DocsRtlReader` (the repositories and the account are there after installing again) | not run |
+| MT-482 | Settings → Apps → Installed apps | *RepoLensRTL* with its version; *Uninstall* removes the program and its shortcuts, and leaves the data in `%LOCALAPPDATA%\RepoLensRTL` (the repositories and the account are there after installing again) | not run |
 | MT-483 | Install the MSI of a later version over the installed one | One entry in the list, with the new version; the repositories, the tabs and the account are kept | not run (needs two versions) |
 | MT-484 | Open a file's history and an issue's page | Dates in Arabic (month names in Arabic) | not run |
 | MT-485 | Clone a public repository by its `https` link; sign in to GitHub; clone a private one | All work from the installed program (TLS from its own Java runtime) | not run |
-| MT-486 | With the app opened once, `regedit` → `HKEY_CURRENT_USER\Software\DocsRtlReader\ChromiumPolicies` | Four values: `BrowserSignin` 0, `DefaultSearchProviderEnabled` 0, `AIModeSettings` 1, `NetworkPredictionOptions` 2 | not run |
+| MT-486 | With the app opened once, `regedit` → `HKEY_CURRENT_USER\Software\RepoLensRTL\ChromiumPolicies` | Four values: `BrowserSignin` 0, `DefaultSearchProviderEnabled` 0, `AIModeSettings` 1, `NetworkPredictionOptions` 2 | not run |
 | MT-487 | Optional: Resource Monitor → *Network* (or a firewall's log) while the app starts and opens a file | No connection from the app's processes to an address of Google | not run |
 
 ## Back returns to where the page and the list were (P4.27)
@@ -1188,3 +1188,12 @@ On a phone and on Windows ([ADR-0011](../adr/0011-app-name.md)).
 | --- | --- | --- | --- |
 | MT-583 | Install the APK of 0.3.3 over 0.3.2 | It updates the installed app (no second icon); *RepoLens RTL* under the icon and in the recent apps; the repositories, notes and account are there | not run |
 | MT-584 | Install `repo-lens-rtl-0.3.3.msi` over the installed 0.3.2 | One entry in *Installed apps*, *RepoLensRTL* 0.3.3; *RepoLens RTL* in the Start menu and on the window; `%LOCALAPPDATA%\Docs RTL Reader` gone; the repositories and the account kept | not run |
+
+## Every name RepoLens (P4.41)
+
+On a phone and on Windows ([report](reports/2026-12-17-p4.41.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-585 | With 0.3.3 installed, install the APK of this build | A second *RepoLens RTL* beside the first, with no repositories (a new app, `io.github.ehabshweiki.repolens`); uninstalling 0.3.3 leaves it | not run |
+| MT-586 | On Windows, install the MSI of this build over 0.3.3 | One *RepoLensRTL* in *Installed apps*; the app starts empty, its data in `%LOCALAPPDATA%\RepoLensRTL`; `%LOCALAPPDATA%\DocsRtlReader` still there, to be deleted by hand | not run |

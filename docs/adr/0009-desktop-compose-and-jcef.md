@@ -49,7 +49,7 @@ the way it is built open until the phase started:
    | macOS | `~/Library/Application Support/DocsRtlReader` |
    | Linux | `$XDG_DATA_HOME/docs-rtl-reader` |
 
-   It uses the same `state.json` ([`StateStore`](../../core/src/main/kotlin/io/github/ehabshweiki/docsreader/core/StateStore.kt))
+   It uses the same `state.json` ([`StateStore`](../../core/src/main/kotlin/io/github/ehabshweiki/repolens/core/StateStore.kt))
    and the same `repos/` layout (`RepoStorage`) as Android.
 5. **How Chromium draws.** On Windows and macOS it draws in a native window. On Linux
    it draws offscreen, because there a native window inside Compose's `SwingPanel`

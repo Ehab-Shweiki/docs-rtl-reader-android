@@ -28,7 +28,7 @@ tasks.register<JavaExec>("fakeGitHub") {
     group = "verification"
     description = "Runs the fake GitHub server used by the tests, for a device or an emulator"
     classpath = sourceSets["test"].runtimeClasspath
-    mainClass.set("io.github.ehabshweiki.docsreader.core.FakeGitHub")
+    mainClass.set("io.github.ehabshweiki.repolens.core.FakeGitHub")
 }
 
 // يكتب مسار الأصناف في ملف، لتشغيل الخادم بـ java مباشرة دون إبقاء Gradle في الذاكرة

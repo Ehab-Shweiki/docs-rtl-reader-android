@@ -35,7 +35,7 @@ abstract class JavaApiCompatFactory : AsmClassVisitorFactory<InstrumentationPara
     override fun isInstrumentable(classData: ClassData): Boolean = classData.className.startsWith("org.eclipse.jgit.")
 
     private companion object {
-        const val COMPAT = "io/github/ehabshweiki/docsreader/core/JavaCompat"
+        const val COMPAT = "io/github/ehabshweiki/repolens/core/JavaCompat"
         const val IS = "Ljava/io/InputStream;"
 
         fun rewrite(opcode: Int, owner: String, name: String, desc: String): String? = when {

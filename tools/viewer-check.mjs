@@ -100,8 +100,8 @@ const FILES = {
   'docs/wide.md': [
     '| ID | Description | Path |',
     '|---|---|---|',
-    '| 1 | A very long description that goes on and on across the whole screen and beyond it | io.github.ehabshweiki.docsreader.core.TableFit |',
-    '| 2 | Short | app/src/main/java/io/github/ehabshweiki/docsreader/ui/SettingsScreen.kt |',
+    '| 1 | A very long description that goes on and on across the whole screen and beyond it | io.github.ehabshweiki.repolens.core.TableFit |',
+    '| 2 | Short | app/src/main/java/io/github/ehabshweiki/repolens/ui/SettingsScreen.kt |',
     '',
     '| الرقم | الوصف | الملاحظة |',
     '|---|---|---|',

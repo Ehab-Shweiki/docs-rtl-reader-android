@@ -17,11 +17,11 @@ val releaseProps = Properties().apply {
 fun releaseValue(key: String, env: String): String? = releaseProps.getProperty(key) ?: System.getenv(env)
 
 android {
-    namespace = "io.github.ehabshweiki.docsreader"
+    namespace = "io.github.ehabshweiki.repolens"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.ehabshweiki.docsreader"
+        applicationId = "io.github.ehabshweiki.repolens"
         minSdk = 26
         targetSdk = 36
         versionCode = 7

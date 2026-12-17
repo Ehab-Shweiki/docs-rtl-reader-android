@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.41 Every name RepoLens
+
+- **The application id and the packages are `io.github.ehabshweiki.repolens`**: Android installs it as
+  a new app, without the data of 0.3.3 ([ADR-0012](docs/adr/0012-every-name.md)).
+- **A new sideload key**, *RepoLens RTL sideload*.
+- **Desktop:** the data in `%LOCALAPPDATA%\RepoLensRTL`, Chromium's policies under
+  `Software\RepoLensRTL`; the MSI still replaces the installed program.
+
 ## [0.3.3] - 2026-12-16
 
 Published by the release workflow when the commit that raised `versionName` reached the
