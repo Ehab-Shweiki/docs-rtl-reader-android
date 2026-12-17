@@ -68,7 +68,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 - P4.24 - P4.36 published as 0.3.2. ✅ (2026-12-16, by the release workflow from its release commit `54f009f`)
 - P4.37 - P4.40 built, each with its records. ✅ (2026-12-16)
 - P4.37 - P4.40 published as 0.3.3. ✅ (2026-12-16, by the release workflow from its release commit `8c92aa8`)
-- P4.41 - P4.48 published as 0.3.4 (2026-12-17, by the release workflow from its release commit)
+- P4.41 - P4.48 published as 0.3.4. ✅ (2026-12-17, by the release workflow from its release commit `8191c36`)
 
 ## Plan changes
 
@@ -120,7 +120,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2026-12-17 | release | 0.3.4: `versionName` 0.3.4, `versionCode` 8, the notes [0.3.4.md](../releases/0.3.4.md) with P4.41 - P4.48, P5.10 and the known limits (comments, issues and pull requests on GitHub alone); the release workflow publishes it from this commit, with the APKs and the MSI |
+| this commit | 2026-12-17 | records | 0.3.4 published by the release workflow from `8191c36`: the tag `v0.3.4`, the two APKs (`io.github.ehabshweiki.docsreader`, versionCode 8, signed with 0.3.3's key, named RepoLens RTL), the MSI `repo-lens-rtl-0.3.4.msi` and `sha256sums.txt`; `main` moved forward to `8191c36` |
+| `8191c36` | 2026-12-17 | release | 0.3.4: `versionName` 0.3.4, `versionCode` 8, the notes [0.3.4.md](../releases/0.3.4.md) with P4.41 - P4.48, P5.10 and the known limits (comments, issues and pull requests on GitHub alone); the release workflow publishes it from this commit, with the APKs and the MSI |
 | `58848a6` | 2026-12-17 | P4.48 | `AppLanguage` and `ViewSettings.language` in core; Android `AppLocale` (the activity, the model's texts and notifications in the chosen locale, the activity recreated on a change); desktop `Lang` and `tr(ar, en)` over every text, the layout direction by language ([report](../testing/reports/2026-12-17-p4.48.md)) |
 | `3545c8c` | 2026-12-17 | P4.47 | `RepoRenames` (due, ask, follow) and `HostApi.fullName` for the four sites, `HostApis.anonymous` for a repository with no account, `GitRepo.setOriginUrl`, `RepoEntry.renameCheckedAt`; called after each update in both apps ([report](../testing/reports/2026-12-17-p4.47.md)) |
 | `f7a64bf` | 2026-12-17 | P4.46 | `RepoGroups.of` and `RepoGroups.shareLink` in core, `ViewSettings.groupByAccount` (on by default, also for saved settings); the home list and the desktop sidebar grouped with an account line; *Group by account* first in the sort menu; *Share repository link* in the repository menus ([report](../testing/reports/2026-12-17-p4.46.md)) |
