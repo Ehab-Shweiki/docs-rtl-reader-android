@@ -13,6 +13,7 @@ import io.github.ehabshweiki.repolens.core.FileChange
 import io.github.ehabshweiki.repolens.core.FileCommit
 import io.github.ehabshweiki.repolens.core.FileCompare
 import io.github.ehabshweiki.repolens.core.FileHistory
+import io.github.ehabshweiki.repolens.core.FilesCompareInfo
 import io.github.ehabshweiki.repolens.core.FileKind
 import io.github.ehabshweiki.repolens.core.FileTree
 import io.github.ehabshweiki.repolens.core.GitErrorKind
@@ -1280,6 +1281,29 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         return out
     }
 
+    /**
+     * صفوف وصف مقارنة ملفين مختلفين [d] (P4.42)، بترتيب أندرويد نفسه ويقارب مقارنة نسختين: الملفان
+     * «قديم → جديد» ومعهما المدى إن اختلفت نسختاهما، ثم المستودع، ثم الملف القديم بمساره ونسخته والجديد
+     * كذلك، ثم مؤلف الأحدث وتاريخه ورسالته (أو الجهة غير المحلية وحدها).
+     */
+    fun filesRows(entry: RepoEntry, d: Location.Diff): List<Pair<String, String>> {
+        val fi = repoForId(entry.id)?.let { git -> runCatching { FilesCompareInfo.read(git, d, entry.branch) }.getOrNull() }
+            ?: FilesCompareInfo.unread(d)
+        val cmp = fi.compare
+        val between = cmp?.between?.takeIf { it > 0 }?.let { "بينهما $it commits" }
+        val out = mutableListOf<Pair<String, String>>()
+        out += FILES_LABEL to listOfNotNull(fi.names, cmp?.range, between).joinToString("  ·  ")
+        out += "المستودع" to entry.name
+        out += "الملف القديم" to fi.baseLine("محلي")
+        out += "الملف الجديد" to fi.headLine("محلي")
+        fi.newer?.let { n ->
+            out += "المؤلف" to n.authorName
+            out += "التاريخ" to formatTime(n.time)
+            out += (if (fi.twoVersions) "رسالة الأحدث" else "الرسالة") to n.fullMessage.trim()
+        }
+        return out
+    }
+
     /** وصف المعروض عند نقرة على عنوانه: الملف بنسخته، أو المقارنة بين نسختين بمداها وجهتيها. */
     suspend fun describeHere() {
         val entry = selected ?: return
@@ -1289,14 +1313,18 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             is Location.Diff -> loc.path to loc.path
             else -> return
         }
-        val local = (loc as? Location.File)?.local == true || (loc as? Location.Diff)?.rev == LocalFiles.REV
+        if (loc is Location.Diff && loc.files) {
+            // مقارنة ملفين: الأصل ملف آخر لا commit آخر، ولكل جهة مسارها ونسختها
+            val rows = withContext(Dispatchers.IO) { filesRows(entry, loc) }
+            details = Details(title, "", rows)
+            return
+        }
+        val local = (loc as? Location.File)?.local == true
         val rest = buildList {
             add("المسار" to path)
             if (loc is Location.Diff && loc.baseRev == null) add("المقارنة مع" to (loc.baseLabel ?: "∅"))
-            if (loc is Location.Diff && loc.files) add("الملف الأصل" to (loc.basePath ?: loc.path) + "  " + (loc.baseLabel ?: loc.baseRev?.take(7).orEmpty()))
         }
-        // مقارنة ملفين: الأصل ملف آخر لا commit آخر
-        val compareRev = (loc as? Location.Diff)?.takeIf { !it.files }?.baseRev
+        val compareRev = (loc as? Location.Diff)?.baseRev
         val rows = withContext(Dispatchers.IO) { detailRows(entry, shownCommit?.takeIf { !local && it != LocalFiles.REV }, rest, compareRev) }
         details = Details(title, "", rows)
     }
@@ -1613,6 +1641,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
         /** أول سطر في وصف مقارنة (P4.40). */
         const val VERSIONS_LABEL = "النسختان المقارَنتان"
+        const val FILES_LABEL = "الملفان المقارَنان"
 
         /** شارة الملف المحلي، كما في أندرويد. */
         const val LOCAL_BADGE = "محلي · بلا تاريخ"

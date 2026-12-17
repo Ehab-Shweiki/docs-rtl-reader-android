@@ -77,7 +77,9 @@
     <string name="open_file_named">Open %1$s</string>
     <string name="open_in_browser">Open in browser</string>
     <string name="copy_link">Copy link</string>
-    <string name="detail_base_file">Base file</string>
+    <string name="detail_files">Compared files</string>
+    <string name="detail_old_file">Old file</string>
+    <string name="detail_new_file">New file</string>
     <string name="local_short">local</string>
     <string name="last_read">Last read</string>
     <string name="changed_since_read">Changed since you last read it (%1$s)</string>

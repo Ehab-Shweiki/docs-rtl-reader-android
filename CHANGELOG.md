@@ -6,6 +6,13 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.42 The details of two files compared
+
+- **The details of two different files compared follow the order of two versions**: the compared
+  files (and their range when their versions differ), the repository, the old file and the new file
+  (each its path and its version, or *local*), then the newer commit's author, date and message. Both
+  apps.
+
 ### P4.41 Every name RepoLens
 
 - **The application id and the packages are `io.github.ehabshweiki.repolens`**: Android installs it as

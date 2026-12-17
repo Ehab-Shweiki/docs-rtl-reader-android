@@ -1197,3 +1197,12 @@ On a phone and on Windows ([report](reports/2026-12-17-p4.41.md)).
 | --- | --- | --- | --- |
 | MT-585 | With 0.3.3 installed, install the APK of this build | A second *RepoLens RTL* beside the first, with no repositories (a new app, `io.github.ehabshweiki.repolens`); uninstalling 0.3.3 leaves it | not run |
 | MT-586 | On Windows, install the MSI of this build over 0.3.3 | One *RepoLensRTL* in *Installed apps*; the app starts empty, its data in `%LOCALAPPDATA%\RepoLensRTL`; `%LOCALAPPDATA%\DocsRtlReader` still there, to be deleted by hand | not run |
+
+## The details of two files compared (P4.42)
+
+On a phone and on Windows ([report](reports/2026-12-17-p4.42.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-587 | Compare a file with another file at an older version (*Compare with another file*, then a version from its history), and tap the comparison's title | *Compared files* `old → new` with the range and the commits between; then the repository; *Old file* and *New file*, each a path with its version under it; then the newer commit's author, date and *Message of the newer* | not run |
+| MT-588 | Compare a local file with a file of the repository, and tap the title | *New file* (or *Old file*) shows *local* under its path; the author, date and *Message* are those of the other side's commit; no range | not run |

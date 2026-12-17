@@ -77,7 +77,9 @@
     <string name="open_file_named">فتح %1$s</string>
     <string name="open_in_browser">فتح في المتصفح</string>
     <string name="copy_link">نسخ الرابط</string>
-    <string name="detail_base_file">الملف الأصل</string>
+    <string name="detail_files">الملفان المقارَنان</string>
+    <string name="detail_old_file">الملف القديم</string>
+    <string name="detail_new_file">الملف الجديد</string>
     <string name="local_short">محلي</string>
     <string name="last_read">آخر قراءة</string>
     <string name="changed_since_read">تغيّر منذ آخر قراءة لك (%1$s)</string>

@@ -488,12 +488,13 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     val details = commitDetails(
         vm, repo.id, shown?.commit?.takeIf { !isLocal && it != LocalFiles.REV }, repo.name,
-        listOf(stringResource(R.string.detail_path) to path) +
-            (if (loc is Location.Diff && loc.baseRev == null) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: "∅")) else emptyList()) +
-            (filesDiff?.let { d -> listOf(stringResource(R.string.detail_base_file) to joinParts(d.basePath ?: d.path, revLabel(d.baseRev))) } ?: emptyList()),
+        // مقارنة ملفين (P4.42): مسار كل جهة في صفّها، فلا صفّ «المسار» عام
+        if (filesDiff != null) emptyList() else listOf(stringResource(R.string.detail_path) to path) +
+            (if (loc is Location.Diff && loc.baseRev == null) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: "∅")) else emptyList()),
         // مقارنة ملفين: الأصل ملف آخر لا commit آخر
         compareRev = (loc as? Location.Diff)?.takeIf { !it.files }?.baseRev,
         branch = repo.branch,
+        files = filesDiff,
     )
     ScreenScaffold(
         title = baseName(path),

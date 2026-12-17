@@ -16,6 +16,8 @@ import io.github.ehabshweiki.repolens.core.ReadMark
 import io.github.ehabshweiki.repolens.core.SearchOptions
 import io.github.ehabshweiki.repolens.core.StateStore
 import io.github.ehabshweiki.repolens.core.TreeEntry
+import io.github.ehabshweiki.repolens.core.CompareSide
+import io.github.ehabshweiki.repolens.core.FileCompare
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -795,6 +797,32 @@ class DesktopModelTest {
         m.remove(id)
         assertEquals(emptyList<Any>(), m.notes)
         assertEquals(emptyList<Any>(), DesktopModel(base).notes)
+    }
+
+    @Test
+    fun theDescriptionOfTwoFilesFollowsTheOrderOfTwoVersions() {
+        val m = added()
+        val id = m.selectedId!!
+        val entry = m.selected!!
+        // P4.42: الدليل في رأس الفرع مقارنةً بأول نسخة من README
+        m.navigate(FileCompare.diff(CompareSide(id, "docs/guide.md"), CompareSide(id, "README.md", commits[0]), entry.branch)!!)
+        runBlocking { m.describeHere() }
+        val rows = m.details!!.rows
+        assertEquals(listOf("الملفان المقارَنان", "المستودع", "الملف القديم", "الملف الجديد", "المؤلف", "التاريخ", "رسالة الأحدث"), rows.map { it.first })
+        val map = rows.toMap()
+        assertEquals("README.md → guide.md  ·  #1 ${commits[0].take(7)} → #3 ${commits[2].take(7)}  ·  بينهما 1 commits", map["الملفان المقارَنان"])
+        assertEquals("README.md\n${commits[0].take(7)}  one", map["الملف القديم"])
+        assertEquals("docs/guide.md\n${commits[2].take(7)}  three", map["الملف الجديد"])
+        assertEquals("three", map["رسالة الأحدث"])
+        // جهة محلية: «محلي» في صفّها، والمؤلف والتاريخ والرسالة من الجهة الأخرى
+        File(RepoStorage.localDir(base, entry), "local.md").apply { parentFile.mkdirs() }.writeText("# محلي\n")
+        m.navigate(FileCompare.diff(CompareSide(id, "local.md", local = true), CompareSide(id, "README.md", commits[1]), entry.branch)!!)
+        runBlocking { m.describeHere() }
+        val local = m.details!!.rows
+        assertEquals(listOf("الملفان المقارَنان", "المستودع", "الملف القديم", "الملف الجديد", "المؤلف", "التاريخ", "الرسالة"), local.map { it.first })
+        assertEquals("README.md → local.md", local.toMap()["الملفان المقارَنان"])
+        assertEquals("local.md\nمحلي", local.toMap()["الملف الجديد"])
+        assertEquals("two", local.toMap()["الرسالة"])
     }
 
     @Test

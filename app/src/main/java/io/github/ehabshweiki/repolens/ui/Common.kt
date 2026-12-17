@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import io.github.ehabshweiki.repolens.R
 import io.github.ehabshweiki.repolens.core.EntryKind
 import io.github.ehabshweiki.repolens.core.FileKinds
+import io.github.ehabshweiki.repolens.core.FilesCompareInfo
+import io.github.ehabshweiki.repolens.core.Location
 
 /** التقدّم في سجلّ التبويب بعد الرجوع: تضعه الشاشة الرئيسية، فيظهر زره في شريط كل شاشة. */
 class Forward(val enabled: Boolean, val go: () -> Unit)
@@ -221,6 +223,9 @@ internal fun TitleDetails(title: String, subtitle: String?, details: List<Pair<S
  *   وعنوانها ([CompareInfo])، ثم مؤلف الأحدث ووقته ورسالته.
  * - نسخة واحدة: المستودع، ثم [rest]، ثم الـ commit بمعرّفه الطويل والقصير، ورقمه التراكمي على الفرع
  *   [branch]، ثم مؤلفه ووقته ورسالته.
+ * - مقارنة ملفين مختلفين [files] (P4.42)، بترتيب يقارب مقارنة نسختين: الملفان «قديم → جديد» ومعهما المدى
+ *   إن اختلفت نسختاهما، ثم المستودع، ثم الملف القديم بمساره ونسخته والجديد كذلك ([FilesCompareInfo])، ثم
+ *   مؤلف الأحدث ووقته ورسالته (أو الجهة غير المحلية وحدها).
  * تُقرأ من المستودع مرة لكل نسخة؛ قبل ذلك، أو بلا commit، يظهر المستودع و[rest] وحدهما.
  */
 @Composable
@@ -232,6 +237,7 @@ fun commitDetails(
     rest: List<Pair<String, String>> = emptyList(),
     compareRev: String? = null,
     branch: String? = null,
+    files: Location.Diff? = null,
 ): List<Pair<String, String>> {
     val repoLabel = stringResource(R.string.detail_repo)
     val commitLabel = stringResource(R.string.detail_commit)
@@ -243,6 +249,31 @@ fun commitDetails(
     val oldLabel = stringResource(R.string.detail_old)
     val newLabel = stringResource(R.string.detail_new)
     val newerMessageLabel = stringResource(R.string.detail_newer_message)
+    val date = { t: Long -> java.text.DateFormat.getDateTimeInstance().format(java.util.Date(t * 1000)) }
+    if (files != null) {
+        val localLabel = stringResource(R.string.local_short)
+        val read by produceState<FilesCompareInfo?>(null, repoId, files, branch) {
+            value = withContext(Dispatchers.IO) {
+                val git = vm.repos.get(repoId) ?: return@withContext null
+                runCatching { FilesCompareInfo.read(git, files, branch ?: "HEAD") }.getOrNull()
+            }
+        }
+        val fi = read ?: FilesCompareInfo.unread(files)
+        val cmp = fi.compare
+        val between = cmp?.between?.takeIf { it > 0 }?.let { stringResource(R.string.commits_between_short, it) }
+        val out = ArrayList<Pair<String, String>>()
+        out += stringResource(R.string.detail_files) to listOfNotNull(fi.names, cmp?.range, between).joinToString("  ·  ")
+        out += repoLabel to repoName
+        out += rest
+        out += stringResource(R.string.detail_old_file) to fi.baseLine(localLabel)
+        out += stringResource(R.string.detail_new_file) to fi.headLine(localLabel)
+        fi.newer?.let { n ->
+            out += authorLabel to n.authorName
+            out += dateLabel to date(n.time)
+            out += (if (fi.twoVersions) newerMessageLabel else messageLabel) to n.fullMessage.trim()
+        }
+        return out
+    }
     class Loaded(val info: CommitInfo?, val compare: CompareInfo?, val number: Pair<Int, Int>?)
     val loaded by produceState<Loaded?>(null, repoId, rev, compareRev, branch) {
         value = if (rev == null) null else withContext(Dispatchers.IO) {
@@ -259,7 +290,6 @@ fun commitDetails(
     val l = loaded ?: return head + rest
     val c = l.info ?: return head + rest
     val out = ArrayList<Pair<String, String>>()
-    val date = { t: Long -> java.text.DateFormat.getDateTimeInstance().format(java.util.Date(t * 1000)) }
     val cmp = l.compare
     if (cmp != null) {
         val between = cmp.between?.takeIf { it > 0 }?.let { stringResource(R.string.commits_between_short, it) }
