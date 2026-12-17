@@ -1238,3 +1238,12 @@ On a phone with 0.3.3 and on Windows with 0.3.3's MSI ([report](reports/2026-12-
 | MT-603 | With 0.3.3 installed and signed in to GitHub, install the new APK | Android offers *Update*, not a new app; the repositories, notes, comments and read marks are there; Settings -> *Accounts* shows the GitHub account, and a private repository updates without a new sign-in | not run |
 | MT-604 | Look at an account signed in with *Sign in with GitHub* | No *This classic token has no "repo" scope* line; a pasted classic token without *repo* still shows it | not run |
 | MT-605 | On Windows with 0.3.3's data in `%LOCALAPPDATA%\\DocsRtlReader`, install the new MSI and start it | The repositories, notes and the GitHub account are there; `DocsRtlReader` is gone and `RepoLensRTL` holds the data | not run |
+
+## What changed only where it does not show (P4.45)
+
+On a phone and on Windows ([report](reports/2026-12-17-p4.45.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-606 | Open the commit *records: the repository is now repo-lens-rtl* (`7973cc1`) and open `docs/releases/0.3.3.md` from its changes | No colour, dot or stop on the paragraphs whose links changed; the line *Nothing shown changed: only link addresses or line breaks did*; a tap on a link opens `repo-lens-rtl` | not run |
+| MT-607 | In the same commit open `CHANGELOG.md` | The added *Records* section is marked as added; nothing else | not run |

@@ -30,7 +30,7 @@ object ViewerRequests {
 
     /** مفاتيح النصوص التي يضعها العارض في الصفحة؛ كل منصة تملؤها من نصوصها. */
     val LABEL_KEYS = listOf(
-        "frontMatter", "binary", "fileAdded", "fileDeleted", "missing", "folded",
+        "frontMatter", "binary", "fileAdded", "fileDeleted", "unseenOnly", "missing", "folded",
         "colNarrower", "colWider", "colAuto", "colAutoHint", "tableReset", "done", "diagramError",
         "chartError", "chartTouch",
     )

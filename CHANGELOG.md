@@ -6,6 +6,12 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.45 What changed only where it does not show is not marked
+
+- **A comparison marks only what shows**: a paragraph, list item or block whose link addresses changed,
+  whose lines were wrapped again, or whose emphasis mark changed, is drawn as unchanged, with no colour,
+  dot or stop. A file with only such changes says so in one line. Both apps.
+
 ### P4.44 The update keeps the app and its data
 
 - **The next APK updates 0.3.3 in place**: Android's application id and the sideload key are those of

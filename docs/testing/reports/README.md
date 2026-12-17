@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-17 | P4.44 | 131 pass (no change) | 246 pass (2 new); desktop 73 pass (1 new) | not run (the emulator was not used) | MT-603 - MT-605 **not run** | [P4.44](2026-12-17-p4.44.md) |
+| this commit | 2026-12-17 | P4.45 | 135 pass (4 new) | 246 pass; desktop 73 pass | not run (the emulator was not used) | MT-606 - MT-607 **not run** | [P4.45](2026-12-17-p4.45.md) |
+| `9a72121` | 2026-12-17 | P4.44 | 131 pass (no change) | 246 pass (2 new); desktop 73 pass (1 new) | not run (the emulator was not used) | MT-603 - MT-605 **not run** | [P4.44](2026-12-17-p4.44.md) |
 | `5ad6681` | 2026-12-17 | P4.43 | 131 pass (no change) | 244 pass (11 new); desktop 72 pass (7 new) | not run (the emulator was not used) | MT-589 - MT-602 **not run** | [P4.43](2026-12-17-p4.43.md) |
 | `a6e9391` | 2026-12-17 | P4.42 | 131 pass (no change) | 233 pass (4 new); desktop 65 pass (1 new) | not run (the emulator was not used) | MT-587 - MT-588 **not run** | [P4.42](2026-12-17-p4.42.md) |
 | `24b4c68` | 2026-12-17 | P4.41 | 131 pass (no change) | 229 pass (no change); desktop 64 pass (2 changed) | not run (the emulator was not used) | MT-585 - MT-586 **not run** | [P4.41](2026-12-17-p4.41.md) |

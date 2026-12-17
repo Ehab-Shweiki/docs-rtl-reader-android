@@ -300,7 +300,15 @@ async function render(req: OpenRequest, el: HTMLElement = content, layout: DiffL
     if (split) content.classList.add('sbs-mode');
     // ملف محذوف: تظهر نسخته القديمة كلها محذوفة، وصوره تُحمَّل من تلك النسخة
     const deleted = text === undefined;
-    const banner = deleted ? noticeHtml('fileDeleted', 'File deleted') : base === undefined ? noticeHtml('fileAdded', 'New file') : '';
+    // تغيّر المصدر ولم يتغيّر ما يُرى (عنوان رابط، التفاف أسطر): لا علامة، وسطر يقول لماذا (P4.46)
+    const unseenOnly = !!stats.unseen && !stats.added && !stats.removed && !stats.modified;
+    const banner = deleted
+      ? noticeHtml('fileDeleted', 'File deleted')
+      : base === undefined
+        ? noticeHtml('fileAdded', 'New file')
+        : unseenOnly
+          ? noticeHtml('unseenOnly', 'Nothing shown changed: only link addresses or line breaks did')
+          : '';
     mount(banner + html, deleted ? req.baseRev! : req.rev, deleted ? req.basePath ?? req.path : req.path, content);
     return { dir, dirSource, stats, layout };
   }

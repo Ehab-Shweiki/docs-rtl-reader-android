@@ -37,6 +37,7 @@ object ViewerRequests {
         put("binary", context.getString(R.string.label_binary))
         put("fileAdded", context.getString(R.string.label_file_added))
         put("fileDeleted", context.getString(R.string.label_file_deleted))
+        put("unseenOnly", context.getString(R.string.label_unseen_only))
         put("missing", context.getString(R.string.label_missing))
         put("folded", context.getString(R.string.label_folded, "{n}"))
         put("colNarrower", context.getString(R.string.label_col_narrower))

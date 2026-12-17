@@ -224,6 +224,7 @@
     <string name="label_binary">ملف ثنائي لا يمكن عرضه.</string>
     <string name="label_file_added">ملف جديد</string>
     <string name="label_file_deleted">حُذف هذا الملف</string>
+    <string name="label_unseen_only">لم يتغيّر شيء مما يظهر: تغيّرت عناوين روابط أو مواضع انكسار الأسطر فقط</string>
     <string name="label_missing">الملف غير موجود في هذه النسخة.</string>
     <string name="label_folded">%1$s سطراً دون تغيير</string>
     <string name="label_col_narrower">أضيق</string>

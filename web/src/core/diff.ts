@@ -23,6 +23,8 @@ export interface DiffStats {
   added: number;
   removed: number;
   modified: number;
+  /** كتل تغيّر مصدرها ولم يتغيّر ما يُرى منها (رابط تغيّر عنوانه، أو التفاف أسطر): لا تُعلَّم (P4.46) */
+  unseen?: number;
 }
 
 export type Granularity = 'word' | 'block';
@@ -605,6 +607,28 @@ function alignRun(o: Side, n: Side, rs: number[], as: number[], inPlace: boolean
   return steps;
 }
 
+/**
+ * ما يراه القارئ من نص Markdown: HTML بلا عناوين روابطه ولا أرقام أسطره ومعرّفاته، والمسافات مضغوطة. نصّان
+ * لهما الشكل نفسه تغيّر فيهما ما لا يُرى: عنوان رابط، أو التفاف سطر، أو علامة تنسيق بأخرى تعطي الشيء نفسه (P4.46).
+ */
+export function lookOf(md: MarkdownIt, src: string, env: RenderEnv, refs?: RenderEnv['references']): string {
+  return md
+    .render(src, { ...env, references: { ...(refs || env.references || {}) }, noLines: true })
+    .replace(/\s(?:href|id|data-[\w-]+)="[^"]*"/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/>\s+</g, '><')
+    .trim();
+}
+
+/** زوج معدَّل لا يتغيّر ما يُرى منه يصير «لم يتغيّر»، ويُعدّ في stats.unseen. */
+function seen(steps: Step[], same: (r: number, a: number) => boolean, stats?: DiffStats): Step[] {
+  return steps.map((s) => {
+    if (s.kind !== 'pair' || !same(s.r, s.a)) return s;
+    if (stats) stats.unseen = (stats.unseen ?? 0) + 1;
+    return { kind: 'eq', r: s.r, a: s.a };
+  });
+}
+
 /** يقارن تسلسلين: المتطابق تماماً يبقى، وكل سلسلة تغييرات بينهما تُرتَّب بـ alignRun. */
 export function alignSteps(o: Side, n: Side, inPlace: boolean): Step[] {
   const steps: Step[] = [];
@@ -831,7 +855,9 @@ function mergeList(md: MarkdownIt, op: ListParts, np: ListParts, env: RenderEnv,
     out.items.set(base, { kind, num: own.ordered ? num : undefined });
     body.items.forEach((v, k) => out.items.set(base + k, v));
   };
-  for (const s of alignSteps(itemSide(op.items), itemSide(np.items), false)) {
+  const itemLook = (i: ListItem) => lookOf(md, i.box + i.body.join('\n'), env);
+  const sameItem = (r: number, a: number) => itemLook(op.items[r]) === itemLook(np.items[a]);
+  for (const s of seen(alignSteps(itemSide(op.items), itemSide(np.items), false), sameItem)) {
     const oi = s.kind === 'added' ? undefined : op.items[s.r];
     const ni = s.kind === 'removed' ? undefined : np.items[s.a];
     const oNum = s.kind === 'added' ? 0 : op.first + s.r;
@@ -909,7 +935,8 @@ function mergeBody(
   };
   let endO = 0;
   let endN = 0;
-  for (const s of alignSteps(blockSide(ob), blockSide(nb), true)) {
+  const sameBlock = (r: number, a: number) => lookOf(md, ob[r].src, env) === lookOf(md, nb[a].src, env);
+  for (const s of seen(alignSteps(blockSide(ob), blockSide(nb), true), sameBlock)) {
     const o = s.kind === 'added' ? undefined : ob[s.r];
     const n = s.kind === 'removed' ? undefined : nb[s.a];
     const gapO = o ? o.start - endO : 0;
@@ -1146,8 +1173,10 @@ function renderUnified(md: MarkdownIt, oldText: string, newText: string, env: Re
     );
   };
 
-  // كل كتلة معدَّلة تُزاوَج بأشبه كتلة من نوعها في الجهة الأخرى، لا بالتالية في الترتيب
-  for (const s of alignSteps(blockSide(oldBlocks), blockSide(newBlocks), true)) {
+  // كل كتلة معدَّلة تُزاوَج بأشبه كتلة من نوعها في الجهة الأخرى، لا بالتالية في الترتيب؛ وما لم يتغيّر شكله لا يُعلَّم
+  const same = (r: number, a: number) =>
+    lookOf(md, oldBlocks[r].src, env, oldEnv.references) === lookOf(md, newBlocks[a].src, env, newEnv.references);
+  for (const s of seen(alignSteps(blockSide(oldBlocks), blockSide(newBlocks), true), same, stats)) {
     if (s.kind === 'eq') out.push(renderBlock(newBlocks[s.a], newEnv.references));
     else if (s.kind === 'pair') emitModified(oldBlocks[s.r], newBlocks[s.a]);
     else if (s.kind === 'added') emitAdded(newBlocks[s.a]);
@@ -1312,7 +1341,9 @@ function renderSplit(md: MarkdownIt, oldText: string, newText: string, env: Rend
     out.push(row('modified', oldHtml(o), newHtml(n), n.start));
   };
 
-  for (const s of alignSteps(blockSide(oldBlocks), blockSide(newBlocks), true)) {
+  const same = (r: number, a: number) =>
+    lookOf(md, oldBlocks[r].src, env, oldEnv.references) === lookOf(md, newBlocks[a].src, env, newEnv.references);
+  for (const s of seen(alignSteps(blockSide(oldBlocks), blockSide(newBlocks), true), same, stats)) {
     if (s.kind === 'eq') out.push(row('eq', oldHtml(oldBlocks[s.r]), newHtml(newBlocks[s.a])));
     else if (s.kind === 'pair') modified(oldBlocks[s.r], newBlocks[s.a]);
     else if (s.kind === 'added') {

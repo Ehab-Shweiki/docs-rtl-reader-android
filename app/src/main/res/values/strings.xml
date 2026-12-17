@@ -224,6 +224,7 @@
     <string name="label_binary">Binary file — cannot be displayed.</string>
     <string name="label_file_added">New file</string>
     <string name="label_file_deleted">This file was deleted</string>
+    <string name="label_unseen_only">Nothing shown changed: only link addresses or line breaks did</string>
     <string name="label_missing">The file does not exist in this version.</string>
     <string name="label_folded">%1$s unchanged lines</string>
     <string name="label_col_narrower">Narrower</string>

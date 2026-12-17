@@ -22,6 +22,7 @@ object DesktopRequests {
         put("binary", "ملف ثنائي لا يمكن عرضه.")
         put("fileAdded", "ملف جديد")
         put("fileDeleted", "حُذف هذا الملف")
+        put("unseenOnly", "لم يتغيّر شيء مما يظهر: تغيّرت عناوين روابط أو مواضع انكسار الأسطر فقط")
         put("missing", "الملف غير موجود في هذه النسخة.")
         put("folded", "{n} سطراً دون تغيير")
         put("colNarrower", "أضيق")
