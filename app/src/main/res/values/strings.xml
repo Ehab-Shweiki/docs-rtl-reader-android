@@ -506,4 +506,7 @@
     <string name="use_account">Use it</string>
     <string name="site_not_found">Nothing answered at this address: check the server address.</string>
     <string name="account_out_label">Signed out</string>
+    <string name="group_by_account">Group by account</string>
+    <string name="group_no_account">Without an account</string>
+    <string name="share_repo">Share repository link</string>
 </resources>

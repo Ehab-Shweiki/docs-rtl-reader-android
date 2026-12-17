@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.46 Repositories by account, and their link shared
+
+- **Repositories by account**: grouped by their account by default, with a coloured line and the
+  account's name between groups, the chosen order inside each and the groups in the same order. *Group
+  by account*, first in the sort menu, turns it off. Both apps.
+- **Share repository link** beside *Open on …*: the share sheet on the phone; copy, copy as Markdown or
+  mail on Windows.
+
 ### P4.45 What changed only where it does not show is not marked
 
 - **A comparison marks only what shows**: a paragraph, list item or block whose link addresses changed,

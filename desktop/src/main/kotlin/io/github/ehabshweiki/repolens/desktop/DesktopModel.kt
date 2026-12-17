@@ -225,6 +225,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     /** المستودع الذي تُعرض نافذة اختيار حسابه الآن، أو null. */
     var accountFor by mutableStateOf<String?>(null)
 
+    /** المستودع الذي تُعرض نافذة مشاركة رابطه الآن، أو null (P4.46). */
+    var shareFor by mutableStateOf<String?>(null)
+
     /**
      * طلب إلى موقع [account] برمزه: رمز رُفض قبل موعده يُجدَّد (دخول تطبيق GitHub) ويُعاد الطلب مرة. null إن لم
      * يكن له رمز. لا يُستدعى من خيط الواجهة. رمز رُفض نهائياً يُخرج هذا الحساب وحده، كما في أندرويد.
@@ -671,6 +674,20 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     fun reposIn(folder: String): List<RepoEntry> =
         RepoFolders.list(state, folder, state.settings.repoSort, state.settings.repoSortAscending).repos
+
+    /** [repos] مجموعةً بحسابها إن كان الجمع مختاراً، وإلا مجموعة واحدة (P4.46)، كما في أندرويد. */
+    fun repoGroups(repos: List<RepoEntry>): List<io.github.ehabshweiki.repolens.core.RepoGroup> {
+        val s = state.settings
+        return if (s.groupByAccount) io.github.ehabshweiki.repolens.core.RepoGroups.of(repos, state.accounts, s.repoSort, s.repoSortAscending)
+        else listOf(io.github.ehabshweiki.repolens.core.RepoGroup(null, repos))
+    }
+
+    fun toggleGroupByAccount() {
+        updateSettings { it.copy(groupByAccount = !it.groupByAccount) }
+    }
+
+    /** رابط المستودع للمشاركة: صفحته على موقعه، أو رابط استنساخه بلا اسم مستخدم (P4.46). */
+    fun shareLink(entry: RepoEntry): String = io.github.ehabshweiki.repolens.core.RepoGroups.shareLink(entry, github.site(entry))
 
     /** اختيار الترتيب نفسه مرة أخرى يعكس اتجاهه، واختيار غيره يبدأ باتجاهه المعتاد، كما في أندرويد. */
     fun sortRepos(sort: RepoSort) {
@@ -1717,6 +1734,17 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) Desktop.getDesktop().open(file)
             else message = "تعذّر فتح ${file.path}"
         }.onFailure { message = "تعذّر فتح ${file.path}" }
+    }
+
+    /** يفتح رسالة جديدة في برنامج البريد بعنوان [subject] ونصّ [body] (P4.46)؛ وإن تعذّر نُسخ النص. */
+    fun mail(subject: String, body: String) {
+        fun enc(t: String) = java.net.URLEncoder.encode(t, Charsets.UTF_8).replace("+", "%20")
+        runCatching {
+            Desktop.getDesktop().mail(URI("mailto:?subject=${enc(subject)}&body=${enc(body)}"))
+        }.onFailure {
+            copy(body)
+            message = "تعذّر فتح برنامج البريد: نُسخ الرابط"
+        }
     }
 
     fun browse(url: String) {

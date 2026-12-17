@@ -162,7 +162,8 @@ fun repoMenu(
     if (current != null) add(ContextMenuItem("إخراج من «${current.name}»") { model.moveToFolder(entry.id, null) })
     add(ContextMenuItem("نقل إلى مجلد جديد…", onNewFolder))
     model.github.repoUrl(entry)?.let { url -> add(ContextMenuItem("فتح على ${model.github.site(entry)?.name}") { model.browse(url) }) }
-    add(ContextMenuItem("نسخ رابط المستودع") { copy(entry.url) })
+    add(ContextMenuItem("مشاركة رابط المستودع…") { model.shareFor = entry.id })
+    add(ContextMenuItem("نسخ رابط المستودع") { copy(model.shareLink(entry)) })
     // الحساب الذي يُستنسخ به ويُحدَّث وتُرسل به تعليقاته (P4.43)
     val account = io.github.ehabshweiki.repolens.core.AccountBinding.of(model.state.accounts, entry)
     add(ContextMenuItem("الحساب: " + (account?.let(::accountText) ?: "بلا حساب") + "…") { model.accountFor = entry.id })

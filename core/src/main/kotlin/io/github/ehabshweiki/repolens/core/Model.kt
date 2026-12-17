@@ -318,6 +318,8 @@ data class ViewSettings(
     /** ترتيب المستودعات في الصفحة الرئيسية، واتجاهه (تصاعدي بمفتاح الترتيب نفسه). */
     val repoSort: RepoSort = RepoSort.ADDED,
     val repoSortAscending: Boolean = true,
+    /** المستودعات مجموعةً بحسابها، تفصل بين الحسابات خطوط ملوّنة ([RepoGroups]، P4.46). */
+    val groupByAccount: Boolean = true,
     /** ملاءمة الجداول العريضة: عرض الشاشة، أو العرض مضروباً في tableFactor، أو بلا ملاءمة (تمرير أفقي). */
     val tableFit: TableFit = TableFit.SCREEN,
     val tableFactor: Float = 1.5f,

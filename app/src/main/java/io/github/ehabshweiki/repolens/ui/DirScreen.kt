@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.NewReleases
@@ -368,6 +369,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 // المجلد المفتوح بنسخته، لا صفحة المستودع وحدها (P4.28)، على موقع المستودع وباسمه (P4.33)
                 site = vm.site(repo)?.name,
                 onWeb = { vm.openOnWeb(repo, loc) },
+                onShare = { shareLink(context, io.github.ehabshweiki.repolens.core.RepoGroups.shareLink(repo, vm.site(repo)), repo.name) },
             )
         },
     ) {
@@ -845,6 +847,8 @@ private fun RepoMenu(
     /** اسم موقع المستودع على الزر («فتح على GitLab»)، أو null لمستودع بلا موقع. */
     site: String? = null,
     onWeb: () -> Unit = {},
+    /** مشاركة رابط المستودع بجانب «فتح على …» (P4.46). */
+    onShare: () -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -869,7 +873,12 @@ private fun RepoMenu(
                     onClick = { open = false; onWeb() },
                 )
             }
-            if (github != null || site != null) HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.share_repo)) },
+                leadingIcon = { Icon(Icons.Filled.Share, null) },
+                onClick = { open = false; onShare() },
+            )
+            HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(stringResource(if (treeShown) R.string.hide_files_tree else R.string.show_files_tree)) },
                 leadingIcon = { Icon(Icons.Outlined.AccountTree, null) },

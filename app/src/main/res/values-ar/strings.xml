@@ -506,4 +506,7 @@
     <string name="use_account">استعمله</string>
     <string name="site_not_found">لم يجب شيء على هذا العنوان: تحقّق من عنوان الخادم.</string>
     <string name="account_out_label">خارج</string>
+    <string name="group_by_account">جمع بحسب الحساب</string>
+    <string name="group_no_account">بلا حساب</string>
+    <string name="share_repo">مشاركة رابط المستودع</string>
 </resources>

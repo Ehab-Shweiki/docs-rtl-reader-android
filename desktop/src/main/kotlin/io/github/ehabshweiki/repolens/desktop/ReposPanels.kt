@@ -99,6 +99,13 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
             IconButton(onClick = { sortOpen = true }) {
                 Icon(Icons.AutoMirrored.Filled.Sort, "ترتيب المستودعات")
                 DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                    // أولاً: جمع المستودعات بحسابها (P4.46)، ثم الترتيبات
+                    DropdownMenuItem(
+                        text = { Text("جمع بحسب الحساب") },
+                        leadingIcon = { Checkbox(checked = settings.groupByAccount, onCheckedChange = null) },
+                        onClick = { model.toggleGroupByAccount(); sortOpen = false },
+                    )
+                    HorizontalDividerSmall()
                     SORT_CHOICES.forEach { (sort, label) ->
                         val current = settings.repoSort == sort
                         DropdownMenuItem(
@@ -192,13 +199,22 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                             )
                         }
                     }
-                    items(inside, key = { it.id }) { r ->
-                        RepoRow(model, r, indent = true, onBranch = { branchFor = r }, onNewFolder = { ask = NameAsk.NewFolder(r.id) })
+                    val groups = model.repoGroups(inside)
+                    groups.forEach { g ->
+                        if (groups.size > 1) item(key = "account:" + f.folder.id + ":" + (g.account?.id ?: "-")) { AccountHeader(g.account, indent = true) }
+                        items(g.repos, key = { it.id }) { r ->
+                            RepoRow(model, r, indent = true, onBranch = { branchFor = r }, onNewFolder = { ask = NameAsk.NewFolder(r.id) })
+                        }
                     }
                 }
             }
-            items(list.repos, key = { it.id }) { r ->
-                RepoRow(model, r, indent = false, onBranch = { branchFor = r }, onNewFolder = { ask = NameAsk.NewFolder(r.id) })
+            // المستودعات خارج المجلدات، مجموعةً بحسابها وبين الحسابات خط ملوّن باسم الحساب (P4.46)
+            val groups = model.repoGroups(list.repos)
+            groups.forEach { g ->
+                if (groups.size > 1) item(key = "account:" + (g.account?.id ?: "-")) { AccountHeader(g.account, indent = false) }
+                items(g.repos, key = { it.id }) { r ->
+                    RepoRow(model, r, indent = false, onBranch = { branchFor = r }, onNewFolder = { ask = NameAsk.NewFolder(r.id) })
+                }
             }
         }
     }
@@ -226,6 +242,52 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
 
 @Composable
 private fun HorizontalDividerSmall() = androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+/** فاصل بين حسابين في قائمة المستودعات (P4.46): اسم الحساب وخط بلون غير لون القائمة. */
+@Composable
+private fun AccountHeader(account: HostAccount?, indent: Boolean) {
+    val color = MaterialTheme.colorScheme.tertiary
+    Row(
+        Modifier.fillMaxWidth().padding(start = if (indent) 34.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            account?.let(::accountText) ?: "بلا حساب",
+            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content),
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), thickness = 2.dp, color = color)
+    }
+}
+
+/**
+ * مشاركة رابط المستودع (P4.46): صفحته على موقعه (أو رابط استنساخه)، تُنسخ كما هي أو رابطاً بصيغة Markdown، أو
+ * تُرسل ببرنامج البريد.
+ */
+@Composable
+fun ShareRepoDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> Unit) {
+    val link = model.shareLink(entry)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("مشاركة رابط «${entry.name}»") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(link, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { copy(link); model.message = "نُسخ الرابط"; onClose() }) { Text("نسخ الرابط") }
+                    TextButton(onClick = { copy("[${entry.name}]($link)"); model.message = "نُسخ الرابط بصيغة Markdown"; onClose() }) { Text("نسخ بصيغة Markdown") }
+                    TextButton(onClick = { model.mail(entry.name, link); onClose() }) { Text("إرسال بالبريد") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق") } },
+    )
+}
 
 /** سطر مستودع: اسمه وفرعه، و«جديد» إن جاءه في الخلفية ما لم يُفتح؛ والمختار بزرَّي التحديث والحذف. */
 @Composable

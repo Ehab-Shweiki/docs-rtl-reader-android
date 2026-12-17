@@ -428,6 +428,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             model.accountFor?.let { id -> model.state.repo(id) }?.let { entry ->
                 RepoAccountDialog(model, entry, onAddAccount = { accountOpen = true }) { model.accountFor = null }
             }
+            model.shareFor?.let { id -> model.state.repo(id) }?.let { entry -> ShareRepoDialog(model, entry) { model.shareFor = null } }
             if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
             model.progress?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth())

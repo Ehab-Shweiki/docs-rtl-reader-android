@@ -1552,6 +1552,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** اختيار ترتيب المستودعات: اختيار الترتيب القائم يعكس اتجاهه، واختيار غيره يبدأ باتجاهه الطبيعي. */
+    /** يجمع المستودعات بحسابها أو يلغي جمعها (P4.46). */
+    fun toggleGroupByAccount() = updateSettings { it.copy(groupByAccount = !it.groupByAccount) }
+
     fun chooseRepoSort(sort: RepoSort) = updateSettings {
         if (it.repoSort == sort) it.copy(repoSortAscending = !it.repoSortAscending)
         else it.copy(repoSort = sort, repoSortAscending = RepoSorting.defaultAscending(sort))

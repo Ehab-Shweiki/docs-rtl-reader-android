@@ -27,7 +27,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.History
@@ -49,6 +51,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -73,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +95,8 @@ import io.github.ehabshweiki.repolens.core.FolderSummary
 import io.github.ehabshweiki.repolens.core.RepoEntry
 import io.github.ehabshweiki.repolens.core.RepoFolder
 import io.github.ehabshweiki.repolens.core.RepoFolders
+import io.github.ehabshweiki.repolens.core.RepoGroup
+import io.github.ehabshweiki.repolens.core.RepoGroups
 import io.github.ehabshweiki.repolens.core.RepoSort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,6 +125,13 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
     val list = remember(env.state.repos, env.state.folders, folder, settings.repoSort, settings.repoSortAscending) {
         RepoFolders.list(env.state, folder?.id, settings.repoSort, settings.repoSortAscending)
     }
+    // المستودعات مجموعةً بحسابها (P4.46)، وبين الحسابات خط ملوّن باسم الحساب ما دام هناك أكثر من مجموعة
+    val groups = remember(list.repos, env.state.accounts, settings.groupByAccount, settings.repoSort, settings.repoSortAscending) {
+        if (settings.groupByAccount) RepoGroups.of(list.repos, env.state.accounts, settings.repoSort, settings.repoSortAscending)
+        else listOf(RepoGroup(null, list.repos))
+    }
+    val headers = settings.groupByAccount && groups.size > 1
+    val context = LocalContext.current
 
     ScreenScaffold(
         title = folder?.name ?: stringResource(R.string.app_name),
@@ -128,7 +142,9 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
         busy = ops.values.any { it.kind == OpKind.FETCH },
         actions = {
             // الفرز بلا معنى لعنصر واحد
-            if (list.folders.size + list.repos.size > 1) RepoSortButton(settings.repoSort, settings.repoSortAscending, vm::chooseRepoSort)
+            if (list.folders.size + list.repos.size > 1) {
+                RepoSortButton(settings.repoSort, settings.repoSortAscending, vm::chooseRepoSort, settings.groupByAccount, vm::toggleGroupByAccount)
+            }
             if (folder == null) {
                 IconButton(onClick = { newFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, stringResource(R.string.new_folder)) }
                 if (env.state.repos.isNotEmpty()) {
@@ -180,7 +196,14 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
                         onRemove = { removeFor = f.folder },
                     )
                 }
-                items(list.repos, key = { it.id }) { repo ->
+                groups.forEach { group ->
+                if (headers) {
+                    item(key = "account:" + (group.account?.id ?: "-")) {
+                        AccountDivider(group.account?.label ?: stringResource(R.string.group_no_account))
+                    }
+                }
+                items(group.repos, key = { it.id }) { repo ->
+                    val site = vm.site(repo)
                     RepoCard(
                         repo = repo,
                         op = ops[repo.id],
@@ -198,7 +221,11 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
                         onShowUpdate = {
                             repo.lastUpdate?.let { u -> vm.navigate(Location.Changes(repo.id, u.fromRev, u.toRev, repo.name)) }
                         },
+                        site = site?.name,
+                        onWeb = { vm.openOnWeb(repo, Location.Dir(repo.id)) },
+                        onShare = { shareLink(context, RepoGroups.shareLink(repo, site), repo.name) },
                     )
+                }
                 }
             }
         }
@@ -262,13 +289,22 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
     }
 }
 
-/** زر الفرز: قائمة بالترتيبات الثلاثة؛ اختيار القائم منها يعكس اتجاهه، والسهم يبيّن الاتجاه الحالي. */
+/**
+ * زر الفرز: أولاً «جمع بحسب الحساب» بعلامة اختيار (P4.46)، ثم الترتيبات الثلاثة؛ اختيار القائم منها يعكس اتجاهه،
+ * والسهم يبيّن الاتجاه الحالي.
+ */
 @Composable
-private fun RepoSortButton(sort: RepoSort, ascending: Boolean, onChoose: (RepoSort) -> Unit) {
+private fun RepoSortButton(sort: RepoSort, ascending: Boolean, onChoose: (RepoSort) -> Unit, grouped: Boolean, onGroup: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort_repos)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.group_by_account)) },
+                leadingIcon = { Checkbox(checked = grouped, onCheckedChange = null) },
+                onClick = { open = false; onGroup() },
+            )
+            HorizontalDivider()
             listOf(
                 RepoSort.ADDED to R.string.sort_added,
                 RepoSort.OPENED to R.string.sort_opened,
@@ -292,6 +328,23 @@ private fun RepoSortButton(sort: RepoSort, ascending: Boolean, onChoose: (RepoSo
     }
 }
 
+/** فاصل بين حسابين في قائمة المستودعات (P4.46): اسم الحساب وخط بلون غير لون البطاقات. */
+@Composable
+private fun AccountDivider(label: String) {
+    val color = MaterialTheme.colorScheme.tertiary
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(8.dp))
+        HorizontalDivider(Modifier.weight(1f), thickness = 2.dp, color = color)
+    }
+}
+
 @Composable
 private fun RepoCard(
     repo: RepoEntry,
@@ -308,6 +361,10 @@ private fun RepoCard(
     onAccount: () -> Unit,
     onShowUpdate: () -> Unit,
     showCounts: Boolean,
+    /** اسم موقع المستودع لـ«فتح على …»، أو null لمستودع بلا موقع. */
+    site: String?,
+    onWeb: () -> Unit,
+    onShare: () -> Unit,
 ) {
     val cloning = op?.kind == OpKind.CLONE
     var menu by remember { mutableStateOf(false) }
@@ -330,6 +387,11 @@ private fun RepoCard(
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.open_in_new_tab)) }, onClick = { menu = false; onOpenNewTab() })
+                            if (site != null) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.open_on_site, site)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { menu = false; onWeb() })
+                            }
+                            DropdownMenuItem(text = { Text(stringResource(R.string.share_repo)) }, leadingIcon = { Icon(Icons.Filled.Share, null) }, onClick = { menu = false; onShare() })
+                            HorizontalDivider()
                             DropdownMenuItem(text = { Text(stringResource(R.string.commits)) }, leadingIcon = { Icon(Icons.Filled.History, null) }, onClick = { menu = false; onLog() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.switch_branch)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallSplit, null) }, onClick = { menu = false; onBranch() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) }, onClick = { menu = false; onMove() })

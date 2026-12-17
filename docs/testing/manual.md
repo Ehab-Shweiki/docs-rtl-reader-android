@@ -1247,3 +1247,14 @@ On a phone and on Windows ([report](reports/2026-12-17-p4.45.md)).
 | --- | --- | --- | --- |
 | MT-606 | Open the commit *records: the repository is now repo-lens-rtl* (`7973cc1`) and open `docs/releases/0.3.3.md` from its changes | No colour, dot or stop on the paragraphs whose links changed; the line *Nothing shown changed: only link addresses or line breaks did*; a tap on a link opens `repo-lens-rtl` | not run |
 | MT-607 | In the same commit open `CHANGELOG.md` | The added *Records* section is marked as added; nothing else | not run |
+
+## Repositories by account, and their link shared (P4.46)
+
+On a phone and on Windows, with two accounts or more and a public repository ([report](reports/2026-12-17-p4.46.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-608 | Open the home screen (the sidebar on Windows) | The repositories of each account together under a coloured line with its name; *Without an account* last | not run |
+| MT-609 | Choose each order, twice | Inside each group the chosen order; the groups by account name, by when the account was added, or by the repository opened last; the arrow turns them all | not run |
+| MT-610 | Untick *Group by account*, the first item of the sort menu | One list with no lines, in the chosen order; tick it again and the groups come back | not run |
+| MT-611 | From a repository's menu choose *Share repository link* (on Windows: each button of its window) | The share sheet with the repository's page on its site; on Windows the link copied, copied as `[name](link)`, or a new mail with it | not run |
