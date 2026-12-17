@@ -31,7 +31,8 @@ What still keeps a former name, and why:
 - **The GitHub App** (`githubAppSlug=docs-rtl-reader`). It is registered on GitHub by the owner. If
   the owner renames it there, its slug changes, and the new slug goes in `gradle.properties`.
 - **The repository's name** (`docs-rtl-reader-android`). Renaming it is the owner's act on GitHub;
-  GitHub then redirects the old address.
+  GitHub then redirects the old address. Done on 2026-12-17: the repository is `repo-lens-rtl`, and the
+  links to it in the release notes and a report point to the new address.
 - **The records** (reports, the logs, earlier ADRs and release notes) say what was true when they were
   written.
 
