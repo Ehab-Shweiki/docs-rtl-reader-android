@@ -227,14 +227,21 @@ class DesktopComments(private val model: DesktopModel) {
         return entry.remote != null && GitCredentials.forUrl(entry.url, "-", model.endpoints) != null
     }
 
+    /** للمستودع [repoId] حساب على GitHub يُرسل به (P4.43). */
+    fun hasAccount(repoId: String): Boolean = model.gitHubAccountOf(model.state.repo(repoId)) != null
+
     /**
      * يضع التعليقات في الطابور ويبدأ به. [asIssue] يرسلها Issue مهما كان موضعها، و null يُبقي لكل تعليق
-     * ما اختير له من قبل (لـ «إرسال الكل»). null إن لم يكن دخول.
+     * ما اختير له من قبل (لـ «إرسال الكل»). كل تعليق يُرسل بحساب مستودعه على GitHub وحده؛ تعليقات مستودع بلا
+     * حساب تبقى في الطابور حتى يُختار له. null إن لم يكن لأيٍّ منها حساب.
      */
     fun send(ids: Collection<String>, asIssue: Boolean? = false): Job? {
-        if (model.state.account == null) {
-            model.message = "إرسال التعليقات يحتاج الدخول إلى GitHub (زر الحساب في الأعلى). التعليقات باقية على هذا الجهاز."
-            return null
+        val repos = all.filter { it.id in ids }.map { it.repoId }.distinct()
+        val orphan = repos.firstOrNull { !hasAccount(it) }
+        if (orphan != null) {
+            val name = model.state.repo(orphan)?.name.orEmpty()
+            model.say("لا حساب GitHub لـ $name: يُختار له حساب لإرسال تعليقاته. التعليقات باقية على هذا الجهاز.", "الحساب…") { model.accountFor = orphan }
+            if (repos.none(::hasAccount)) return null
         }
         change { CommentQueue.enqueue(it, ids, asIssue, ::canSend) }
         return flush()
@@ -250,9 +257,18 @@ class DesktopComments(private val model: DesktopModel) {
         }
     }
 
-    /** بعد الدخول أو التحديث: ما بقي في الطابور يُرسل. */
+    /** بعد إضافة حساب أو تحديث: ما بقي في الطابور ولمستودعه حساب يُرسل. */
     fun resume() {
-        if (model.state.account != null && all.any { it.queued && !it.isSent }) flush()
+        if (all.any { it.queued && !it.isSent && hasAccount(it.repoId) }) flush()
+    }
+
+    /** تغيّر حساب المستودع [repoId]: نقاشاته تُقرأ بحسابه الجديد، وما في طابوره يُرسل به. */
+    fun accountChanged(repoId: String) {
+        changeRemote(repoId) { emptyList() }
+        commitsRead.removeIf { it.startsWith("$repoId ") }
+        summaries = summaries - repoId
+        resume()
+        scope.launch { read(repoId) }
     }
 
     private fun queue() = CommentQueue(
@@ -261,7 +277,8 @@ class DesktopComments(private val model: DesktopModel) {
         remoteOf = { id -> model.state.repo(id)?.takeIf { canSend(id) }?.remote },
         sending = { ids, on -> synchronized(lock) { sending = if (on) sending + ids else sending - ids.toSet() } },
         github = object : GitHubCalls {
-            override fun <T> call(block: (GitHubApi) -> T): Result<T>? = model.withGitHub(block)
+            // كل مستودع بحسابه على GitHub وحده، لا بحساب مستودع آخر
+            override fun <T> call(repoId: String, block: (GitHubApi) -> T): Result<T>? = model.withGitHub(model.state.repo(repoId), block)
         },
     )
 
@@ -280,7 +297,7 @@ class DesktopComments(private val model: DesktopModel) {
             // رمز مرفوض: withGitHub أخرج الحساب وقال ذلك
             else -> Unit
         }
-        if (out.signedOut) parts += "إرسال التعليقات يحتاج الدخول إلى GitHub."
+        if (out.signedOut) parts += "تعليقات تنتظر حساب GitHub لمستودعها (النقر الأيمن على المستودع ← الحساب…)."
         if (parts.isEmpty()) return
         val text = parts.joinToString(" ")
         if (out.sent == 1 && one != null) model.say(text, "فتح") { model.browse(one.url) } else model.message = text
@@ -295,8 +312,8 @@ class DesktopComments(private val model: DesktopModel) {
     suspend fun read(repoId: String) {
         val entry = model.state.repo(repoId) ?: return
         val where = entry.remote?.takeIf { canSend(repoId) } ?: return
-        val login = model.state.account?.login ?: return
-        val result = withContext(Dispatchers.IO) { model.withGitHub { api -> CommentRead.read(api, where, entry.branch) } } ?: return
+        val login = model.gitHubAccountOf(entry)?.login ?: return
+        val result = withContext(Dispatchers.IO) { model.withGitHub(entry) { api -> CommentRead.read(api, where, entry.branch) } } ?: return
         result.onSuccess { read ->
             // بُدّل الفرع أثناء القراءة: ما وصل يخص الفرع السابق
             if (model.state.repo(repoId)?.branch != entry.branch) return@onSuccess
@@ -335,10 +352,10 @@ class DesktopComments(private val model: DesktopModel) {
     suspend fun readCommit(repoId: String, sha: String) {
         val entry = model.state.repo(repoId) ?: return
         val where = entry.remote?.takeIf { canSend(repoId) } ?: return
-        if (model.state.account == null) return
+        if (model.gitHubAccountOf(entry) == null) return
         val key = "$repoId $sha"
         if (!commitsRead.add(key)) return
-        val list = withContext(Dispatchers.IO) { model.withGitHub { CommentFetcher(it, where).commit(sha) } }?.getOrNull()
+        val list = withContext(Dispatchers.IO) { model.withGitHub(entry) { CommentFetcher(it, where).commit(sha) } }?.getOrNull()
         if (list == null) commitsRead.remove(key)
         else changeRemote(repoId) { current -> current.filterNot { it.target == CommentTarget.COMMIT && it.anchor.commit == sha } + list }
     }

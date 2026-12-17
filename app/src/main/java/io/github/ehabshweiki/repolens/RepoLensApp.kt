@@ -1,12 +1,12 @@
 package io.github.ehabshweiki.repolens
 
 import android.app.Application
+import io.github.ehabshweiki.repolens.core.AccountSessions
 import io.github.ehabshweiki.repolens.core.AppState
 import io.github.ehabshweiki.repolens.core.CommentStore
 import io.github.ehabshweiki.repolens.core.NoteStore
 import io.github.ehabshweiki.repolens.core.GitHubAuth
 import io.github.ehabshweiki.repolens.core.GitHubEndpoints
-import io.github.ehabshweiki.repolens.core.GitHubSession
 import io.github.ehabshweiki.repolens.core.RemoteCommentStore
 import io.github.ehabshweiki.repolens.core.RepoStorage
 import io.github.ehabshweiki.repolens.core.StateStore
@@ -19,8 +19,6 @@ class RepoLensApp : Application() {
     lateinit var repos: RepoManager
         private set
     lateinit var store: StateStore
-        private set
-    lateinit var tokens: TokenStore
         private set
     lateinit var comments: CommentStore
         private set
@@ -42,16 +40,18 @@ class RepoLensApp : Application() {
     val clientId: String? get() = DebugHooks.clientId(this)
 
     /**
-     * جلسة الدخول، واحدة في العملية: الرمز يُقرأ من المخزن المشفَّر مرة ويبقى في الذاكرة، ويتجدد قبل
-     * انتهائه إن كان من تطبيق GitHub. رمز التجديد لا يصلح إلا مرة، فلا تكون جلستان.
+     * جلسة لكل حساب (P4.43)، واحدة في العملية: رمز كل حساب في ملف مشفَّر وحده بمفتاح وحده في Android Keystore
+     * ([TokenStore.forAccount])، يُقرأ مرة ويبقى في الذاكرة، ويتجدد قبل انتهائه إن كان من تطبيق GitHub. رمز
+     * التجديد لا يصلح إلا مرة، فلا تكون جلستان للحساب نفسه.
      */
-    val session: GitHubSession by lazy { GitHubSession(tokens, { clientId?.let { GitHubAuth(it, endpoints) } }) }
+    val sessions: AccountSessions by lazy {
+        AccountSessions({ id -> TokenStore.forAccount(filesDir, id) }, { clientId?.let { GitHubAuth(it, endpoints) } })
+    }
 
     override fun onCreate() {
         super.onCreate()
         repos = RepoManager(RepoStorage.reposRoot(filesDir), RepoStorage.localRoot(filesDir))
         store = StateStore(File(filesDir, "state.json"))
-        tokens = TokenStore(File(filesDir, "account.bin"))
         comments = CommentStore(File(filesDir, "comments.json"))
         remoteComments = RemoteCommentStore(File(filesDir, "remote-comments.json"))
         notes = NoteStore(File(filesDir, "notes.json"))

@@ -12,7 +12,7 @@
 | --- | --- |
 | Technology | The best-performing option: native Kotlin with a WebView for the viewer ([ADR-0001](adr/0001-native-shell-webview-viewer.md)) |
 | Viewer code | Copied from the VS Code extension `markdown-rtl-diff`, not shared ([ADR-0003](adr/0003-copied-viewer-core.md)) |
-| Hosts | Any git host for reading; do not go deep into other platforms' APIs while it is complicated. GitHub only for accounts and comments |
+| Hosts | Any git host for reading. Accounts on GitHub, GitLab, Bitbucket, Codeberg and Gitea, several on one site, one account per repository, "with full safety and without the accounts mixing" (asked 2026-12-17, [ADR-0013](adr/0013-accounts-on-several-sites.md)); comments, issues and pull requests stay GitHub's |
 | Sign-in | First a **personal access token** ([ADR-0004](adr/0004-github-token-auth.md)). After trying the app (2026-12-06): connect **directly to GitHub after giving permission, in a safer way, "as the Claude app does"**, then ask which repository; keep cloning from any link. Built as a GitHub App over the device flow, the token kept as the second way ([ADR-0006](adr/0006-github-app-sign-in.md)) |
 | Comment types | The proposed set is enough; **fewer options and shorter forms are preferred** ([ADR-0005](adr/0005-comment-targets.md)) |
 | Distribution | An APK is enough for now; keep the way to Google Play open (bundle built by CI, separate signing key) |

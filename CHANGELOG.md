@@ -6,6 +6,21 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.43 Accounts on several sites
+
+- **Accounts on GitLab, Bitbucket, Codeberg and Gitea**, and on a GitLab, Gitea or Forgejo server of
+  one's own over `https`, beside GitHub's: private repositories clone and update, and an account's
+  repositories are listed in *Add repository*. A token is created on the site with reading scopes
+  only; Bitbucket takes the Atlassian email with an API token.
+- **Several accounts**, on one site or on several. Each repository uses the one account bound to it,
+  chosen by itself only when it is the only one on that server, or from the repository's menu
+  (*Account*) and when adding it. No other account is tried in its place.
+- **A token goes only to its own server**, never through a redirect to another, and **each is kept in
+  its own encrypted file** (Android Keystore; Windows DPAPI).
+- **Comments, issues and pull requests use the GitHub account of their repository.** A rejected token
+  signs its account out and keeps its repositories; removing an account unbinds them.
+- Both apps ([ADR-0013](docs/adr/0013-accounts-on-several-sites.md)).
+
 ### P4.42 The details of two files compared
 
 - **The details of two different files compared follow the order of two versions**: the compared

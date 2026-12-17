@@ -1206,3 +1206,25 @@ On a phone and on Windows ([report](reports/2026-12-17-p4.42.md)).
 | --- | --- | --- | --- |
 | MT-587 | Compare a file with another file at an older version (*Compare with another file*, then a version from its history), and tap the comparison's title | *Compared files* `old → new` with the range and the commits between; then the repository; *Old file* and *New file*, each a path with its version under it; then the newer commit's author, date and *Message of the newer* | not run |
 | MT-588 | Compare a local file with a file of the repository, and tap the title | *New file* (or *Old file*) shows *local* under its path; the author, date and *Message* are those of the other side's commit; no range | not run |
+
+## Accounts on several sites (P4.43)
+
+On a phone and on Windows, with the owner's own tokens ([report](reports/2026-12-17-p4.43.md),
+[ADR-0013](../adr/0013-accounts-on-several-sites.md)). A token is never written in a report or given to a session.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-589 | Settings -> *Accounts* -> *Add account* -> *GitLab*; *Create a token* (scopes `read_user, read_api, read_repository`), paste it, *Add account* | The account shows `login · gitlab.com`; *Add repository* lists its projects; a private one clones and updates | not run |
+| MT-590 | *Add account* -> *Bitbucket*: the Atlassian email and an API token with `read:user:bitbucket, read:workspace:bitbucket, read:repository:bitbucket` | The account is added; its repositories are listed by workspace (or a message says the list failed); a private repository clones by its link | not run |
+| MT-591 | *Add account* -> *Codeberg* with a token (`read:user, read:repository`) | The account is added; a private repository clones and updates | not run |
+| MT-592 | *GitLab (own server)* or *Gitea / Forgejo (own server)*: write `http://…`, then the `https` address (with a port if it has one) | `http` is refused (*Write the server's https address*); `https` adds an account labelled with the host and port | not run |
+| MT-593 | Add two GitHub accounts (the short code for one, a token for the other); in *Add repository* choose each account above the list | Both accounts are listed; each shows its own repositories; a repository cloned from the second is bound to it (*Account* in its menu) | not run |
+| MT-594 | With two accounts on one site, paste a private repository's link in *Add repository* | An account picker under the link; with none chosen the app asks to choose (*choose one of your accounts on … when adding it*); with one chosen the repository clones and is bound to it | not run |
+| MT-595 | A repository's menu -> *Account* | Only accounts on that repository's server, and *No account (public)*; choosing another one updates with it | not run |
+| MT-596 | After adding an account, with repositories on its site and no account | *N repositories on this site have no account. Use … for them?*; *Use it* binds them | not run |
+| MT-597 | Revoke a token on its site, then *Update* the repository | The account shows *Signed out* and its note; its repositories keep it; *Sign in* with a new token, and the update works again with the same binding | not run |
+| MT-598 | *Remove* an account and confirm | Its token is deleted; its repositories show no account; a private one's update asks for an account | not run |
+| MT-599 | Write a comment on a repository with no GitHub account, then *Send* in *Comments* | A banner names the repository and opens the account choice; after choosing, the comment is sent by that account | not run |
+| MT-600 | Two repositories bound to two GitHub accounts: send a comment from each | On GitHub each comment is written by its own repository's account | not run |
+| MT-601 | Desktop: the accounts button at the top -> *Add account* on each site (as MT-589 - MT-593); select an account and clone one of its repositories | The window lists the accounts with their sites, a signed-out mark, and the selected account's repositories; the clone is bound to it | not run |
+| MT-602 | Desktop: right-click a repository -> *Account*; clone a link of a site with two accounts; look at `%LOCALAPPDATA%\RepoLensRTL\accounts` | The repository's account changes; *Clone* waits for an account to be chosen; one `.bin` file per account, with no token readable in it | not run |

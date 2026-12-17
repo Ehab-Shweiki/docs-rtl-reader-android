@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.repolens.R
-import io.github.ehabshweiki.repolens.SettingsTab
 import io.github.ehabshweiki.repolens.core.Comment
 import io.github.ehabshweiki.repolens.core.CommentTarget
 import io.github.ehabshweiki.repolens.core.CommentText
@@ -97,11 +96,14 @@ fun CommentsScreen(env: ScreenEnv) {
             }
             return@ScreenScaffold
         }
-        if (env.state.account == null && toSend.isNotEmpty()) {
+        // مستودعات لتعليقاتها بلا حساب GitHub: تُرسَل بحساب كل مستودع وحده، فيُختار له حساب
+        val orphans = toSend.map { it.repoId }.distinct().filterNot { vm.hasGitHubAccount(it) }
+        orphans.firstOrNull()?.let { first ->
+            val name = env.state.repos.firstOrNull { it.id == first }?.name.orEmpty()
             Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.send_sign_in), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.openSettings(SettingsTab.ACCOUNT) }) { Text(stringResource(R.string.sign_in)) }
+                    Text(stringResource(R.string.send_sign_in, name), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.chooseAccountFor.value = first }) { Text(stringResource(R.string.repo_account)) }
                 }
             }
         }

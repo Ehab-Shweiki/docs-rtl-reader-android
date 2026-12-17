@@ -17,9 +17,13 @@ data class RepoSite(val kind: WebHostKind, val base: String, val remote: RemoteI
 object WebLinks {
 
     /** موقع المستودع [entry]، أو null إن لم يُعرف له رابط. GitHub (والخادم الوهمي في الاختبارات) من [endpoints]. */
-    fun site(entry: RepoEntry, endpoints: GitHubEndpoints): RepoSite? {
+    fun site(entry: RepoEntry, endpoints: GitHubEndpoints, account: HostAccount? = null): RepoSite? {
         val remote = entry.remote ?: return null
         if (GitHubLinks.onGitHub(entry, endpoints)) return RepoSite(WebHostKind.GITHUB, endpoints.loginBase.trimEnd('/'), remote, "GitHub")
+        // حسابه يعرف نوع موقعه، ولو كان خادماً ذاتياً لا يدلّ عليه اسمه (P4.43)
+        if (account != null && account.serves(entry.url) && account.kind != WebHostKind.OTHER) {
+            return RepoSite(account.kind, account.webBase, remote, HostSite.of(account).name)
+        }
         val host = remote.host.lowercase()
         val (kind, name) = when {
             host == "github.com" -> WebHostKind.GITHUB to "GitHub"

@@ -62,7 +62,7 @@ class CommentQueueTest {
     )
 
     /** قائمة التعليقات كما يحفظها التطبيق، والطابور فوقها. */
-    private class Harness(start: List<Comment>, private val api: () -> GitHubApi?, private val remote: RemoteIdentity?) {
+    private class Harness(start: List<Comment>, private val api: (repoId: String) -> GitHubApi?, private val remote: RemoteIdentity?) {
         var list = start
         val sendingNow = mutableSetOf<String>()
         var maxSending = 0
@@ -72,7 +72,7 @@ class CommentQueueTest {
             remoteOf = { remote },
             sending = { ids, on -> if (on) sendingNow += ids else sendingNow -= ids.toSet(); maxSending = maxOf(maxSending, sendingNow.size) },
             github = object : GitHubCalls {
-                override fun <T> call(block: (GitHubApi) -> T): Result<T>? = api()?.let { a -> runCatching { block(a) } }
+                override fun <T> call(repoId: String, block: (GitHubApi) -> T): Result<T>? = api(repoId)?.let { a -> runCatching { block(a) } }
             },
         )
     }
@@ -84,7 +84,7 @@ class CommentQueueTest {
         assumeTrue("needs git", FakeGitHub.gitAvailable())
         val h = Harness(
             listOf(comment("a", LineRange(3, 3)), comment("b", LineRange(4, 4)), comment("c", LineRange(3, 3), asIssue = true), comment("d", LineRange(5, 5), queued = false)),
-            ::api, remote,
+            { api() }, remote,
         )
         val out = h.queue().run()
         assertEquals(3, out.sent)
@@ -107,7 +107,7 @@ class CommentQueueTest {
     @Test
     fun aGroupGitHubRefusesIsSentOneByOne() {
         assumeTrue("needs git", FakeGitHub.gitAvailable())
-        val h = Harness(listOf(comment("good", LineRange(3, 3)), comment("outside", LineRange(15, 15))), ::api, remote)
+        val h = Harness(listOf(comment("good", LineRange(3, 3)), comment("outside", LineRange(15, 15))), { api() }, remote)
         val out = h.queue().run()
         assertEquals(2, out.sent)
         assertEquals(0, out.grouped)
@@ -133,9 +133,21 @@ class CommentQueueTest {
         assertTrue(out.signedOut)
         assertEquals(1, out.waiting)
 
+        // P4.43: مستودع بلا حساب ينتظر، ويمضي الإرسال لمستودع له حساب
+        val mixed = Harness(
+            listOf(comment("n", LineRange(3, 3), asIssue = true).copy(repoId = "none"), comment("m", LineRange(3, 3), asIssue = true)),
+            { id -> if (id == "none") null else api() },
+            remote,
+        )
+        val m = mixed.queue().run()
+        assertTrue(m.signedOut)
+        assertEquals(1, m.sent)
+        assertEquals(1, m.waiting)
+        assertTrue(mixed.list.first { it.id == "n" }.queued)
+
         // رمز بلا صلاحية الكتابة: رفض يُحفظ مع التعليق ويخرجه من الطابور
         fake.missing[token] = setOf("issues")
-        val refused = Harness(listOf(comment("x", LineRange(3, 3), asIssue = true)), ::api, remote)
+        val refused = Harness(listOf(comment("x", LineRange(3, 3), asIssue = true)), { api() }, remote)
         val r = refused.queue().run()
         assertEquals(1, r.refused)
         val c = refused.list.single()
@@ -143,7 +155,7 @@ class CommentQueueTest {
         assertEquals(GitHubErrorKind.FORBIDDEN, c.failure?.kind)
 
         // مستودع لا يُرسل إليه (ليس على GitHub): يخرج من الطابور بلا طلب
-        val elsewhere = Harness(listOf(comment("y", LineRange(3, 3))), ::api, null)
+        val elsewhere = Harness(listOf(comment("y", LineRange(3, 3))), { api() }, null)
         assertEquals(0, elsewhere.queue().run().waiting)
         assertFalse(elsewhere.list.single().queued)
     }

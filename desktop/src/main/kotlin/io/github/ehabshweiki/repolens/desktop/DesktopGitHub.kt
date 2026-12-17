@@ -3,7 +3,7 @@ package io.github.ehabshweiki.repolens.desktop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.github.ehabshweiki.repolens.core.Account
+import io.github.ehabshweiki.repolens.core.AccountBinding
 import io.github.ehabshweiki.repolens.core.DevicePoll
 import io.github.ehabshweiki.repolens.core.FileChange
 import io.github.ehabshweiki.repolens.core.FileCompare
@@ -13,6 +13,9 @@ import io.github.ehabshweiki.repolens.core.GitHubErrorKind
 import io.github.ehabshweiki.repolens.core.GitHubException
 import io.github.ehabshweiki.repolens.core.GitHubItem
 import io.github.ehabshweiki.repolens.core.GitHubLinks
+import io.github.ehabshweiki.repolens.core.HostAccount
+import io.github.ehabshweiki.repolens.core.HostApis
+import io.github.ehabshweiki.repolens.core.HostSite
 import io.github.ehabshweiki.repolens.core.RepoSite
 import io.github.ehabshweiki.repolens.core.WebLinks
 import io.github.ehabshweiki.repolens.core.ItemDocs
@@ -22,7 +25,6 @@ import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.Reachable
 import io.github.ehabshweiki.repolens.core.RepoEntry
 import io.github.ehabshweiki.repolens.core.TokenSet
-import io.github.ehabshweiki.repolens.core.withGit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -31,6 +33,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.UUID
 
 /**
  * GitHub على سطح المكتب (P5.3): الحساب ودخوله، ومستودعاته، والـ Issues والـ Pull Requests للمستودع
@@ -39,7 +42,8 @@ import java.util.Locale
  */
 class DesktopGitHub(private val model: DesktopModel) {
 
-    val account: Account? get() = model.state.account
+    /** الحسابات على المواقع كلها (P4.43). */
+    val accounts: List<HostAccount> get() = model.state.accounts
 
     /** هذا البناء يعرف الدخول برمز قصير (معرّف تطبيق GitHub فيه). */
     val canUseApp: Boolean get() = DesktopBuild.clientId != null
@@ -63,7 +67,7 @@ class DesktopGitHub(private val model: DesktopModel) {
         else -> pane
     }
 
-    // ───── الدخول ─────
+    // ───── الحسابات (P4.43) ─────
 
     sealed interface SignIn {
         data object Idle : SignIn
@@ -75,9 +79,17 @@ class DesktopGitHub(private val model: DesktopModel) {
 
     var signIn by mutableStateOf<SignIn>(SignIn.Idle)
 
+    /** الحساب الذي تُعرض مستودعاته في نافذة الحسابات: آخر حساب أُضيف أو اختير. */
+    var listAccount by mutableStateOf<String?>(null)
+
+    /** يزيد بكل حساب أُضيف أو أُدخل له رمز جديد: به يُغلق نموذج الإضافة. */
+    var added by mutableStateOf(0)
+        private set
+
     /**
      * الدخول بتطبيق GitHub: رمز قصير يكتبه المستخدم على GitHub في متصفحه، ثم يُسأل GitHub إلى أن يأذن.
-     * يعمل في مجال من استدعاه: إلغاؤه (إغلاق النافذة أو «إلغاء») يوقف السؤال.
+     * يُضاف حساب GitHub جديد، أو يتجدد دخول الحساب نفسه. يعمل في مجال من استدعاه: إلغاؤه (إغلاق النافذة أو
+     * «إلغاء») يوقف السؤال.
      */
     suspend fun signInWithGitHub() {
         val id = DesktopBuild.clientId ?: return
@@ -108,87 +120,157 @@ class DesktopGitHub(private val model: DesktopModel) {
                 is DevicePoll.SlowDown -> interval = poll.interval
                 DevicePoll.Denied -> { signIn = SignIn.Failed("رُفض الطلب على GitHub."); return }
                 DevicePoll.Expired -> { signIn = SignIn.Failed("انتهت مهلة الرمز قبل الموافقة؛ «الدخول بحساب GitHub» يطلب رمزاً جديداً."); return }
-                is DevicePoll.Granted -> { finish(poll.tokens, viaApp = true); return }
+                is DevicePoll.Granted -> { finish(HostSite.gitHub(model.endpoints), poll.tokens, null, viaApp = true); return }
             }
         }
     }
 
-    /** الدخول برمز وصول شخصي لصقه المستخدم: يُتحقق منه عند GitHub ثم يُحفظ. */
-    suspend fun signInWithToken(raw: String) {
+    /**
+     * يضيف حساباً برمز ملصوق على [site] ([email]: بريد حساب Atlassian لـ Bitbucket): يُتحقق منه عند الموقع، ثم
+     * يُحفظ مشفَّراً. رمز جديد لحساب موجود (الموقع والاسم نفسهما) يحلّ محل رمزه ويبقي ربط مستودعاته.
+     */
+    suspend fun addAccount(site: HostSite, raw: String, email: String? = null) {
         val token = raw.trim()
-        if (token.isEmpty()) return
-        signIn = SignIn.Checking
-        finish(TokenSet(token), viaApp = false)
+        if (token.isEmpty() || signIn == SignIn.Checking) return
+        if (site.needsEmail && email.isNullOrBlank()) return
+        finish(site, TokenSet(token), email?.trim(), viaApp = false)
     }
 
     fun cancelSignIn() {
         if (signIn !is SignIn.Failed) signIn = SignIn.Idle
     }
 
-    private suspend fun finish(tokens: TokenSet, viaApp: Boolean) {
+    fun clearSignInError() {
+        if (signIn is SignIn.Failed) signIn = SignIn.Idle
+    }
+
+    private suspend fun finish(site: HostSite, tokens: TokenSet, email: String?, viaApp: Boolean) {
         signIn = SignIn.Checking
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val account = GitHubApi(tokens.access, model.endpoints).user()
-                model.session.set(tokens)
-                // رمز التطبيق يتجدد وحده: موعد انتهائه لا يهم المستخدم
-                if (viaApp) account.copy(viaApp = true, tokenExpiresAt = null) else account
+                val user = HostApis.forSite(site, tokens.access, email, viaApp = viaApp).user()
+                val same = model.state.accounts.firstOrNull {
+                    it.kind == site.kind && it.webBase.equals(site.webBase, ignoreCase = true) && it.login.equals(user.login, ignoreCase = true)
+                }
+                val account = HostAccount(
+                    id = same?.id ?: UUID.randomUUID().toString().take(12),
+                    kind = site.kind,
+                    webBase = site.webBase,
+                    apiBase = site.apiBase,
+                    login = user.login,
+                    name = user.name,
+                    gitUser = user.gitUser,
+                    email = email?.takeIf { site.needsEmail },
+                    // رمز التطبيق يتجدد وحده: موعد انتهائه لا يهم المستخدم
+                    tokenExpiresAt = if (viaApp) null else user.tokenExpiresAt,
+                    scopes = user.scopes,
+                    viaApp = viaApp,
+                    addedAt = same?.addedAt ?: System.currentTimeMillis(),
+                )
+                model.sessions.set(account, tokens)
+                (same == null) to account
             }
         }
-        result.onSuccess { a ->
-            model.updateState { it.copy(account = a) }
+        result.onSuccess { (isNew, a) ->
+            model.updateState { s -> s.copy(accounts = if (isNew) s.accounts + a else s.accounts.map { if (it.id == a.id) a else it }) }
             signIn = SignIn.Idle
-            reachable = null
-            // ما قُرئ دون حساب يُقرأ من جديد بالحساب
-            lists = emptyMap()
-            items = emptyMap()
-            model.message = "تمّ الدخول إلى GitHub باسم ${a.login}."
-            // ما انتظر الدخول من تعليقات يُرسل، ونقاشات المستودعات تُقرأ بالحساب
+            forget(a.id)
+            listAccount = a.id
+            added++
+            // مستودعات على خادمه بلا حساب: لا تُربط به إلا بطلب المستخدم
+            val loose = model.state.repos.filter { it.accountId == null && a.serves(it.url) }
+            if (isNew && loose.isNotEmpty()) {
+                model.say("أُضيف ${a.label}. على موقعه ${repoCount(loose.size)} بلا حساب: أتستعمله لها؟", "استعمله") { bindLoose(a.id) }
+            } else {
+                model.message = "أُضيف ${a.label}."
+            }
+            // ما انتظر حسابه من تعليقات يُرسل، ونقاشات مستودعاته تُقرأ به
             model.comments.resume()
-            model.state.repos.forEach { model.comments.read(it.id) }
+            model.state.repos.filter { it.accountId == a.id }.forEach { model.comments.read(it.id) }
         }.onFailure { e -> signIn = SignIn.Failed(signInError(e, pasted = !viaApp)) }
     }
 
+    /** يربط بالحساب [accountId] المستودعات التي على خادمه ولا حساب لها. */
+    private fun bindLoose(accountId: String) {
+        val a = model.state.accounts.firstOrNull { it.id == accountId } ?: return
+        val ids = model.state.repos.filter { it.accountId == null && a.serves(it.url) }.map { it.id }.toSet()
+        model.updateState { s -> s.copy(repos = s.repos.map { if (it.id in ids) it.copy(accountId = accountId) else it }) }
+        ids.forEach {
+            forgetRepo(it)
+            model.comments.accountChanged(it)
+        }
+    }
+
+    private fun repoCount(n: Int): String = if (n == 1) "مستودع واحد" else if (n == 2) "مستودعان" else "$n مستودعات"
+
     private fun signInError(e: Throwable, pasted: Boolean): String = when ((e as? GitHubException)?.kind) {
-        GitHubErrorKind.UNAUTHORIZED -> if (pasted) "لم يقبل GitHub هذا الرمز." else "رفض GitHub الدخول."
+        GitHubErrorKind.UNAUTHORIZED -> if (pasted) "لم يقبل الموقع هذا الرمز: يُتحقق من نسخه كاملاً، ومن أنه لم ينتهِ، ومن صلاحياته (ومن البريد في Bitbucket)." else "رفض GitHub الدخول."
         GitHubErrorKind.NETWORK -> "لا يوجد اتصال بالخادم."
-        GitHubErrorKind.RATE_LIMITED -> "GitHub يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق."
+        GitHubErrorKind.RATE_LIMITED -> "الموقع يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق."
+        GitHubErrorKind.NOT_FOUND -> "لم يجب شيء على هذا العنوان: يُتحقق من عنوان الخادم."
         GitHubErrorKind.FORBIDDEN -> if (pasted) "فشلت العملية: ${e.message.orEmpty()}" else "الدخول برمز قصير غير مهيّأ في تطبيق GitHub (${e.message.orEmpty().substringBefore(':')}). الرمز الشخصي يعمل."
         else -> "فشلت العملية: ${e.message ?: e.javaClass.simpleName}"
     }
 
-    /** يحذف الرمز من الجهاز. المستودعات المستنسخة تبقى للقراءة، وتحديث الخاص منها يطلب الدخول. */
-    suspend fun signOut() {
-        model.updateState { it.copy(account = null) }
-        reachable = null
-        lists = emptyMap()
-        items = emptyMap()
-        withContext(Dispatchers.IO) { model.session.clear() }
-        model.message = "تمّ الخروج من GitHub، وحُذف الرمز من هذا الجهاز."
+    /**
+     * يحذف الحساب [id] ورمزه من الجهاز. مستودعاته تبقى للقراءة بلا حساب، وتحديث الخاص منها يطلب اختيار حساب؛
+     * لا يُربط بها حساب آخر وحده.
+     */
+    suspend fun removeAccount(id: String) {
+        val a = model.state.accounts.firstOrNull { it.id == id } ?: return
+        val used = model.state.repos.filter { it.accountId == id }.map { it.id }
+        model.updateState { s -> s.copy(accounts = s.accounts.filterNot { it.id == id }, repos = AccountBinding.unbind(s.repos, id)) }
+        forget(id)
+        used.forEach(::forgetRepo)
+        if (listAccount == id) listAccount = null
+        withContext(Dispatchers.IO) { model.sessions.forget(id) }
+        model.message = "أُزيل ${a.label}، وحُذف رمزه من هذا الجهاز."
     }
 
     // ───── مستودعات الحساب ─────
 
-    var reachable by mutableStateOf<Reachable?>(null)
+    var reachable by mutableStateOf<Map<String, Reachable>>(emptyMap())
         private set
-    var reachableError by mutableStateOf<String?>(null)
+    var reachableError by mutableStateOf<Map<String, String>>(emptyMap())
         private set
-    var reachableLoading by mutableStateOf(false)
+    var reachableLoading by mutableStateOf<Set<String>>(emptySet())
         private set
 
-    /** المستودعات التي يصل إليها الحساب: لتطبيق GitHub ما اختاره المستخدم له، وللرمز الشخصي مستودعاته. */
-    suspend fun loadReachable() {
-        val a = account ?: return
-        if (reachableLoading) return
-        reachableLoading = true
-        reachableError = null
-        val result = withContext(Dispatchers.IO) { model.withGitHub { it.reachable(a.viaApp) } }
-        reachableLoading = false
+    /**
+     * المستودعات التي يصل إليها الحساب [accountId] على موقعه: لتطبيق GitHub ما اختاره المستخدم له، وللرمز
+     * مستودعاته. تبقى إلى أن يُطلب تحديثها ([force]).
+     */
+    suspend fun loadReachable(accountId: String, force: Boolean = false) {
+        val a = model.state.accounts.firstOrNull { it.id == accountId && !it.signedOut } ?: return
+        if (accountId in reachableLoading || (!force && accountId in reachable)) return
+        reachableLoading = reachableLoading + accountId
+        reachableError = reachableError - accountId
+        val result = withContext(Dispatchers.IO) { model.withAccount(a) { token -> HostApis.forAccount(a, token).reachable() } }
+        reachableLoading = reachableLoading - accountId
         when {
-            result == null -> reachableError = "انتهى الدخول إلى GitHub؛ يلزم الدخول من جديد."
-            result.isSuccess -> reachable = result.getOrNull()
-            else -> reachableError = problemText(result.exceptionOrNull())
+            result == null -> Unit
+            result.isSuccess -> reachable = reachable + (accountId to result.getOrThrow())
+            (result.exceptionOrNull() as? GitHubException)?.kind == GitHubErrorKind.UNAUTHORIZED -> Unit
+            else -> reachableError = reachableError + (accountId to reposProblem(result.exceptionOrNull()))
         }
+    }
+
+    private fun reposProblem(e: Throwable?): String = when ((e as? GitHubException)?.kind) {
+        GitHubErrorKind.NETWORK -> "لا يوجد اتصال بالخادم."
+        GitHubErrorKind.RATE_LIMITED -> "الموقع يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق."
+        else -> "تعذّرت قراءة مستودعات الحساب؛ الاستنساخ من رابط ممكن. جواب الموقع: ${e?.message ?: e?.javaClass?.simpleName.orEmpty()}"
+    }
+
+    /** ما قُرئ بالحساب [accountId]: يُنسى حين يتغيّر رمزه أو يُزال. */
+    fun forget(accountId: String) {
+        reachable = reachable - accountId
+        reachableError = reachableError - accountId
+    }
+
+    /** ما قُرئ من GitHub للمستودع [repoId] بحسابه السابق: يُقرأ من جديد بحسابه الجديد. */
+    fun forgetRepo(repoId: String) {
+        lists = lists.filterKeys { it.repoId != repoId }
+        items = items.filterKeys { !it.startsWith("$repoId#") }
     }
 
     // ───── الـ Issues والـ Pull Requests ─────
@@ -244,70 +326,73 @@ class DesktopGitHub(private val model: DesktopModel) {
 
     fun view(loc: Location.Issue): ItemView? = items[key(loc.repoId, loc.number)]
 
-    /** يطلب من GitHub بحساب المستخدم إن دخل، وإلا بلا رمز (المستودعات العامة، بحدّ أدنى من الطلبات). */
-    private fun <T> withGitHubOrPublic(block: (GitHubApi) -> T): Result<T> =
-        model.withGitHub(block) ?: runCatching { block(GitHubApi("", model.endpoints)) }
+    /** يطلب من GitHub بحساب المستودع إن كان له حساب على GitHub، وإلا بلا رمز (المستودعات العامة، بحدّ أدنى من الطلبات). */
+    private fun <T> withGitHubOrPublic(entry: RepoEntry, block: (GitHubApi) -> T): Result<T> =
+        model.withGitHub(entry, block) ?: runCatching { block(GitHubApi("", model.endpoints)) }
 
-    fun problemText(e: Throwable?): String = when (ItemsProblem.of(e, signedIn = account != null)) {
+    fun problemText(entry: RepoEntry?, e: Throwable?): String = when (ItemsProblem.of(e, signedIn = model.gitHubAccountOf(entry) != null)) {
         ItemsProblem.ISSUES_OFF -> "الـ Issues معطّلة في هذا المستودع."
         ItemsProblem.NETWORK -> "لا يوجد اتصال بالخادم."
         ItemsProblem.RATE_LIMITED -> "GitHub يحدّ عدد الطلبات الآن؛ المحاولة ممكنة بعد دقائق."
-        ItemsProblem.SIGN_IN_FOR_MORE -> "GitHub يحدّ الطلبات بلا حساب؛ تسجيل الدخول يرفع هذا الحد."
-        ItemsProblem.NO_ACCESS -> "حساب GitHub لا يملك قراءة هذا المستودع."
-        ItemsProblem.SIGN_IN_TO_READ -> "غير موجود، أو المستودع خاص: قراءته تحتاج تسجيل الدخول إلى GitHub."
+        ItemsProblem.SIGN_IN_FOR_MORE -> "GitHub يحدّ الطلبات بلا حساب؛ اختيار حساب GitHub للمستودع يرفع هذا الحد."
+        ItemsProblem.NO_ACCESS -> "حساب GitHub المختار لهذا المستودع لا يملك قراءته."
+        ItemsProblem.SIGN_IN_TO_READ -> "غير موجود، أو المستودع خاص: قراءته تحتاج حساب GitHub يُختار للمستودع."
         ItemsProblem.OTHER -> "فشلت العملية: ${e?.message ?: e?.javaClass?.simpleName.orEmpty()}"
     }
 
     /** يقرأ أول صفحة من القائمة المعروضة (أو التالية بـ [more]). ما قُرئ يبقى حتى يُطلب من جديد ([force]). */
     suspend fun loadList(more: Boolean = false, force: Boolean = false) {
         val k = currentKey() ?: return
-        val remote = model.state.repo(k.repoId)?.remote ?: return
+        val entry = model.state.repo(k.repoId) ?: return
+        val remote = entry.remote ?: return
         val now = lists[k]
         if (now?.loading == true) return
         if (!more && !force && now != null && now.error == null) return
         val page = if (more) (now?.page ?: 0) + 1 else 1
         val before = if (more) now ?: ItemsView() else ItemsView()
         lists = lists + (k to before.copy(loading = true, error = null))
-        val result = withContext(Dispatchers.IO) { withGitHubOrPublic { it.items(remote, k.pulls, k.closed, k.words, page) } }
+        val result = withContext(Dispatchers.IO) { withGitHubOrPublic(entry) { it.items(remote, k.pulls, k.closed, k.words, page) } }
         lists = lists + (k to result.fold(
             { p -> ItemsView((before.items + p.items).distinctBy { it.number }, page, p.more) },
-            { e -> before.copy(loading = false, error = problemText(e)) },
+            { e -> before.copy(loading = false, error = problemText(entry, e)) },
         ))
     }
 
     /** يقرأ Issue أو Pull Request ومحادثته. */
     suspend fun loadItem(repoId: String, number: Int, force: Boolean = false) {
-        val remote = model.state.repo(repoId)?.remote ?: return
+        val entry = model.state.repo(repoId) ?: return
+        val remote = entry.remote ?: return
         val k = key(repoId, number)
         val now = items[k]
         if (now?.loading == true) return
         if (!force && now?.item != null && now.error == null) return
         items = items + (k to (now ?: ItemView()).copy(loading = true, error = null))
         val result = withContext(Dispatchers.IO) {
-            withGitHubOrPublic { api -> api.item(remote, number).let { item -> item to api.conversation(remote, item) } }
+            withGitHubOrPublic(entry) { api -> api.item(remote, number).let { item -> item to api.conversation(remote, item) } }
         }
         items = items + (k to result.fold(
             { (item, entries) -> ItemView(item, entries, readAt = System.currentTimeMillis()) },
-            { e -> (items[k] ?: ItemView()).copy(loading = false, error = problemText(e)) },
+            { e -> (items[k] ?: ItemView()).copy(loading = false, error = problemText(entry, e)) },
         ))
     }
 
-    /** يكتب تعليقاً في المحادثة بحساب المستخدم، ثم يقرؤها من جديد. صحيح إن أُرسل. */
+    /** يكتب تعليقاً في المحادثة بحساب المستودع على GitHub وحده، ثم يقرؤها من جديد. صحيح إن أُرسل. */
     suspend fun reply(repoId: String, number: Int, body: String): Boolean {
-        val remote = model.state.repo(repoId)?.remote ?: return false
-        if (account == null) {
-            model.message = "كتابة الرد تحتاج تسجيل الدخول إلى GitHub."
+        val entry = model.state.repo(repoId) ?: return false
+        val remote = entry.remote ?: return false
+        if (model.gitHubAccountOf(entry) == null) {
+            model.say("كتابة الرد تحتاج حساب GitHub يُختار لهذا المستودع.", "الحساب…") { model.accountFor = repoId }
             return false
         }
-        val result = withContext(Dispatchers.IO) { model.withGitHub { it.createIssueComment(remote, number, body.trim()) } }
+        val result = withContext(Dispatchers.IO) { model.withGitHub(entry) { it.createIssueComment(remote, number, body.trim()) } }
         return when {
-            result == null -> { model.message = "انتهى الدخول إلى GitHub؛ يلزم الدخول من جديد."; false }
+            result == null -> false
             result.isSuccess -> {
                 model.message = "أُرسل الرد."
                 loadItem(repoId, number, force = true)
                 true
             }
-            else -> { model.message = problemText(result.exceptionOrNull()); false }
+            else -> { model.message = problemText(entry, result.exceptionOrNull()); false }
         }
     }
 
@@ -326,7 +411,7 @@ class DesktopGitHub(private val model: DesktopModel) {
         model.progress = "يُجلب فرع #${item.number}…"
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val range = model.session.withGit(entry.url, model.endpoints, model.session.token()) { creds ->
+                val range = model.withGit(entry.url, model.accountOf(entry)) { creds ->
                     repo.fetchPull(item.number, listOfNotNull(item.baseSha, item.base), creds)
                 } ?: return@runCatching null
                 val (from, to) = range.first.name to range.second.name
@@ -341,7 +426,7 @@ class DesktopGitHub(private val model: DesktopModel) {
             }
             pullFiles = files
             pane = Pane.CHANGES
-        }.onFailure { e -> model.message = model.gitFailure(e) }
+        }.onFailure { e -> model.message = model.gitFailure(e, entry.url, model.accountOf(entry)) }
     }
 
     /** ملف من ملفات الـ Pull Request مقارنةً بما كان عند نقطة التفرّع. */
@@ -381,7 +466,7 @@ class DesktopGitHub(private val model: DesktopModel) {
     fun repoUrl(entry: RepoEntry): String? = site(entry)?.let { WebLinks.at(it, entry, Location.Dir(entry.id)) }
 
     /** موقع المستودع على الويب، لاسم الزر وروابطه (P4.33)، بالدالة نفسها التي في أندرويد. */
-    fun site(entry: RepoEntry): RepoSite? = WebLinks.site(entry, model.endpoints)
+    fun site(entry: RepoEntry): RepoSite? = WebLinks.site(entry, model.endpoints, AccountBinding.of(model.state.accounts, entry))
 
     /**
      * صفحة الموقع للموضع [loc] من المستودع [entry]: المجلد أو الملف أو المقارنة أو السجلّ (P4.28)، بصيغة

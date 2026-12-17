@@ -11,21 +11,34 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * يحفظ رمز GitHub (ورمز تجديده إن وُجد) مشفَّراً بـ AES-GCM. المفتاح يُولَّد داخل Android Keystore
+ * يحفظ رمز حساب (ورمز تجديده إن وُجد) مشفَّراً بـ AES-GCM. المفتاح يُولَّد داخل Android Keystore
  * ولا يخرج منه، فالملف وحده (من نسخة احتياطية أو جهاز آخر) لا يُفتح. الرمز لا يُكتب في state.json ولا في السجلات.
  */
 class TokenStore(private val file: File, private val alias: String = "github-token") : TokenVault {
 
+    companion object {
+        private val ID = Regex("[A-Za-z0-9-]{1,64}")
+
+        /**
+         * مخزن الحساب [id] (P4.43): ملفه ومفتاحه وحدهما، فلا يفتح مفتاحُ حساب رمزَ غيره، وحذف الحساب يحذف مفتاحه.
+         * المعرّف من حالة التطبيق: ما ليس حروفاً وأرقاماً وشرطات يُرفض، فلا يخرج الملف من مجلده.
+         */
+        fun forAccount(filesDir: File, id: String): TokenStore {
+            require(ID.matches(id)) { "bad account id" }
+            return TokenStore(File(File(filesDir, "accounts"), "$id.bin"), "account-token-$id")
+        }
+    }
+
     @Synchronized
     override fun save(text: String) {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
+        val cipher = Cipher.getInstance(Spec.TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key(create = true))
         val iv = cipher.iv
         val encrypted = cipher.doFinal(text.toByteArray(Charsets.UTF_8))
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.outputStream().use {
-            it.write(VERSION)
+            it.write(Spec.VERSION)
             it.write(iv.size)
             it.write(iv)
             it.write(encrypted)
@@ -42,11 +55,11 @@ class TokenStore(private val file: File, private val alias: String = "github-tok
         if (!file.exists()) return null
         return try {
             val bytes = file.readBytes()
-            require(bytes.size > 2 && bytes[0].toInt() == VERSION)
+            require(bytes.size > 2 && bytes[0].toInt() == Spec.VERSION)
             val ivSize = bytes[1].toInt()
             val key = key(create = false) ?: return null
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, bytes, 2, ivSize))
+            val cipher = Cipher.getInstance(Spec.TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(Spec.TAG_BITS, bytes, 2, ivSize))
             String(cipher.doFinal(bytes, 2 + ivSize, bytes.size - 2 - ivSize), Charsets.UTF_8)
         } catch (_: Exception) {
             null
@@ -60,7 +73,7 @@ class TokenStore(private val file: File, private val alias: String = "github-tok
         runCatching { keyStore().deleteEntry(alias) }
     }
 
-    private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+    private fun keyStore(): KeyStore = KeyStore.getInstance(Spec.KEYSTORE).apply { load(null) }
 
     private fun key(create: Boolean): SecretKey? {
         (keyStore().getKey(alias, null) as? SecretKey)?.let { return it }
@@ -70,10 +83,10 @@ class TokenStore(private val file: File, private val alias: String = "github-tok
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
             .build()
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).apply { init(spec) }.generateKey()
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, Spec.KEYSTORE).apply { init(spec) }.generateKey()
     }
 
-    private companion object {
+    private object Spec {
         const val KEYSTORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val TAG_BITS = 128

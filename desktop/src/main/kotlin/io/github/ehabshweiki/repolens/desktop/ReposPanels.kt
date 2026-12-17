@@ -57,6 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
+import io.github.ehabshweiki.repolens.core.AccountBinding
+import io.github.ehabshweiki.repolens.core.HostAccount
 import io.github.ehabshweiki.repolens.core.RepoEntry
 import io.github.ehabshweiki.repolens.core.RepoFolder
 import io.github.ehabshweiki.repolens.core.RepoSort
@@ -366,19 +369,34 @@ private fun BranchDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> U
  * لآخر commit وحده.
  */
 @Composable
-fun CloneDialog(initialUrl: String, onClone: (url: String, branch: String?, shallow: Boolean) -> Unit, onClose: () -> Unit) {
+fun CloneDialog(
+    initialUrl: String,
+    accounts: List<HostAccount>,
+    onClone: (url: String, branch: String?, shallow: Boolean, accountId: String?) -> Unit,
+    onClose: () -> Unit,
+) {
     var url by remember { mutableStateOf(initialUrl) }
     var branch by remember { mutableStateOf("") }
     var shallow by remember { mutableStateOf(false) }
+    // حساب الرابط (P4.43): null لم يُختر (يُقترح الوحيد على خادمه)، "" بلا حساب، أو معرّف حساب
+    var pick by remember { mutableStateOf<String?>(null) }
+    val candidates = AccountBinding.candidates(accounts, normalizeRepoUrl(url.trim()))
+    val accountId: String? = when {
+        pick == "" -> null
+        pick != null && candidates.any { it.id == pick } -> pick
+        else -> candidates.singleOrNull()?.id
+    }
+    // أكثر من حساب على الخادم: يختار المستخدم أحدها أو «بلا حساب» صراحةً
+    val undecided = candidates.size > 1 && pick == null
     val submit = {
-        if (url.isNotBlank()) {
-            onClone(url, branch.trim().ifEmpty { null }, shallow)
+        if (url.isNotBlank() && !undecided) {
+            onClone(url, branch.trim().ifEmpty { null }, shallow, accountId)
             onClose()
         }
     }
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = submit, enabled = url.isNotBlank()) { Text("استنساخ") } },
+        confirmButton = { TextButton(onClick = submit, enabled = url.isNotBlank() && !undecided) { Text("استنساخ") } },
         dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
         title = { Text("استنساخ مستودع") },
         text = {
@@ -391,6 +409,17 @@ fun CloneDialog(initialUrl: String, onClone: (url: String, branch: String?, shal
                     textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (candidates.isNotEmpty()) {
+                    Text(if (undecided) "الحساب: على هذا الخادم أكثر من حساب، يُختار أحدها." else "الحساب", style = MaterialTheme.typography.titleSmall)
+                    (candidates.map { it.id } + listOf("")).forEach { id ->
+                        val a = candidates.firstOrNull { it.id == id }
+                        val selected = if (id == "") accountId == null && !undecided else accountId == id && !undecided
+                        Row(Modifier.fillMaxWidth().clickable { pick = id }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = selected, onClick = { pick = id })
+                            Text(a?.let(::accountText) ?: "بلا حساب (عام)", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = branch,
                     onValueChange = { branch = it },

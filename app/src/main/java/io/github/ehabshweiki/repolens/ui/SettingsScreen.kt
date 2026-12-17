@@ -134,7 +134,7 @@ fun SettingsScreen(env: ScreenEnv) {
             ) {
                 when (tab) {
                     SettingsTab.DISPLAY -> DisplaySettings(s) { f -> vm.updateSettings(f) }
-                    SettingsTab.ACCOUNT -> AccountSection(vm, env.state.account)
+                    SettingsTab.ACCOUNT -> AccountSection(vm, env.state.accounts, env.state.repos)
                     SettingsTab.GENERAL -> {
                         BackgroundSettings(s.background) { b -> vm.updateSettings { it.copy(background = b) } }
                         HorizontalDivider()

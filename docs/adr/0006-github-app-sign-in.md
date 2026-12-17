@@ -4,7 +4,8 @@
 
 Status: accepted (2026-12-06, owner: "connect directly to GitHub after I give the
 permission, in a safer way, as the Claude app does"). Adds to
-[ADR-0004](0004-github-token-auth.md): the pasted token stays as the second way.
+[ADR-0004](0004-github-token-auth.md): the pasted token stays as the second way. Since P4.43 a sign-in
+adds one GitHub account among others ([ADR-0013](0013-accounts-on-several-sites.md)).
 
 ## Context
 

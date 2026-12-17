@@ -54,7 +54,9 @@ class BackgroundUpdater(private val docs: RepoLensApp) {
             val r = ProgressReporter {}.also { reporter = it }
             val record = runCatching {
                 docs.repos.exclusive(entry.id) {
-                    val updates = docs.session.withGit(entry.url, docs.endpoints, docs.session.token()) { repo.fetch(it, r) }
+                    // بحساب المستودع وحده (P4.43)، أو بلا رمز إن لم يكن له حساب
+                    val account = io.github.ehabshweiki.repolens.core.AccountBinding.of(docs.state.value.accounts, entry)?.takeIf { !it.signedOut }
+                    val updates = docs.sessions.withGit(entry.url, account) { repo.fetch(it, r) }
                     // الحالة الآن، لا كما كانت في أول الفحص: ربما فتح المستخدم المستودع أو حدّثه في الأثناء
                     val latest = docs.state.value.repo(entry.id) ?: return@exclusive Fetched(null)
                     Fetched(repo.updateRecord(updates, latest.branch, latest.lastUpdate, System.currentTimeMillis(), unseen = true))

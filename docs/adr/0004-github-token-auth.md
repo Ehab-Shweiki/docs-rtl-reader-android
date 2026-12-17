@@ -4,7 +4,8 @@
 
 Status: accepted (2026-12-06, owner: "personal access token"). Since P3.5 the token is
 the second way to sign in: [ADR-0006](0006-github-app-sign-in.md) puts a GitHub App
-sign-in before it.
+sign-in before it. Since P4.43 a token makes one GitHub account among others, each in its own
+encrypted file ([ADR-0013](0013-accounts-on-several-sites.md)).
 
 ## Context
 

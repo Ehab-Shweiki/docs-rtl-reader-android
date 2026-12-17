@@ -10,15 +10,16 @@
 | [0001](0001-native-shell-webview-viewer.md) | Native Kotlin shell, the document rendered in a WebView by the extension's TypeScript core | accepted |
 | [0002](0002-jgit-bare-clones.md) | JGit 6 over bare clones, made to run on Android 8 - 12 by a build-time rewrite | accepted |
 | [0003](0003-copied-viewer-core.md) | The viewer core is copied from the VS Code extension, not shared as a package | accepted |
-| [0004](0004-github-token-auth.md) | GitHub access with a personal access token, encrypted with the Android Keystore | accepted; [0006](0006-github-app-sign-in.md) adds a first way before it |
+| [0004](0004-github-token-auth.md) | GitHub access with a personal access token, encrypted with the Android Keystore | accepted; [0006](0006-github-app-sign-in.md) adds a first way before it; [0013](0013-accounts-on-several-sites.md) makes it one account among others |
 | [0005](0005-comment-targets.md) | A comment goes to GitHub as a pull request review comment, a commit comment or an issue | accepted |
-| [0006](0006-github-app-sign-in.md) | Sign in with a GitHub App over the device flow: no secret in the app, short-lived tokens, only the installed repositories; the pasted token stays as the second way | accepted |
+| [0006](0006-github-app-sign-in.md) | Sign in with a GitHub App over the device flow: no secret in the app, short-lived tokens, only the installed repositories; the pasted token stays as the second way | accepted; [0013](0013-accounts-on-several-sites.md) makes it one account among others |
 | [0007](0007-windows-desktop-is-a-target.md) | Windows desktop is a target: from phase 4 on, logic goes in `core`, platform services sit behind interfaces, every touch action has a mouse and keyboard way | accepted |
 | [0008](0008-application-id.md) | The application id and package `io.github.ehabshweiki.docsreader`: the owner's GitHub account name, not the repository's; what changing it costs | accepted; the id is `io.github.ehabshweiki.repolens` since [0012](0012-every-name.md) |
 | [0009](0009-desktop-compose-and-jcef.md) | The desktop app: Compose for desktop over `core`, the same viewer in an embedded Chromium (JCEF) with its files inside the build, served from an intercepted origin; always `--no-first-run` | accepted |
 | [0010](0010-charts-plotly-partial-bundles.md) | Charts in Markdown: a ```` ```plotly ```` block of JSON (data, not code), drawn by Plotly's 2D and 3D partial bundles shipped in the app and loaded only for a document with a chart; its cloud buttons removed; preferred to the full Plotly, ECharts and Vega-Lite | accepted |
 | [0011](0011-app-name.md) | The app's name: RepoLens RTL (`repo-lens-rtl`) for what a person sees and downloads; the application id, the signing keys, the MSI's upgrade id, the desktop's data folder and the GitHub App stay | accepted; [0012](0012-every-name.md) renames what it kept |
 | [0012](0012-every-name.md) | Every identifier takes the name RepoLens: the application id and packages `io.github.ehabshweiki.repolens`, a new sideload key, the desktop's data folder and Chromium's policy key; the data starts again; the MSI's upgrade id, the GitHub App and the repository's name are kept | accepted |
+| [0013](0013-accounts-on-several-sites.md) | Accounts on several sites (GitHub, GitLab, Bitbucket, Codeberg and Gitea), several on one site; each repository bound to one account that serves it, never another; a token sent only to its own server, each in its own encrypted file | accepted |
 
 Template: context (what forced a choice), decision, consequences, alternatives that
 were weighed.

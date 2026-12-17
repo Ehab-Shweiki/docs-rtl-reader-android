@@ -10,24 +10,29 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.util.Properties
 
 /**
- * أين يُحفظ رمز GitHub على سطح المكتب ([TokenVault] نفسه الذي يستعمله أندرويد مع Keystore).
+ * أين يُحفظ رمز حساب على سطح المكتب ([TokenVault] نفسه الذي يستعمله أندرويد مع Keystore). لكل حساب ملفه
+ * ([forAccount]، P4.43).
  *
  * - في ويندوز يُشفَّر بـ DPAPI (`CryptProtectData`) بمفتاح حساب المستخدم في النظام: لا يفكّه إلا هذا
- *   المستخدم على هذا الجهاز، ولا يُرى نصه في الملف. ومعه نص ثابت ([ENTROPY]) فلا يفكّه برنامج آخر
- *   للمستخدم نفسه بنداء عام.
+ *   المستخدم على هذا الجهاز، ولا يُرى نصه في الملف. ومعه نص خاص بالحساب ([entropy]) فلا يفكّه برنامج آخر
+ *   للمستخدم نفسه بنداء عام، ولا يُفكّ ملف حساب نُقل إلى مكان حساب آخر.
  * - في غيره (لينكس وماك، للتطوير والفحص الآلي فقط) يُكتب في ملف لا يقرؤه إلا صاحبه (600). هذا أضعف من
  *   مخزن النظام، ولا يُوزَّع التطبيق لغير ويندوز.
  *
  * الكتابة إلى ملف مؤقت ثم نقله، فلا يبقى ملف نصف مكتوب إن انقطع التطبيق.
  */
-class DesktopVault(private val file: File, private val windows: Boolean = isWindows()) : TokenVault {
+class DesktopVault(
+    private val file: File,
+    private val windows: Boolean = isWindows(),
+    private val entropy: ByteArray = ENTROPY,
+) : TokenVault {
 
     override fun load(): String? {
         if (!file.exists()) return null
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
         val plain = if (windows) {
             // ملف من حساب آخر أو جهاز آخر لا يُفكّ: كأن لا دخول
-            runCatching { Crypt32Util.cryptUnprotectData(bytes, ENTROPY, FLAGS, null) }.getOrNull() ?: return null
+            runCatching { Crypt32Util.cryptUnprotectData(bytes, entropy, FLAGS, null) }.getOrNull() ?: return null
         } else {
             bytes
         }
@@ -36,7 +41,7 @@ class DesktopVault(private val file: File, private val windows: Boolean = isWind
 
     override fun save(text: String) {
         val plain = text.toByteArray(Charsets.UTF_8)
-        val bytes = if (windows) Crypt32Util.cryptProtectData(plain, ENTROPY, FLAGS, DESCRIPTION, null) else plain
+        val bytes = if (windows) Crypt32Util.cryptProtectData(plain, entropy, FLAGS, DESCRIPTION, null) else plain
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.delete()
@@ -62,15 +67,24 @@ class DesktopVault(private val file: File, private val windows: Boolean = isWind
 
     companion object {
         private val ENTROPY = "io.github.ehabshweiki.repolens/github".toByteArray(Charsets.UTF_8)
-        private const val DESCRIPTION = "RepoLens RTL: GitHub sign-in"
+        private const val DESCRIPTION = "RepoLens RTL: account token"
+
+        /** معرّف الحساب اسمُ ملف: حروف وأرقام وشرطة فقط، فلا يخرج المسار من مجلد الحسابات. */
+        private val ID = Regex("[A-Za-z0-9-]{1,64}")
 
         /** لا يسأل ويندوز المستخدم شيئاً: التطبيق يعمل في الخلفية أيضاً. */
         private const val FLAGS = WinCrypt.CRYPTPROTECT_UI_FORBIDDEN
 
         fun isWindows(): Boolean = System.getProperty("os.name").orEmpty().lowercase().startsWith("windows")
 
-        /** ملف الدخول بجانب state.json، باسمه في أندرويد. */
-        fun at(base: File): DesktopVault = DesktopVault(File(base, "account.bin"))
+        /**
+         * رمز الحساب [id]: في `accounts/<id>.bin` بجانب state.json، باسمه في أندرويد، وبنص DPAPI خاص به.
+         * حذف حساب يحذف ملفه وحده.
+         */
+        fun forAccount(base: File, id: String, windows: Boolean = isWindows()): DesktopVault {
+            require(ID.matches(id)) { "bad account id" }
+            return DesktopVault(File(File(base, "accounts"), "$id.bin"), windows, "io.github.ehabshweiki.repolens/account/$id".toByteArray(Charsets.UTF_8))
+        }
     }
 }
 

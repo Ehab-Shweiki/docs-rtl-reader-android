@@ -285,7 +285,7 @@ fun CommentPane(model: DesktopModel, viewer: ChromiumViewer, cu: CommentUi, onOp
                 rangeOf = cu::shownRange,
                 sending = cm.sending,
                 sendable = sendable,
-                signedIn = model.state.account != null,
+                signedIn = model.comments.hasAccount(repoId),
                 actions = actions,
                 onReply = { viewer.setCommentMode(false); cu.replying = it },
                 onOpenUrl = model::browse,
@@ -520,8 +520,8 @@ private fun TappedList(
         HorizontalDivider()
         if (sendable && !signedIn && comments.any { !it.isSent }) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Small("الإرسال يحتاج الدخول إلى GitHub.", modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenAccount) { Text("الدخول…") }
+                Small("الإرسال يحتاج حساب GitHub لهذا المستودع.", modifier = Modifier.weight(1f))
+                TextButton(onClick = onOpenAccount) { Text("الحساب…") }
             }
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -580,7 +580,7 @@ fun CommentsPane(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Modif
         .filterNot { t -> t.comments.size == 1 && (t.root.target to t.root.id as Long?) in sentIds }
         .sortedByDescending { t -> t.comments.maxOf { it.createdAt } }
     val sendable = cm.canSend(entry.id)
-    val signedIn = model.state.account != null
+    val signedIn = cm.hasAccount(entry.id)
     val toSend = if (sendable) mine.filter { !it.isSent && it.id !in cm.sending } else emptyList()
     val unsent = mine.count { !it.isSent }
     val sentIndex = SentIndex(mine)
@@ -601,8 +601,8 @@ fun CommentsPane(model: DesktopModel, onOpenAccount: () -> Unit, modifier: Modif
         }
         if (sendable && !signedIn && toSend.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Small("الإرسال يحتاج الدخول إلى GitHub.", modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenAccount) { Text("الدخول…") }
+                Small("الإرسال يحتاج حساب GitHub لهذا المستودع.", modifier = Modifier.weight(1f))
+                TextButton(onClick = onOpenAccount) { Text("الحساب…") }
             }
         }
         if (!sendable && mine.isNotEmpty()) {

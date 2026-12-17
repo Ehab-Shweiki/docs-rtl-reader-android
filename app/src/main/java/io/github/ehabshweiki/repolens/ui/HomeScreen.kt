@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
@@ -107,6 +108,7 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
     var deleteFor by remember { mutableStateOf<RepoEntry?>(null) }
     var moveFor by remember { mutableStateOf<RepoEntry?>(null) }
     var storageFor by remember { mutableStateOf<RepoEntry?>(null) }
+    var accountFor by remember { mutableStateOf<RepoEntry?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var renameFor by remember { mutableStateOf<RepoFolder?>(null) }
     var removeFor by remember { mutableStateOf<RepoFolder?>(null) }
@@ -191,6 +193,7 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
                         onDelete = { deleteFor = repo },
                         onMove = { moveFor = repo },
                         onStorage = { storageFor = repo },
+                        onAccount = { accountFor = repo },
                         showCounts = env.state.settings.showLineCounts,
                         onShowUpdate = {
                             repo.lastUpdate?.let { u -> vm.navigate(Location.Changes(repo.id, u.fromRev, u.toRev, repo.name)) }
@@ -228,6 +231,7 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
             dismissButton = { TextButton(onClick = { removeFor = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    accountFor?.let { repo -> RepoAccountDialog(vm, repo, env.state.accounts) { accountFor = null } }
     storageFor?.let { repo ->
         StorageDialog(repo, vm.repos.dirFor(repo), vm.repos.localDirFor(repo), onCopy = vm::copyToClipboard, onDismiss = { storageFor = null })
     }
@@ -301,6 +305,7 @@ private fun RepoCard(
     onDelete: () -> Unit,
     onMove: () -> Unit,
     onStorage: () -> Unit,
+    onAccount: () -> Unit,
     onShowUpdate: () -> Unit,
     showCounts: Boolean,
 ) {
@@ -329,6 +334,7 @@ private fun RepoCard(
                             DropdownMenuItem(text = { Text(stringResource(R.string.switch_branch)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallSplit, null) }, onClick = { menu = false; onBranch() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) }, onClick = { menu = false; onMove() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.storage_location)) }, leadingIcon = { Icon(Icons.Outlined.SdStorage, null) }, onClick = { menu = false; onStorage() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.repo_account)) }, leadingIcon = { Icon(Icons.Outlined.AccountCircle, null) }, onClick = { menu = false; onAccount() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; onDelete() })
                         }
                     }

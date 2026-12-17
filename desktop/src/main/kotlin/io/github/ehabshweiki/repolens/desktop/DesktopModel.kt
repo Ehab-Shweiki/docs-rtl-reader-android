@@ -22,7 +22,12 @@ import io.github.ehabshweiki.repolens.core.GitHubAuth
 import io.github.ehabshweiki.repolens.core.GitHubEndpoints
 import io.github.ehabshweiki.repolens.core.GitHubErrorKind
 import io.github.ehabshweiki.repolens.core.GitHubException
-import io.github.ehabshweiki.repolens.core.GitHubSession
+import io.github.ehabshweiki.repolens.core.AccountBinding
+import io.github.ehabshweiki.repolens.core.AccountSessions
+import io.github.ehabshweiki.repolens.core.GitCredentials
+import io.github.ehabshweiki.repolens.core.HostAccount
+import io.github.ehabshweiki.repolens.core.HostApis
+import io.github.ehabshweiki.repolens.core.WebHostKind
 import io.github.ehabshweiki.repolens.core.gitErrorKind
 import io.github.ehabshweiki.repolens.core.withGit
 import io.github.ehabshweiki.repolens.core.GitRepo
@@ -148,13 +153,16 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         private set
     private val opened = ConcurrentHashMap<String, GitRepo>()
 
-    // ───── حساب GitHub (P5.3) ─────
+    // ───── الحسابات (P5.3، P4.43) ─────
 
     /** GitHub الحقيقي؛ الطلبات وما يُرسل إليه الرمز كما في أندرويد. */
     val endpoints = GitHubEndpoints()
 
-    /** الرمز الحالي: من [DesktopVault] (DPAPI في ويندوز)، ويتجدد قبل انتهائه إن كان دخولاً بتطبيق GitHub. */
-    val session = GitHubSession(DesktopVault.at(base), { DesktopBuild.clientId?.let { GitHubAuth(it, endpoints) } })
+    /**
+     * رموز الحسابات: لكل حساب ملفه المشفَّر وحده ([DesktopVault.forAccount]، DPAPI في ويندوز بنص خاص به)، ودخول
+     * تطبيق GitHub يتجدد قبل انتهائه.
+     */
+    val sessions = AccountSessions({ id -> DesktopVault.forAccount(base, id) }, { DesktopBuild.clientId?.let { GitHubAuth(it, endpoints) } })
 
     /** الحساب، والـ Issues والـ Pull Requests. */
     val github = DesktopGitHub(this)
@@ -193,35 +201,100 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         saveLayout()
     }
 
+    /** حساب المستودع [entry]: الذي رُبط به وحده ولم يخرج، وإلا null (بلا رمز). لا يُختار حساب آخر بدلاً منه. */
+    fun accountOf(entry: RepoEntry?): HostAccount? = entry?.let { AccountBinding.of(state.accounts, it) }?.takeIf { !it.signedOut }
+
+    /** حساب المستودع على GitHub: به وحده تُقرأ تعليقاته وتُرسل ويُكتب في الـ Issues. */
+    fun gitHubAccountOf(entry: RepoEntry?): HostAccount? = accountOf(entry)?.takeIf { it.kind == WebHostKind.GITHUB }
+
+    /** المستودع الذي تُعرض نافذة اختيار حسابه الآن، أو null. */
+    var accountFor by mutableStateOf<String?>(null)
+
     /**
-     * طلب إلى GitHub بالحساب: رمز رُفض قبل موعده يُجدَّد ويُعاد الطلب مرة. null إن لم يكن دخول. لا يُستدعى من
-     * خيط الواجهة. رمز رُفض نهائياً يُخرج الحساب، كما في أندرويد.
+     * طلب إلى موقع [account] برمزه: رمز رُفض قبل موعده يُجدَّد (دخول تطبيق GitHub) ويُعاد الطلب مرة. null إن لم
+     * يكن له رمز. لا يُستدعى من خيط الواجهة. رمز رُفض نهائياً يُخرج هذا الحساب وحده، كما في أندرويد.
      */
-    fun <T> withGitHub(block: (GitHubApi) -> T): Result<T>? {
-        val token = session.token() ?: return null
-        val first = runCatching { block(GitHubApi(token, endpoints)) }
+    fun <T> withAccount(account: HostAccount, block: (String) -> T): Result<T>? {
+        val session = sessions.of(account)
+        val token = session.token()
+        if (token == null) {
+            if (session.lapsed) SwingUtilities.invokeLater { signedOutBySite(account) }
+            return null
+        }
+        val first = runCatching { block(token) }
         if ((first.exceptionOrNull() as? GitHubException)?.kind != GitHubErrorKind.UNAUTHORIZED) return first
         val fresh = session.renewAfterRejection(token)
         if (fresh == null) {
-            SwingUtilities.invokeLater { if (state.account != null) signedOutByGitHub() }
+            SwingUtilities.invokeLater { signedOutBySite(account) }
             return first
         }
-        return runCatching { block(GitHubApi(fresh, endpoints)) }
+        return runCatching { block(fresh) }
     }
 
-    private fun signedOutByGitHub() {
-        updateState { it.copy(account = null) }
-        session.clear()
-        message = "انتهى الدخول إلى GitHub؛ يلزم الدخول من جديد."
+    /** طلب إلى GitHub بحساب المستودع [entry] على GitHub وحده؛ null إن لم يكن له. */
+    fun <T> withGitHub(entry: RepoEntry?, block: (GitHubApi) -> T): Result<T>? {
+        val account = gitHubAccountOf(entry) ?: return null
+        return withAccount(account) { token -> block(GitHubApi(token, HostApis.endpoints(account))) }
     }
 
-    /** ما يُقال حين يفشل استنساخ أو تحديث: ما يستطيع المستخدم فعله، لا نص الاستثناء. */
-    fun gitFailure(e: Throwable): String = when (gitErrorKind(e)) {
-        GitErrorKind.AUTH, GitErrorKind.NOT_FOUND ->
-            if (state.account == null) "المستودع غير موجود، أو خاص: فتحه يحتاج تسجيل الدخول إلى GitHub (زر الحساب في الأعلى)."
-            else "المستودع غير موجود، أو أن حساب GitHub لا يشمله: يُختار من «المستودعات التي يصل إليها التطبيق» في نافذة الحساب."
+    /**
+     * استنساخ أو جلب بحساب المستودع [account] وحده، أو بلا رمز إن كان null: الرمز لا يُعطى إلا لخادم حسابه عبر
+     * https، ورمز رُفض قبل موعده يُجدَّد وتُعاد العملية مرة. لا يُستدعى من خيط الواجهة.
+     */
+    fun <T> withGit(url: String, account: HostAccount?, block: (GitCredentials?) -> T): T =
+        try {
+            sessions.withGit(url, account, block)
+        } finally {
+            if (account != null && sessions.of(account).lapsed) SwingUtilities.invokeLater { signedOutBySite(account) }
+        }
+
+    /**
+     * الموقع لم يعد يقبل رمز [account] (انتهى أو أُلغي): يُحذف رمزه ويبقى الحساب وربط مستودعاته إلى أن يُدخل له
+     * رمز جديد. يُقال مرة. يُستدعى من خيط الواجهة.
+     */
+    fun signedOutBySite(account: HostAccount) {
+        val now = state.accounts.firstOrNull { it.id == account.id } ?: return
+        if (now.signedOut) return
+        val lapsed = sessions.of(account).lapsed
+        update { s -> s.copy(accounts = s.accounts.map { if (it.id == account.id) it.copy(signedOut = true) else it }) }
+        sessions.of(account).clear()
+        github.forget(account.id)
+        message = if (lapsed) "انتهى دخول ${account.label}؛ يلزم الدخول من جديد (زر الحسابات في الأعلى)."
+        else "لم يعد الموقع يقبل رمز ${account.label} (انتهى أو أُلغي): يُدخل له رمز جديد من زر الحسابات، وتبقى مستودعاته عليه."
+    }
+
+    /**
+     * ما يُقال حين يفشل استنساخ أو تحديث للرابط [url] بحساب المستودع [account]: ما يستطيع المستخدم فعله، لا نص
+     * الاستثناء. [adding]: فشل الاستنساخ عند الإضافة، فلا مستودع يُختار له حساب بعد.
+     */
+    fun gitFailure(e: Throwable, url: String, account: HostAccount?, adding: Boolean = false): String = when (gitErrorKind(e)) {
+        GitErrorKind.AUTH, GitErrorKind.NOT_FOUND -> {
+            val host = RemoteIdentity.parse(url)?.host ?: url
+            when {
+                account != null && account.kind == WebHostKind.GITHUB && account.viaApp ->
+                    "المستودع غير موجود، أو أن ${account.label} لا يشمله: يُختار من «المستودعات التي يصل إليها التطبيق» في نافذة الحسابات."
+                account != null -> "المستودع غير موجود، أو أن ${account.label} لا يصل إليه أو انتهى رمزه: يُراجَع في نافذة الحسابات."
+                AccountBinding.candidates(state.accounts, url).isNotEmpty() ->
+                    if (adding) "المستودع غير موجود، أو خاص: يُختار له أحد حساباتك على $host في «خيارات الاستنساخ»."
+                    else "المستودع غير موجود، أو خاص: يُختار له أحد حساباتك على $host (النقر الأيمن على المستودع ← الحساب…)."
+                url.startsWith("https://") -> "المستودع غير موجود، أو خاص: فتحه يحتاج حساباً على $host (زر الحسابات في الأعلى)."
+                else -> "المستودع غير موجود، أو يحتاج دخولاً: الحسابات مدعومة على GitHub وGitLab وBitbucket وCodeberg وGitea عبر https."
+            }
+        }
         GitErrorKind.NETWORK -> "لا يوجد اتصال بالخادم."
         GitErrorKind.OTHER -> "فشلت العملية: ${e.message ?: e.javaClass.simpleName}"
+    }
+
+    /** يغيّر حساب المستودع [repoId] إلى [accountId] (حساب على خادم رابطه)، أو إلى لا حساب إن كان null. */
+    fun setRepoAccount(repoId: String, accountId: String?) {
+        val entry = state.repo(repoId) ?: return
+        val account = accountId?.let { id -> AccountBinding.candidates(state.accounts, entry.url).firstOrNull { it.id == id } }
+        update { s -> s.copy(repos = s.repos.map { if (it.id == repoId) it.copy(accountId = account?.id) else it }) }
+        accountFor = null
+        message = "${entry.name}: " + (account?.let { "يُستعمل ${it.label}." } ?: "بلا حساب.")
+        // ما قُرئ من GitHub بالحساب السابق يُقرأ من جديد، وما في الطابور يُرسل بالحساب الجديد
+        github.forgetRepo(repoId)
+        comments.accountChanged(repoId)
     }
 
     /** التبويبات المفتوحة، لكلٍّ رجوعه وتقدّمه. تُحفظ مع الحالة، فتعود كما كانت عند فتح التطبيق. */
@@ -383,7 +456,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * و[shallow] آخر commit وحده (أسرع وأصغر، بلا سجلّ كامل)، كخيارَي الإضافة في أندرويد (P5.8).
      * يُستدعى من خيط الواجهة.
      */
-    suspend fun add(raw: String, branch: String? = null, shallow: Boolean = false) {
+    suspend fun add(raw: String, branch: String? = null, shallow: Boolean = false, accountId: String? = null) {
         val chosen = branch?.trim()?.takeIf { it.isNotEmpty() }
         val url = normalizeRepoUrl(raw)
         if (raw.isBlank()) return
@@ -402,14 +475,17 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             shallow = shallow,
             addedAt = System.currentTimeMillis(),
             remote = remote,
+            // الحساب الذي اختير له، إن كان على خادم الرابط؛ وإلا بلا حساب
+            accountId = AccountBinding.candidates(state.accounts, url).firstOrNull { it.id == accountId }?.id,
         )
+        val account = accountOf(entry)
         cancelRequested = false
         cancellable = true
         progress = "يُستنسخ ${entry.name}…"
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                // المستودع الخاص على GitHub: بالرمز الحالي، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
-                val repo = session.withGit(url, endpoints, session.token()) { creds ->
+                // المستودع الخاص: برمز حسابه وحده، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
+                val repo = withGit(url, account) { creds ->
                     RepoStorage.gitDir(base, entry).deleteRecursively()
                     GitRepo.clone(
                         url, RepoStorage.gitDir(base, entry), branch = chosen, depth = if (shallow) 1 else null, credentials = creds,
@@ -427,7 +503,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             select(id)
         }.onFailure {
             RepoStorage.gitDir(base, entry).deleteRecursively()
-            message = if (cancelRequested) "أُلغي استنساخ ${entry.name}." else "تعذّر الاستنساخ: " + gitFailure(it)
+            message = if (cancelRequested) "أُلغي استنساخ ${entry.name}." else "تعذّر الاستنساخ: " + gitFailure(it, url, account, adding = true)
         }
         cancelRequested = false
     }
@@ -462,7 +538,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             readChecked = null
             if (showHistory) loadHistory()
             revision++
-        }.onFailure { message = "تعذّر التحديث: " + gitFailure(it) }
+        }.onFailure { message = "تعذّر التحديث: " + gitFailure(it, entry.url, accountOf(entry)) }
         // بعد التحديث: ما بقي في طابور الإرسال يُرسل، ونقاشات GitHub تُقرأ من جديد
         if (result.isSuccess) {
             comments.resume()
@@ -541,7 +617,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             val entry = state.repo(id) ?: return@withLock Result.success(null)
             val updates = withContext(Dispatchers.IO) {
                 runCatching {
-                    session.withGit(entry.url, endpoints, session.token()) { creds ->
+                    withGit(entry.url, accountOf(entry)) { creds ->
                         repo.fetch(credentials = creds, monitor = onProgress?.let { f -> Progress(f) { cancelRequested } })
                     }
                 }

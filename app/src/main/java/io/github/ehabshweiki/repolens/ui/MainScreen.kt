@@ -120,6 +120,10 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
     }
     }
 
+    // مستودع يحتاج حساباً (خاص، أو تعليقات بلا حساب GitHub): يُختار له من الحسابات التي على خادمه
+    val chooseFor by vm.chooseAccountFor.collectAsStateWithLifecycle()
+    RepoAccountRequest(vm, chooseFor, state.repos, state.accounts)
+
     if (showTabs) {
         TabSwitcher(
             state = state,

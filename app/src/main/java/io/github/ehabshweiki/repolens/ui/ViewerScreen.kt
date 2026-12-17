@@ -277,7 +277,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     fun shownRange(c: Comment): LineRange = marks.firstOrNull { it.comment.id == c.id }?.range ?: c.range
 
     // تعليقات الـ commit المعروض تُقرأ من GitHub مرة (بصمت إن لم يكن اتصال)
-    LaunchedEffect(shown?.commit, env.state.account?.login) {
+    LaunchedEffect(shown?.commit, repo.accountId, env.state.accounts.firstOrNull { it.id == repo.accountId }?.signedOut) {
         shown?.takeIf { !isLocal && !localNew }?.let { vm.readCommitComments(repo.id, it.commit) }
     }
 

@@ -78,6 +78,36 @@ class TokenStoreTest {
     }
 
     @Test
+    fun eachAccountHasItsOwnFileAndKey() {
+        // حسابان (P4.43): لكلٍّ ملفه ومفتاحه في Keystore؛ ملف أحدهما لا يُفتح بمفتاح الآخر، وحذف أحدهما لا يمس الآخر
+        val dir = File(file.parentFile, "accounts-test-${System.nanoTime()}")
+        val a = TokenStore.forAccount(dir, "a-" + UUID.randomUUID().toString().take(8))
+        val b = TokenStore.forAccount(dir, "b-" + UUID.randomUUID().toString().take(8))
+        try {
+            a.save("token-a")
+            b.save("token-b")
+            assertEquals("token-a", a.load())
+            assertEquals("token-b", b.load())
+            val files = File(dir, "accounts").listFiles()!!
+            assertEquals(2, files.size)
+            // ملف الحساب الأول في مكان الثاني: مفتاح الثاني لا يفكّه
+            val aFile = files.first { it.name.startsWith("a-") }
+            val bFile = files.first { it.name.startsWith("b-") }
+            bFile.writeBytes(aFile.readBytes())
+            assertNull(b.load())
+            a.clear()
+            assertNull(a.load())
+            assertFalse(aFile.exists())
+            // معرّف يخرج من مجلد الحسابات لا يُقبل
+            assertTrue(runCatching { TokenStore.forAccount(dir, "../x") }.isFailure)
+        } finally {
+            a.clear()
+            b.clear()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun aDamagedFileReadsAsSignedOut() {
         val store = TokenStore(file, alias)
         store.save(token)

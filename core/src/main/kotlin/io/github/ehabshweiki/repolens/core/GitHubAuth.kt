@@ -286,20 +286,3 @@ class GitHubSession(
         const val RENEW_MARGIN_MS = 10 * 60 * 1000L
     }
 }
-
-/**
- * ينفّذ استنساخاً أو تحديثاً ببيانات الدخول لعنوان المستودع: للمستودعات على GitHub فقط، وعبر https.
- * رمز رُفض قبل موعده يُجدَّد وتُعاد العملية مرة واحدة. تشترك فيه الواجهة والتحديث في الخلفية، بجلسة
- * واحدة: رمز التجديد لا يصلح إلا مرة، فجلستان في الذاكرة كانت إحداهما ستُخرج الحساب. لا يُستدعى من
- * الخيط الرئيسي.
- */
-fun <T> GitHubSession.withGit(url: String, endpoints: GitHubEndpoints, token: String?, block: (GitCredentials?) -> T): T {
-    val credentials = GitCredentials.forUrl(url, token, endpoints)
-    return try {
-        block(credentials)
-    } catch (e: Exception) {
-        if (token == null || credentials == null || gitErrorKind(e) != GitErrorKind.AUTH) throw e
-        val fresh = renewAfterRejection(token) ?: throw e
-        block(GitCredentials.forUrl(url, fresh, endpoints))
-    }
-}

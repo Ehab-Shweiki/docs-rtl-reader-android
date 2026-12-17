@@ -5,7 +5,9 @@
 > How to create the personal access token the app accepts, and what each permission
 > is for. Since P3.5 this is the **second** way to sign in, behind *Use an access token
 > instead*; the first is [Sign in with GitHub](github-app.md). Why a token and how it is
-> stored: [ADR-0004](adr/0004-github-token-auth.md).
+> stored: [ADR-0004](adr/0004-github-token-auth.md). Since P4.43 a token makes one GitHub
+> account among others, and the other sites take a token too ([below](#other-sites),
+> [ADR-0013](adr/0013-accounts-on-several-sites.md)).
 
 ## Fine-grained token (recommended)
 
@@ -37,14 +39,29 @@ is more than the app needs.
 
 ## In the app
 
-Settings -> GitHub account -> *Use an access token instead*. *Create a token* opens GitHub's page with the name and the
+Settings -> *Accounts* -> *Add account* -> *GitHub* -> *Use an access token instead*. *Create a token* opens GitHub's page with the name and the
 three permissions above already filled in: choose the repositories and the expiry
 (GitHub proposes 30 days), generate, copy. Then paste the token and tap *Sign in*. The app checks it, shows the account
-name, and keeps the token encrypted on the device. *Sign out* deletes it. A token that
-expired or was revoked shows as "sign in again" the next time GitHub refuses it.
+name, and keeps the token encrypted on the device. *Remove* deletes it. A token that
+expired or was revoked signs its account out the next time GitHub refuses it; its repositories stay
+with it until a new token is entered.
 
 A repository address copied in its SSH form (`git@github.com:owner/name.git`) is
 turned into the https form, because the app signs in with the token, not an SSH key.
 
 An organisation may require approval of fine-grained tokens, or SSO authorisation of a
 classic token, before its repositories open.
+
+## Other sites
+
+Settings -> *Accounts* -> *Add account*, then the site. *Create a token* opens the site's page; give
+the token these scopes only (reading):
+
+| Site | Where the token is created | Scopes |
+| --- | --- | --- |
+| GitLab (or a server of your own) | User settings -> Access tokens | `read_user`, `read_api`, `read_repository` |
+| Bitbucket | Atlassian account -> Security -> API tokens (*Create API token with scopes*, app Bitbucket); the app also asks for the account's email | `read:user:bitbucket`, `read:workspace:bitbucket`, `read:repository:bitbucket` |
+| Codeberg, Gitea or Forgejo | Settings -> Applications -> Generate new token | `read:user`, `read:repository` |
+
+A server of your own is written by its `https` address (with its port, if any). Each repository then
+uses the one account bound to it, and its token goes to that server only.

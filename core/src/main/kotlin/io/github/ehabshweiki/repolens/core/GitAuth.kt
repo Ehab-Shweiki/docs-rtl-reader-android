@@ -22,10 +22,15 @@ data class GitCredentials(
     val username: String = "x-access-token",
     /** للخادم الوهمي في الاختبارات فقط: يسمح بـ http. */
     val allowHttp: Boolean = false,
+    /** منفذ الخادم إن لم يكن المنفذ المعتاد (خادم ذاتي)؛ -1: أيّ منفذ على [host]، كما كان. */
+    val port: Int = -1,
 ) {
     fun accepts(uri: URIish): Boolean {
         val scheme = uri.scheme?.lowercase()
-        return uri.host.equals(host, ignoreCase = true) && (scheme == "https" || (allowHttp && scheme == "http"))
+        if (!uri.host.equals(host, ignoreCase = true) || !(scheme == "https" || (allowHttp && scheme == "http"))) return false
+        if (port <= 0) return true
+        val actual = if (uri.port > 0) uri.port else if (scheme == "http") 80 else 443
+        return actual == port
     }
 
     fun provider(): CredentialsProvider = object : CredentialsProvider() {
@@ -51,6 +56,16 @@ data class GitCredentials(
     override fun toString() = "GitCredentials(host=$host)"
 
     companion object {
+        /**
+         * بيانات الدخول لـ [url] برمز الحساب [account] (P4.43)، أو null إن لم يكن [url] على خادم الحساب نفسه
+         * (الخادم والمنفذ، عبر https) أو لا رمز. اسم المستخدم ما يطلبه موقع الحساب.
+         */
+        fun forAccount(url: String, account: HostAccount, token: String?): GitCredentials? {
+            if (token.isNullOrEmpty() || !account.serves(url)) return null
+            val port = if (account.port > 0) account.port else if (account.insecure) 80 else 443
+            return GitCredentials(token, account.host, account.gitUser, allowHttp = account.insecure, port = port)
+        }
+
         /** بيانات الدخول لعنوان مستودع، أو null إن لم يكن على خادم GitHub المحدَّد أو لا رمز. */
         fun forUrl(url: String, token: String?, endpoints: GitHubEndpoints = GitHubEndpoints()): GitCredentials? {
             if (token.isNullOrEmpty()) return null

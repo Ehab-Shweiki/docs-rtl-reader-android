@@ -238,15 +238,13 @@
     <string name="cancelled">أُلغيت العملية</string>
     <string name="more">المزيد</string>
     <string name="just_now">الآن</string>
-    <string name="error_sign_in_needed">المستودع خاص أو غير موجود. سجّل الدخول إلى GitHub لفتح المستودعات الخاصة.</string>
-    <string name="error_no_access">لم يجد GitHub هذا المستودع لحسابك. تحقق من العنوان، ومن أن دخولك يشمل هذا المستودع.</string>
-    <string name="error_auth_other_host">هذا المستودع يطلب تسجيل الدخول. المستودعات الخاصة مدعومة على GitHub فقط.</string>
+    <string name="error_sign_in_needed">هذا المستودع خاص أو غير موجود. أضف حساباً على %1$s لفتح المستودعات الخاصة.</string>
+    <string name="error_no_access">%1$s: لم يجد الموقع هذا المستودع لهذا الحساب. تحقّق من العنوان، ومن أن الحساب يراه.</string>
+    <string name="error_auth_other_host">هذا المستودع يحتاج تسجيل دخول. الحسابات مدعومة على GitHub وGitLab وBitbucket وCodeberg وGitea عبر https.</string>
     <string name="error_not_found">المستودع غير موجود. تحقق من العنوان.</string>
     <string name="error_rate_limited">GitHub يحدّ عدد الطلبات الآن. حاول بعد دقائق.</string>
     <string name="github_account">حساب GitHub</string>
     <string name="sign_in">تسجيل الدخول</string>
-    <string name="sign_out">تسجيل الخروج</string>
-    <string name="sign_out_confirm">سيُحذف الدخول من هذا الجهاز. تبقى المستودعات المستنسخة للقراءة، وتحديث الخاص منها يحتاج دخولاً جديداً.</string>
     <string name="sign_in_intro">الصق رمز وصول شخصي:</string>
     <string name="access_token">رمز الوصول الشخصي</string>
     <string name="show_token">إظهار الرمز</string>
@@ -254,8 +252,7 @@
     <string name="create_token">إنشاء رمز</string>
     <string name="token_permissions_hint">الصلاحيات: Contents (قراءة) للمستودعات الخاصة. للتعليق أضف Pull requests و Issues (قراءة وكتابة). يُحفظ الرمز مشفَّراً على هذا الجهاز، ولا يُرسَل إلا إلى GitHub.</string>
     <string name="signed_in_as">سُجّل الدخول باسم %1$s</string>
-    <string name="sign_in_again">تعذّرت قراءة دخول GitHub المحفوظ على هذا الجهاز. سجّل الدخول من جديد.</string>
-    <string name="sign_in_lapsed">انتهى دخولك إلى GitHub: لم يُستعمل منذ مدة طويلة، أو سُحب الإذن على GitHub. سجّل الدخول من جديد.</string>
+    <string name="sign_in_again">تعذّرت قراءة الرمز المحفوظ لحساب على هذا الجهاز. أدخل رمزه من جديد.</string>
     <string name="sign_in_with_github">الدخول بحساب GitHub</string>
     <string name="sign_in_app_intro">سجّل الدخول لفتح المستودعات الخاصة وللتعليق. تأذن لهذا التطبيق على GitHub وتختار المستودعات التي يراها. التطبيق لا يرى كلمة مرورك أبداً.</string>
     <string name="use_token_instead">استخدام رمز وصول بدلاً من ذلك</string>
@@ -266,7 +263,7 @@
     <string name="device_expired">انتهت مهلة الرمز قبل إدخاله. ابدأ الدخول من جديد.</string>
     <string name="sign_in_not_set_up">لا يقبل GitHub هذا الدخول من هذه النسخة. استخدم رمز وصول بدلاً من ذلك. جواب GitHub: %1$s</string>
     <string name="signed_in_app">الدخول بحساب GitHub، يتجدد تلقائياً ويُحفظ مشفَّراً على هذا الجهاز.</string>
-    <string name="token_not_accepted">لم يقبل GitHub هذا الرمز. تحقق من أنك نسخته كاملاً ومن أنه لم ينتهِ.</string>
+    <string name="token_not_accepted">لم يقبل الموقع هذا الرمز. تحقّق من نسخه كاملاً، ومن أنه لم ينتهِ، ومن صلاحياته (ومن البريد في Bitbucket).</string>
     <string name="token_rejected">لم يعد GitHub يقبل دخولك (انتهى أو أُلغي). سجّل الدخول من جديد.</string>
     <string name="token_expires_on">ينتهي الرمز في %1$s</string>
     <string name="token_expired_on">انتهى الرمز في %1$s</string>
@@ -322,7 +319,7 @@
     <string name="comments_refused">رفض GitHub عدداً من التعليقات: %1$d. السبب مكتوب تحت كل تعليق.</string>
     <string name="comments_wait_network">لا اتصال. تعليقات تنتظر: %1$d، وتُرسل عند عودة الاتصال.</string>
     <string name="comments_wait_github">GitHub لا يقبل الطلبات الآن. تعليقات تنتظر: %1$d. اضغط «إرسال» ثانيةً بعد دقائق.</string>
-    <string name="send_sign_in">سجّل الدخول إلى GitHub لإرسال التعليقات.</string>
+    <string name="send_sign_in">لا حساب GitHub لـ %1$s: اختر حسابه لإرسال التعليقات.</string>
     <string name="send_github_only">تُرسل تعليقات مستودعات GitHub فقط. تعليقات المستودعات الأخرى تبقى على هذا الجهاز.</string>
     <string name="send_fail_permission">دخولك لا يسمح بهذا. GitHub يطلب الصلاحية: %1$s</string>
     <string name="send_fail_pull_permission">دخولك لا يقرأ الـ Pull Requests (GitHub يطلب: %1$s). يمكنك إرسال التعليق كـ Issue.</string>
@@ -342,7 +339,7 @@
     <string name="comments_empty">لا تعليقات بعد. افتح ملفاً واضغط زر التعليق لتكتب واحداً.</string>
     <string name="delete_repo_comments">وستُحذف معه تعليقاته التي لم تُرسل (%1$d).</string>
     <string name="add_from_link">استنساخ برابط</string>
-    <string name="add_from_account">من حسابك على GitHub</string>
+    <string name="add_from_account">من حساباتك</string>
     <string name="filter_repos">تصفية</string>
     <string name="repo_private">خاص</string>
     <string name="repo_public">عام</string>
@@ -351,10 +348,10 @@
     <string name="retry">إعادة المحاولة</string>
     <string name="no_filter_match">لا مستودع يطابق.</string>
     <string name="no_account_repos_app">لم يُعطَ هذا التطبيق أي مستودع على GitHub بعد. اختر المستودعات التي يراها ثم عُد إلى هنا.</string>
-    <string name="no_account_repos_token">لا يعرض GitHub أي مستودع لهذا الرمز.</string>
+    <string name="no_account_repos_token">لا يذكر الموقع مستودعاً لهذا الحساب.</string>
     <string name="choose_on_github">اختيار المستودعات على GitHub</string>
     <string name="choose_repos">اختيار المستودعات</string>
-    <string name="account_repos_failed">تعذّرت قراءة مستودعاتك من GitHub. يمكنك الاستنساخ برابط. جواب GitHub: %1$s</string>
+    <string name="account_repos_failed">تعذّرت قراءة مستودعات هذا الحساب. يمكنك الاستنساخ من رابط. جواب الموقع: %1$s</string>
     <string name="error_not_chosen">لم يجد GitHub هذا المستودع لحسابك. تحقق من العنوان، أو أضفه إلى المستودعات التي يراها هذا التطبيق.</string>
     <string name="clone_options">الفرع والعمق</string>
     <string name="new_folder">مجلد جديد</string>
@@ -462,7 +459,7 @@
     <string name="gh_reply_to">رد على %1$s</string>
     <string name="gh_reply_hint">نص الرد (Markdown)</string>
     <string name="gh_reply_sent">أُرسل الرد.</string>
-    <string name="gh_sign_in_to_reply">كتابة الرد تحتاج تسجيل الدخول إلى GitHub.</string>
+    <string name="gh_sign_in_to_reply">اختر حساب GitHub لهذا المستودع لتردّ.</string>
     <string name="gh_sign_in_to_read">غير موجود، أو المستودع خاص: قراءته تحتاج تسجيل الدخول إلى GitHub.</string>
     <string name="gh_no_access">حساب GitHub لا يملك قراءة الـ Issues في هذا المستودع.</string>
     <string name="gh_limited_sign_in">GitHub يحدّ الطلبات بلا حساب؛ تسجيل الدخول يرفع هذا الحد.</string>
@@ -470,7 +467,7 @@
     <string name="gh_pull_not_found">تعذّر جلب الـ Pull Request رقم %1$d من GitHub.</string>
     <!-- الإعدادات بتبويبات (P4.32) -->
     <string name="settings_display">العرض</string>
-    <string name="settings_account">الحساب</string>
+    <string name="settings_account">الحسابات</string>
     <string name="settings_general">عام</string>
     <string name="display_text">النص</string>
     <string name="display_compare">المقارنة</string>
@@ -481,4 +478,31 @@
     <string name="notes_previous_short">السابقة</string>
     <!-- موقع المستودع: GitHub أو GitLab أو غيرهما (P4.33) -->
     <string name="open_on_site">فتح على %1$s</string>
+    <string name="accounts_intro">حسابات على GitHub وGitLab وBitbucket وCodeberg وGitea، وأكثر من حساب على الموقع نفسه عند الحاجة. كل مستودع يستعمل الحساب المختار له وحده، وكل رمز يُحفظ مشفَّراً على هذا الجهاز ولا يُرسَل إلا إلى موقعه.</string>
+    <string name="accounts_none">لا حساب بعد.</string>
+    <string name="add_account">إضافة حساب</string>
+    <string name="site_self_gitlab">GitLab (خادم خاص)</string>
+    <string name="site_self_gitea">Gitea أو Forgejo (خادم خاص)</string>
+    <string name="server_address">عنوان الخادم</string>
+    <string name="server_address_bad">اكتب عنوان الخادم بـ https، مثل git.example.com</string>
+    <string name="account_email">بريد حساب Atlassian</string>
+    <string name="site_token_intro">الصق رمز وصول أُنشئ على %1$s:</string>
+    <string name="site_token_hint">الصلاحيات: %1$s. يُحفظ الرمز مشفَّراً على هذا الجهاز ولا يُرسَل إلا إلى %2$s.</string>
+    <string name="remove_account">إزالة</string>
+    <string name="remove_account_confirm">سيُحذف %1$s ورمزه من هذا الجهاز. تبقى مستودعاته للقراءة، وتحديث الخاص منها يحتاج حساباً.</string>
+    <string name="account_signed_out">لم يعد الموقع يقبل رمز هذا الحساب. أدخل رمزاً جديداً، وتبقى مستودعاته عليه.</string>
+    <string name="account_repos_using">مستودعات تستعمله: %1$d</string>
+    <string name="account_lapsed">انتهى دخول %1$s. سجّل الدخول من جديد.</string>
+    <string name="account_rejected">لم يعد الموقع يقبل رمز %1$s (انتهى أو أُلغي). أدخل رمزاً جديداً.</string>
+    <string name="repo_account">الحساب</string>
+    <string name="no_account_public">بلا حساب (عام)</string>
+    <string name="repo_account_title">حساب %1$s</string>
+    <string name="repo_account_hint">لا يُرسَل لهذا المستودع إلا رمز الحساب المختار، ولا يُرسَل إلا إلى موقعه.</string>
+    <string name="no_accounts_for_host">لا حساب على %1$s. أضف حساباً من الإعدادات، الحسابات.</string>
+    <string name="error_pick_account">قد يكون هذا المستودع خاصاً: اختر له أحد حساباتك على %1$s.</string>
+    <string name="error_pick_account_adding">قد يكون هذا المستودع خاصاً: اختر له أحد حساباتك على %1$s عند إضافته.</string>
+    <string name="account_use_for">%1$d من المستودعات على هذا الموقع بلا حساب. أتستعمل %2$s لها؟</string>
+    <string name="use_account">استعمله</string>
+    <string name="site_not_found">لم يجب شيء على هذا العنوان: تحقّق من عنوان الخادم.</string>
+    <string name="account_out_label">خارج</string>
 </resources>

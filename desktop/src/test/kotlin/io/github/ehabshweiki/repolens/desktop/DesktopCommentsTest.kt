@@ -131,9 +131,11 @@ class DesktopCommentsTest {
         m.messageAction!!.run()
         assertEquals(listOf(c.id), cm.all.map { it.id })
 
-        // الإرسال بلا دخول: يُقال ذلك، والتعليق باقٍ لم يدخل الطابور
+        // الإرسال ولا حساب GitHub للمستودع: يُقال ذلك بزر يختار له حساباً، والتعليق باقٍ لم يدخل الطابور
         assertNull(cm.send(listOf(c.id)))
-        assertTrue(m.message!!.contains("الدخول إلى GitHub"))
+        assertTrue(m.message!!.contains("لا حساب GitHub"))
+        m.messageAction!!.run()
+        assertEquals(id, m.accountFor)
         assertFalse(cm.all.single().queued)
 
         // حذف المستودع يحذف تعليقاته معه

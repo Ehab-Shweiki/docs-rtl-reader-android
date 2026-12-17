@@ -1,8 +1,11 @@
 package io.github.ehabshweiki.repolens.core
 
-/** طلب إلى GitHub بحساب التطبيق: null إن لم يكن دخول. كلٌّ من التطبيقين يجدّد الرمز المرفوض قبل موعده مرة. */
+/**
+ * طلب إلى GitHub بحساب المستودع [repoId] (P4.43): الحساب الذي رُبط به وحده، فلا يُرسَل تعليق مستودع بحساب
+ * غيره. null إن لم يكن له حساب على GitHub. كلٌّ من التطبيقين يجدّد الرمز المرفوض قبل موعده مرة.
+ */
 interface GitHubCalls {
-    fun <T> call(block: (GitHubApi) -> T): Result<T>?
+    fun <T> call(repoId: String, block: (GitHubApi) -> T): Result<T>?
 }
 
 /** ما انتهت إليه جولة إرسال، لتقوله الواجهة. */
@@ -18,9 +21,11 @@ data class QueueOutcome(
     val refused: Int = 0,
     /** سبب مؤقت أوقف الطابور (انقطاع، حدّ الطلبات، عطل في GitHub، رمز مرفوض)؛ تعليقاته باقية فيه. */
     val stopped: GitHubErrorKind? = null,
+    /** المستودع الذي أوقف طلبُه الطابور: برمز مرفوض يُخرج حسابه وحده. */
+    val stoppedRepo: String? = null,
     /** ما بقي في الطابور بعدها. */
     val waiting: Int = 0,
-    /** انتهت لأن لا دخول: الطابور باقٍ إلى الدخول التالي. */
+    /** بقي منها ما لا حساب لمستودعه: ينتظر في الطابور إلى أن يُختار له حساب. */
     val signedOut: Boolean = false,
 )
 
@@ -45,16 +50,20 @@ class CommentQueue(
         var lastSent: Sent? = null
         var refused = 0
         var stopped: GitHubErrorKind? = null
+        var stoppedRepo: String? = null
         var grouped = 0
         var groupedPull: Int? = null
         var signedOut = false
         // ما رُفضت مجموعته: يُرسل كل واحد وحده، ولا تُجرَّب له مجموعة أخرى
         val noGroup = HashSet<String>()
 
-        fun failed(error: Throwable?, ids: List<String>) {
+        fun failed(error: Throwable?, ids: List<String>, repoId: String) {
             val github = error as? GitHubException
             when (github?.kind) {
-                GitHubErrorKind.NETWORK, GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER, GitHubErrorKind.UNAUTHORIZED -> stopped = github.kind
+                GitHubErrorKind.NETWORK, GitHubErrorKind.RATE_LIMITED, GitHubErrorKind.SERVER, GitHubErrorKind.UNAUTHORIZED -> {
+                    stopped = github.kind
+                    stoppedRepo = repoId
+                }
                 else -> {
                     refused += ids.size
                     val failure = SendFailure(
@@ -85,11 +94,12 @@ class CommentQueue(
                 group.forEach { tried += it.id }
                 val ids = group.map { it.id }
                 sending(ids, true)
-                val result = github.call { CommentSender(it, remote).sendReviewGroup(group) }
+                val result = github.call(next.repoId) { CommentSender(it, remote).sendReviewGroup(group) }
                 sending(ids, false)
+                // لا حساب لهذا المستودع: تبقى في الطابور، ويمضي غيرها
                 if (result == null) {
                     signedOut = true
-                    break
+                    continue
                 }
                 val sentMap = result.getOrNull()
                 if (sentMap != null) {
@@ -101,7 +111,7 @@ class CommentQueue(
                     continue
                 }
                 if (result.isFailure) {
-                    failed(result.exceptionOrNull(), ids)
+                    failed(result.exceptionOrNull(), ids, next.repoId)
                     continue
                 }
                 // لا تصلح مجموعةً (لا Pull Request مفتوح، أو سطر خارج ما غُيّر): يُرسل كل تعليق وحده فيأخذ شكله
@@ -109,11 +119,11 @@ class CommentQueue(
                 ids.drop(1).forEach { tried -= it }
             }
             sending(listOf(next.id), true)
-            val result = github.call { CommentSender(it, remote).send(next) }
+            val result = github.call(next.repoId) { CommentSender(it, remote).send(next) }
             sending(listOf(next.id), false)
             if (result == null) {
                 signedOut = true
-                break
+                continue
             }
             val sent = result.getOrNull()
             if (sent != null) {
@@ -122,10 +132,10 @@ class CommentQueue(
                 lastSent = sent
                 continue
             }
-            failed(result.exceptionOrNull(), listOf(next.id))
+            failed(result.exceptionOrNull(), listOf(next.id), next.repoId)
         }
         val waiting = comments().count { it.queued && !it.isSent }
-        return QueueOutcome(sentCount, grouped, groupedPull, lastSent, refused, stopped, waiting, signedOut)
+        return QueueOutcome(sentCount, grouped, groupedPull, lastSent, refused, stopped, stoppedRepo, waiting, signedOut)
     }
 
     companion object {

@@ -37,7 +37,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -46,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,32 +70,45 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.ehabshweiki.repolens.core.AccountBinding
 import io.github.ehabshweiki.repolens.core.ChangeKind
 import io.github.ehabshweiki.repolens.core.FileChange
 import io.github.ehabshweiki.repolens.core.GitHubItem
+import io.github.ehabshweiki.repolens.core.HostAccount
+import io.github.ehabshweiki.repolens.core.HostSite
 import io.github.ehabshweiki.repolens.core.ItemState
 import io.github.ehabshweiki.repolens.core.Location
+import io.github.ehabshweiki.repolens.core.RemoteIdentity
+import io.github.ehabshweiki.repolens.core.RepoEntry
+import io.github.ehabshweiki.repolens.core.WebHostKind
 import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 
-/** زر الحساب في الشريط العلوي: «الدخول إلى GitHub»، أو اسم الحساب بعد الدخول. */
+/** زر الحسابات في الشريط العلوي: «إضافة حساب»، أو عدد الحسابات وما خرج منها (P4.43). */
 @Composable
 fun AccountButton(model: DesktopModel, onOpen: () -> Unit) {
-    val a = model.github.account
+    val all = model.state.accounts
+    val out = all.count { it.signedOut }
     TextButton(onClick = onOpen) {
-        Icon(Icons.Filled.AccountCircle, null, Modifier.size(20.dp))
+        Icon(Icons.Filled.AccountCircle, null, Modifier.size(20.dp), tint = if (out > 0) MaterialTheme.colorScheme.error else LocalContentColor.current)
         Spacer(Modifier.width(6.dp))
-        Text(a?.let { "@" + it.login } ?: "الدخول إلى GitHub", maxLines = 1)
+        Text(
+            when {
+                all.isEmpty() -> "إضافة حساب"
+                all.size == 1 -> "@" + all.first().login
+                else -> "الحسابات (${all.size})"
+            } + if (out > 0) " · خرج $out" else "",
+            maxLines = 1,
+        )
     }
 }
 
 /**
- * نافذة الحساب. قبل الدخول: الدخول بتطبيق GitHub برمز قصير يُكتب على GitHub في المتصفح (لا كلمة مرور
- * ولا رمز يُنسخ باليد)، أو برمز وصول شخصي. بعده: المستودعات التي يصل إليها الحساب، تُستنسخ بنقرة،
- * وصفحة GitHub لاختيارها، والخروج.
+ * نافذة الحسابات (P4.43): الحسابات على GitHub وGitLab وBitbucket وCodeberg وGitea، وأكثر من حساب على الموقع
+ * نفسه؛ إضافة حساب (تطبيق GitHub برمز قصير، أو رمز يُنشأ على الموقع)؛ ومستودعات حساب تُستنسخ به.
  */
 @Composable
 fun AccountDialog(model: DesktopModel, onClose: () -> Unit) {
@@ -105,98 +122,331 @@ fun AccountDialog(model: DesktopModel, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = close,
         confirmButton = { TextButton(onClick = close) { Text("إغلاق") } },
-        title = { Text(if (gh.account == null) "الدخول إلى GitHub" else "حساب GitHub") },
+        title = { Text("الحسابات") },
         text = { AccountContent(model, job, onJob = { job = it }, onClose = onClose) },
     )
 }
 
-/** ما في نافذة الحساب، بحسب حال الدخول. [job] الدخول الجاري، يُلغى بـ «إلغاء» أو بإغلاق النافذة. */
+/** المواقع التي يُضاف عليها حساب، بترتيب اختيارها. */
+enum class SiteChoice(val label: String) {
+    GITHUB("GitHub"), GITLAB("GitLab"), BITBUCKET("Bitbucket"), CODEBERG("Codeberg"),
+    SELF_GITLAB("GitLab (خادم خاص)"), SELF_GITEA("Gitea أو Forgejo (خادم خاص)");
+
+    companion object {
+        /** الموقع الذي أُضيف عليه [a]: به يُفتح النموذج لإدخال رمز جديد له. */
+        fun of(a: HostAccount): SiteChoice = when {
+            a.kind == WebHostKind.GITHUB -> GITHUB
+            a.kind == WebHostKind.BITBUCKET -> BITBUCKET
+            a.kind == WebHostKind.GITLAB -> if (a.webBase == HostSite.GITLAB.webBase) GITLAB else SELF_GITLAB
+            a.webBase == HostSite.CODEBERG.webBase -> CODEBERG
+            else -> SELF_GITEA
+        }
+    }
+}
+
+/** اسم الحساب في قوائم الاختيار: الموقع والاسم، و«خارج» إن رفض الموقع رمزه. */
+fun accountText(a: HostAccount): String = "${HostSite.of(a).name}: " + ltr("@" + a.login) + if (a.signedOut) " (خارج)" else ""
+
+/** ما في نافذة الحسابات. [job] الدخول الجاري، يُلغى بـ «إلغاء» أو بإغلاق النافذة. */
 @Composable
 fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose: () -> Unit) {
     val gh = model.github
     val scope = rememberCoroutineScope()
-    var token by remember { mutableStateOf("") }
+    val accounts = model.state.accounts
+    // نموذج الإضافة مفتوح، وحساب خرج يُدخل له رمز جديد (يبدأ النموذج من موقعه)
+    var adding by remember { mutableStateOf(accounts.isEmpty()) }
+    var again by remember { mutableStateOf<HostAccount?>(null) }
+    var removing by remember { mutableStateOf<HostAccount?>(null) }
     var filter by remember { mutableStateOf("") }
-    val account = gh.account
-    LaunchedEffect(account?.login) { if (account != null && gh.reachable == null) gh.loadReachable() }
-    Column(Modifier.width(560.dp).heightIn(max = 560.dp)) {
-        if (account == null) {
-            when (val s = gh.signIn) {
-                is DesktopGitHub.SignIn.Device -> DeviceCodeBox(s, model, onCancel = { job?.cancel(); gh.cancelSignIn() })
-                DesktopGitHub.SignIn.Checking -> {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("يُسأل GitHub…", Modifier.padding(top = 8.dp))
-                }
-                else -> {
-                    (s as? DesktopGitHub.SignIn.Failed)?.let { Text(it.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)) }
-                    if (gh.canUseApp) {
-                        Text("يعرض التطبيق رمزاً قصيراً يُكتب على GitHub في المتصفح، ثم الموافقة. لا كلمة مرور ولا رمز يُنسخ باليد، والرمز يُحفظ مشفَّراً بحساب ويندوز.", style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = { onJob(scope.launch { gh.signInWithGitHub() }) }, modifier = Modifier.padding(vertical = 8.dp)) { Text("الدخول بحساب GitHub") }
-                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    }
-                    Text("أو برمز وصول شخصي (Personal access token):", style = MaterialTheme.typography.titleSmall)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = token,
-                            onValueChange = { token = it },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            placeholder = { Text("github_pat_… أو ghp_…") },
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { onJob(scope.launch { gh.signInWithToken(token); token = "" }) }, enabled = token.isNotBlank()) { Text("دخول") }
-                    }
-                }
-            }
-        } else {
-            Text(listOfNotNull(ltr("@" + account.login), account.name?.let(::ltr)).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
+    val active = accounts.filterNot { it.signedOut }
+    val shown = active.firstOrNull { it.id == gh.listAccount } ?: active.firstOrNull()
+    LaunchedEffect(shown?.id) { shown?.let { gh.loadReachable(it.id) } }
+    // حساب أُضيف أو عاد بعد فتح النافذة: يُغلق النموذج وتُعرض مستودعاته
+    val addedBefore = remember { gh.added }
+    LaunchedEffect(gh.added) {
+        if (gh.added != addedBefore) {
+            adding = false
+            again = null
+        }
+    }
+    LazyColumn(Modifier.width(620.dp).heightIn(max = 640.dp)) {
+        item(key = "intro") {
             Text(
-                if (account.viaApp) "بتطبيق GitHub: الرمز يتجدد وحده، ومحفوظ مشفَّراً بحساب ويندوز." else "برمز وصول شخصي، محفوظ مشفَّراً بحساب ويندوز.",
+                "كل مستودع يستعمل الحساب المختار له وحده، وكل رمز محفوظ مشفَّراً بحساب ويندوز ولا يُرسل إلا إلى موقعه.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
             )
-            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("المستودعات التي يصل إليها التطبيق", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                IconButton(onClick = { scope.launch { gh.loadReachable() } }, enabled = !gh.reachableLoading) { Icon(Icons.Filled.Refresh, "تحديث القائمة") }
-                if (account.viaApp) gh.chooseReposUrl?.let { url -> TextButton(onClick = { model.browse(url) }) { Text("اختيارها على GitHub ↗") } }
+        }
+        items(accounts, key = { "account:" + it.id }) { a ->
+            AccountRow(
+                model, a,
+                selected = a.id == shown?.id,
+                onShow = { gh.listAccount = a.id; filter = "" },
+                onSignInAgain = { job?.cancel(); gh.cancelSignIn(); gh.clearSignInError(); again = a; adding = true },
+                onRemove = { removing = a },
+            )
+        }
+        item(key = "add") {
+            if (adding) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                key(again?.id) {
+                    AddAccountForm(model, again, job, onJob, onCancel = if (accounts.isEmpty()) null else ({ job?.cancel(); gh.cancelSignIn(); adding = false; again = null }))
+                }
+            } else {
+                OutlinedButton(onClick = { adding = true }, modifier = Modifier.padding(vertical = 8.dp)) { Text("إضافة حساب") }
             }
-            if (gh.reachableLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            gh.reachableError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            val added = model.state.repos.map { normalizeRepoUrl(it.url).lowercase() }.toSet()
-            val all = gh.reachable?.repos.orEmpty()
-            if (gh.reachable != null && all.isEmpty()) Text("لا مستودعات بعد: تُختار على GitHub.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (shown != null) {
+            item(key = "reposHead") {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("مستودعات ${accountText(shown)}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    IconButton(onClick = { scope.launch { gh.loadReachable(shown.id, force = true) } }, enabled = shown.id !in gh.reachableLoading) {
+                        Icon(Icons.Filled.Refresh, "تحديث القائمة")
+                    }
+                    if (shown.kind == WebHostKind.GITHUB && shown.viaApp) gh.chooseReposUrl?.let { url -> TextButton(onClick = { model.browse(url) }) { Text("اختيارها على GitHub ↗") } }
+                }
+                if (shown.id in gh.reachableLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                gh.reachableError[shown.id]?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+            val all = gh.reachable[shown.id]?.repos.orEmpty()
+            if (gh.reachable[shown.id] != null && all.isEmpty()) {
+                item(key = "none") {
+                    Text(if (shown.viaApp) "لا مستودعات بعد: تُختار على GitHub." else "لا يذكر الموقع مستودعاً لهذا الحساب.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             // تصفية القائمة بالاسم أو الوصف حين تطول (P5.8)، كما في أندرويد
             if (all.size > 5) {
-                OutlinedTextField(
-                    value = filter,
-                    onValueChange = { filter = it },
-                    singleLine = true,
-                    placeholder = { Text("تصفية بالاسم أو الوصف") },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                )
+                item(key = "filter") {
+                    OutlinedTextField(
+                        value = filter,
+                        onValueChange = { filter = it },
+                        singleLine = true,
+                        placeholder = { Text("تصفية بالاسم أو الوصف") },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    )
+                }
             }
             val q = filter.trim()
             val repos = if (q.isEmpty()) all else all.filter { it.fullName.contains(q, ignoreCase = true) || it.description?.contains(q, ignoreCase = true) == true }
-            if (q.isNotEmpty() && repos.isEmpty()) Text("لا مستودع يطابق «$q».", style = MaterialTheme.typography.bodySmall)
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                items(repos, key = { it.fullName }) { r ->
-                    val isAdded = normalizeRepoUrl(r.cloneUrl).lowercase() in added
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(r.fullName + if (r.private) "  🔒" else "", style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(r.fullName)))
-                            r.description?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(it)), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                        TextButton(onClick = { scope.launch { model.add(r.cloneUrl) }; onClose() }, enabled = !isAdded && model.progress == null) {
-                            Text(if (isAdded) "مضاف" else "استنساخ")
-                        }
+            if (q.isNotEmpty() && repos.isEmpty()) item(key = "noMatch") { Text("لا مستودع يطابق «$q».", style = MaterialTheme.typography.bodySmall) }
+            val added = model.state.repos.map { normalizeRepoUrl(it.url).lowercase() }.toSet()
+            items(repos, key = { "repo:" + it.fullName }) { r ->
+                val isAdded = normalizeRepoUrl(r.cloneUrl).lowercase() in added
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(r.fullName + if (r.private) "  🔒" else "", style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(r.fullName)))
+                        r.description?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(it)), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    // يُستنسخ بهذا الحساب ويُربط به
+                    TextButton(onClick = { scope.launch { model.add(r.cloneUrl, accountId = shown.id) }; onClose() }, enabled = !isAdded && model.progress == null) {
+                        Text(if (isAdded) "مضاف" else "استنساخ")
                     }
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            TextButton(onClick = { scope.launch { gh.signOut() } }) { Text("الخروج من GitHub", color = MaterialTheme.colorScheme.error) }
         }
     }
+    removing?.let { a ->
+        val used = model.state.repos.count { it.accountId == a.id }
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            confirmButton = { TextButton(onClick = { scope.launch { gh.removeAccount(a.id) }; removing = null }) { Text("إزالة", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("إلغاء") } },
+            title = { Text("إزالة ${a.label}؟") },
+            text = {
+                Text(
+                    "يُحذف الحساب ورمزه من هذا الجهاز." + if (used > 0) " مستودعاته ($used) تبقى للقراءة بلا حساب، وتحديث الخاص منها يحتاج حساباً." else "",
+                )
+            },
+        )
+    }
+}
+
+/** سطر حساب: موقعه واسمه وخادمه، وما يخصه (تطبيق GitHub، موعد انتهاء الرمز، خرج)، وأزراره. */
+@Composable
+private fun AccountRow(model: DesktopModel, a: HostAccount, selected: Boolean, onShow: () -> Unit, onSignInAgain: () -> Unit, onRemove: () -> Unit) {
+    val used = model.state.repos.count { it.accountId == a.id }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    ) {
+        Row(Modifier.clickable(enabled = !a.signedOut, onClick = onShow).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    listOfNotNull(HostSite.of(a).name + ": " + ltr("@" + a.login), a.name?.takeIf { it != a.login }?.let(::ltr)).joinToString(" · "),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                val notes = buildList {
+                    add(ltr(a.webBase.removePrefix("https://")))
+                    if (a.viaApp) add("بتطبيق GitHub: الرمز يتجدد وحده")
+                    a.tokenExpiresAt?.takeIf { !a.signedOut }?.let { add((if (it < System.currentTimeMillis()) "انتهى الرمز في " else "ينتهي الرمز في ") + DesktopGitHub.time(it)) }
+                    if (a.lacksRepoScope) add("الرمز بلا صلاحية repo: المستودعات الخاصة لا تُفتح")
+                    if (used > 0) add("مستودعات تستعمله: $used")
+                }
+                Text(notes.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (a.signedOut) Text("لم يعد الموقع يقبل رمزه: يُدخل له رمز جديد، وتبقى مستودعاته عليه.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            if (a.signedOut) Button(onClick = onSignInAgain) { Text("رمز جديد…") }
+            TextButton(onClick = onRemove) { Text("إزالة") }
+        }
+    }
+}
+
+/**
+ * إضافة حساب: الموقع، ثم الدخول بتطبيق GitHub أو برمز يُنشأ على الموقع (وعنوان الخادم الخاص بـ https وحده،
+ * وبريد Atlassian لـ Bitbucket). [preset]: حساب خرج يُدخل له رمز جديد.
+ */
+@Composable
+private fun AddAccountForm(model: DesktopModel, preset: HostAccount?, job: Job?, onJob: (Job) -> Unit, onCancel: (() -> Unit)?) {
+    val gh = model.github
+    val scope = rememberCoroutineScope()
+    var choice by remember { mutableStateOf(preset?.let(SiteChoice::of) ?: SiteChoice.GITHUB) }
+    // الرمز في الذاكرة حتى الإضافة فقط
+    var token by remember(choice) { mutableStateOf("") }
+    var server by remember(choice) { mutableStateOf(preset?.takeIf { SiteChoice.of(it) == choice && (choice == SiteChoice.SELF_GITLAB || choice == SiteChoice.SELF_GITEA) }?.webBase.orEmpty()) }
+    var email by remember(choice) { mutableStateOf(preset?.email.orEmpty()) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(if (preset != null) "رمز جديد لـ ${preset.label}" else "إضافة حساب", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SiteChoice.entries.forEach { c ->
+                FilterChip(selected = c == choice, onClick = {
+                    if (c != choice) {
+                        job?.cancel()
+                        gh.cancelSignIn()
+                        gh.clearSignInError()
+                        choice = c
+                    }
+                }, label = { Text(c.label) })
+            }
+        }
+        val selfKind = when (choice) {
+            SiteChoice.SELF_GITLAB -> WebHostKind.GITLAB
+            SiteChoice.SELF_GITEA -> WebHostKind.GITEA
+            else -> null
+        }
+        val site: HostSite? = when (choice) {
+            SiteChoice.GITHUB -> HostSite.gitHub(model.endpoints)
+            SiteChoice.GITLAB -> HostSite.GITLAB
+            SiteChoice.BITBUCKET -> HostSite.BITBUCKET
+            SiteChoice.CODEBERG -> HostSite.CODEBERG
+            else -> selfKind?.let { HostSite.selfHosted(it, server) }
+        }
+        when (val s = gh.signIn) {
+            is DesktopGitHub.SignIn.Device -> DeviceCodeBox(s, model, onCancel = { job?.cancel(); gh.cancelSignIn() })
+            DesktopGitHub.SignIn.Checking -> {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("يُسأل الموقع…")
+            }
+            else -> {
+                (s as? DesktopGitHub.SignIn.Failed)?.let { Text(it.message, color = MaterialTheme.colorScheme.error) }
+                if (choice == SiteChoice.GITHUB && gh.canUseApp) {
+                    Text("يعرض التطبيق رمزاً قصيراً يُكتب على GitHub في المتصفح، ثم الموافقة. لا كلمة مرور ولا رمز يُنسخ باليد.", style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = { onJob(scope.launch { gh.signInWithGitHub() }) }) { Text("الدخول بحساب GitHub") }
+                    Text("أو برمز وصول شخصي (Personal access token):", style = MaterialTheme.typography.titleSmall)
+                }
+                if (selfKind != null) {
+                    val bad = server.isNotBlank() && site == null
+                    OutlinedTextField(
+                        value = server,
+                        onValueChange = { server = it; gh.clearSignInError() },
+                        singleLine = true,
+                        label = { Text("عنوان الخادم") },
+                        placeholder = { Text("git.example.com") },
+                        isError = bad,
+                        supportingText = if (bad) ({ Text("يُكتب عنوان الخادم بـ https، مثل git.example.com") }) else null,
+                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (choice == SiteChoice.BITBUCKET) {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it; gh.clearSignInError() },
+                        singleLine = true,
+                        label = { Text("بريد حساب Atlassian") },
+                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val ready = site != null && token.isNotBlank() && (!site.needsEmail || email.isNotBlank())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = token,
+                        onValueChange = { token = it; gh.clearSignInError() },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        label = { Text("رمز الوصول") },
+                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = {
+                        val s2 = site ?: return@OutlinedButton
+                        val t2 = token
+                        token = ""
+                        onJob(scope.launch { gh.addAccount(s2, t2, email.takeIf { s2.needsEmail }) })
+                    }, enabled = ready) { Text("إضافة") }
+                }
+                site?.let { s2 ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "الصلاحيات: ${s2.scopes}. لا يُرسل الرمز إلا إلى ${ltr(s2.host)}.",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { model.browse(s2.tokenPage) }) { Text("إنشاء رمز ↗") }
+                    }
+                }
+            }
+        }
+        onCancel?.let { TextButton(onClick = it) { Text("إلغاء") } }
+    }
+}
+
+/**
+ * نافذة حساب المستودع [entry]: يُختار له حساب من الحسابات التي على خادم رابطه، أو لا حساب. لا يُرسل لمستودع
+ * إلا رمز حسابه، ولا يُرسل إلا إلى خادم حسابه.
+ */
+@Composable
+fun RepoAccountDialog(model: DesktopModel, entry: RepoEntry, onAddAccount: () -> Unit, onClose: () -> Unit) {
+    val candidates = AccountBinding.candidates(model.state.accounts, entry.url)
+    var chosen by remember(entry.id) { mutableStateOf(AccountBinding.of(model.state.accounts, entry)?.id) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("حساب ${entry.name}") },
+        text = {
+            Column(Modifier.width(480.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (candidates.isEmpty()) {
+                    val host = RemoteIdentity.parse(entry.url)?.host ?: entry.url
+                    Text("لا حساب على ${ltr(host)}. يُضاف من نافذة الحسابات.")
+                } else {
+                    (candidates.map { it.id } + listOf<String?>(null)).forEach { id ->
+                        val a = candidates.firstOrNull { it.id == id }
+                        Row(Modifier.fillMaxWidth().clickable { chosen = id }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = chosen == id, onClick = { chosen = id })
+                            Text(a?.let(::accountText) ?: "بلا حساب (عام)")
+                        }
+                    }
+                    Text(
+                        "لا يُرسل لهذا المستودع إلا رمز الحساب المختار، ولا يُرسل إلا إلى موقعه.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (candidates.isEmpty()) {
+                TextButton(onClick = { onClose(); onAddAccount() }) { Text("إضافة حساب…") }
+            } else {
+                TextButton(onClick = { model.setRepoAccount(entry.id, chosen) }) { Text("استعماله") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
+    )
 }
 
 @Composable
@@ -537,9 +787,9 @@ fun ReplyPane(model: DesktopModel, loc: Location.Issue, onOpenAccount: () -> Uni
             Text("رد على #${loc.number}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             IconButton(onClick = onClose, enabled = !sending) { Icon(Icons.Filled.Close, "إغلاق") }
         }
-        if (gh.account == null) {
-            Text("كتابة الرد تحتاج تسجيل الدخول إلى GitHub.", style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onOpenAccount, modifier = Modifier.padding(top = 8.dp)) { Text("الدخول إلى GitHub") }
+        if (model.gitHubAccountOf(model.state.repo(loc.repoId)) == null) {
+            Text("كتابة الرد تحتاج حساب GitHub يُختار لهذا المستودع.", style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onOpenAccount, modifier = Modifier.padding(top = 8.dp)) { Text("اختيار الحساب…") }
             return@Column
         }
         OutlinedTextField(

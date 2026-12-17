@@ -1,10 +1,12 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package io.github.ehabshweiki.repolens.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,9 +58,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.repolens.AccountRepos
 import io.github.ehabshweiki.repolens.R
+import io.github.ehabshweiki.repolens.core.AccountBinding
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.RepoEntry
 import io.github.ehabshweiki.repolens.core.RepoInfo
+import io.github.ehabshweiki.repolens.core.WebHostKind
 import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -68,17 +73,33 @@ private const val ACCOUNT_ITEM = 1
 /** من هذا العدد فصاعداً يظهر حقل التصفية فوق مستودعات الحساب. */
 private const val FILTER_FROM = 7
 
-/** إضافة مستودع: برابط إلى أي خادم git، أو باختياره من مستودعات حساب GitHub. */
+/**
+ * إضافة مستودع: برابط إلى أي خادم git مع اختيار حسابه، أو باختياره من مستودعات أحد الحسابات (P4.43). المستودع
+ * يُربط بالحساب الذي اختير له وحده.
+ */
 @Composable
 fun AddRepoScreen(env: ScreenEnv) {
     val vm = env.vm
-    val account = env.state.account
-    val listed by vm.accountRepos.collectAsStateWithLifecycle()
+    val accounts = env.state.accounts
+    val active = accounts.filterNot { it.signedOut }
+    val chosenId by vm.addRepoAccount.collectAsStateWithLifecycle()
+    // الحساب الذي تُعرض مستودعاته: الذي اختير، وإلا أول حساب لم يخرج
+    val account = active.firstOrNull { it.id == chosenId } ?: active.firstOrNull()
+    val listedAll by vm.accountRepos.collectAsStateWithLifecycle()
+    val listed = account?.let { listedAll[it.id] } ?: AccountRepos.None
     val prefill by vm.addRepoPrefill.collectAsStateWithLifecycle()
     var url by rememberSaveable { mutableStateOf("") }
     var branch by rememberSaveable { mutableStateOf("") }
     var shallow by rememberSaveable { mutableStateOf(false) }
-    var filter by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable(account?.id) { mutableStateOf("") }
+    // حساب الرابط: null لم يُختر (يُقترح الوحيد على خادمه)، "" بلا حساب، أو معرّف حساب
+    var linkPick by rememberSaveable { mutableStateOf<String?>(null) }
+    val candidates = remember(url, accounts) { AccountBinding.candidates(accounts, normalizeRepoUrl(url.trim())) }
+    val linkAccount: String? = when {
+        linkPick == "" -> null
+        linkPick != null && candidates.any { it.id == linkPick } -> linkPick
+        else -> candidates.singleOrNull()?.id
+    }
     // بعد العودة من صفحة اختيار المستودعات على GitHub تُقرأ القائمة من جديد
     var choosing by rememberSaveable { mutableStateOf(false) }
 
@@ -89,11 +110,11 @@ fun AddRepoScreen(env: ScreenEnv) {
             vm.addRepoPrefill.value = null
         }
     }
-    LaunchedEffect(account?.login) { vm.loadAccountRepos() }
+    LaunchedEffect(account?.id) { account?.let { vm.loadAccountRepos(it.id) } }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (choosing) {
             choosing = false
-            vm.loadAccountRepos(force = true)
+            account?.let { vm.loadAccountRepos(it.id, force = true) }
         }
     }
 
@@ -124,8 +145,9 @@ fun AddRepoScreen(env: ScreenEnv) {
                         shallow = shallow, onShallow = { shallow = it },
                         onClone = {
                             vm.leaveAddRepo()
-                            vm.addRepo(url, branch.ifBlank { null }, shallow)
+                            vm.addRepo(url, branch.ifBlank { null }, shallow, linkAccount)
                         },
+                        picker = { AccountPicker(candidates, linkAccount) { linkPick = it ?: "" } },
                     )
                 }
             }
@@ -134,15 +156,31 @@ fun AddRepoScreen(env: ScreenEnv) {
                 Row(Modifier.padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.add_from_account), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (account != null) {
-                        IconButton(onClick = { vm.loadAccountRepos(force = true) }, enabled = listed != AccountRepos.Loading) {
+                        IconButton(onClick = { vm.loadAccountRepos(account.id, force = true) }, enabled = listed != AccountRepos.Loading) {
                             Icon(Icons.Filled.Refresh, stringResource(R.string.reload))
+                        }
+                    }
+                }
+                // أكثر من حساب: يُختار الحساب الذي تُعرض مستودعاته
+                if (active.size > 1) {
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        active.forEach { a ->
+                            FilterChip(
+                                selected = a.id == account?.id,
+                                onClick = { vm.addRepoAccount.value = a.id },
+                                label = { Text(accountChoiceText(a)) },
+                                modifier = Modifier.testTag("listAccount:${a.login}"),
+                            )
                         }
                     }
                 }
             }
             if (account == null) {
                 item(key = "signIn") {
-                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { SignInPanel(vm) }
+                    // لا حساب، أو خرجت كلها: يُضاف حساب هنا (أو يُدخل رمز جديد لأول حساب خرج)
+                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AddAccountPanel(vm, accounts.firstOrNull(), onCancel = null)
+                    }
                 }
             } else {
                 when (val state = listed) {
@@ -152,7 +190,7 @@ fun AddRepoScreen(env: ScreenEnv) {
                     is AccountRepos.Failed -> item(key = "failed") {
                         Column(Modifier.padding(horizontal = 16.dp)) {
                             Text(state.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                            TextButton(onClick = { vm.loadAccountRepos(force = true) }) { Text(stringResource(R.string.retry)) }
+                            TextButton(onClick = { vm.loadAccountRepos(account.id, force = true) }) { Text(stringResource(R.string.retry)) }
                         }
                     }
                     is AccountRepos.Loaded -> {
@@ -192,11 +230,11 @@ fun AddRepoScreen(env: ScreenEnv) {
                                     vm.replace(Location.Dir(existing.id))
                                 } else {
                                     vm.leaveAddRepo()
-                                    vm.addRepo(repo.cloneUrl, null, false)
+                                    vm.addRepo(repo.cloneUrl, null, false, account.id)
                                 }
                             }
                         }
-                        if (account.viaApp) {
+                        if (account.kind == WebHostKind.GITHUB && account.viaApp) {
                             item(key = "choose") {
                                 OutlinedButton(onClick = choose, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("chooseRepos")) {
                                     Text(stringResource(R.string.choose_on_github))
@@ -221,6 +259,7 @@ private fun LinkForm(
     shallow: Boolean,
     onShallow: (Boolean) -> Unit,
     onClone: () -> Unit,
+    picker: @Composable () -> Unit,
 ) {
     val ltr = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
     Text(stringResource(R.string.add_from_link), style = MaterialTheme.typography.titleSmall)
@@ -234,6 +273,8 @@ private fun LinkForm(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth().testTag("repoUrl"),
     )
+    // حساب المستودع: يظهر إن كان على خادم الرابط حساب
+    picker()
     // الفرع والاستنساخ السطحي قليلا الاستعمال: خلف زر، ويبقيان ظاهرين إن مُلئا
     var options by rememberSaveable { mutableStateOf(false) }
     if (options || branch.isNotEmpty() || shallow) {

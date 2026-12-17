@@ -275,6 +275,11 @@ data class RepoEntry(
     val lastOpenedAt: Long? = null,
     /** المجلد الذي فيه المستودع في الصفحة الرئيسية ([RepoFolder.id])، أو null في المستوى الأعلى. */
     val folder: String? = null,
+    /**
+     * الحساب الذي يُستنسخ به ويُحدَّث ([HostAccount.id]، P4.43)؛ null: بلا رمز (مستودع عام). لا يُستعمل له
+     * حساب غيره أبداً ([AccountBinding]).
+     */
+    val accountId: String? = null,
 )
 
 /** آخر نسخة قرأ المستخدم فيها ملفاً: لعرض «ما تغيّر منذ آخر قراءة». */
@@ -415,8 +420,11 @@ data class AppState(
     /** اتجاه يدوي لكل ملف: المفتاح repoId + "\u0000" + path */
     val directions: Map<String, TextDirection> = emptyMap(),
     val settings: ViewSettings = ViewSettings(),
-    /** حساب GitHub المسجَّل، للعرض. الرمز نفسه في مخزن مشفَّر خارج هذه الحالة. */
-    val account: Account? = null,
+    /**
+     * الحسابات على مواقع git (P4.43): أكثر من حساب على الموقع نفسه وحسابات على عدة مواقع، بترتيب إضافتها.
+     * رموزها في مخزن مشفَّر لكل حساب خارج هذه الحالة.
+     */
+    val accounts: List<HostAccount> = emptyList(),
     /** عروض أعمدة غيّرها المستخدم في جداول ملف: المفتاح repoId + "\u0000" + path. */
     val tableWidths: Map<String, FileTableWidths> = emptyMap(),
     /** مجلدات الصفحة الرئيسية ([RepoFolders]). */

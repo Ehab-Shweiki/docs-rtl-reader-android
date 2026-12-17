@@ -100,6 +100,9 @@ import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.ehabshweiki.repolens.core.AccountBinding
+import io.github.ehabshweiki.repolens.core.HostAccount
+import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
 import io.github.ehabshweiki.repolens.core.FileKinds
 import io.github.ehabshweiki.repolens.core.EntryKind
 import io.github.ehabshweiki.repolens.core.CommentMarks
@@ -318,7 +321,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     // الخروج من وضع التعليق بأي طريق ينهي إضافة العنصر
     LaunchedEffect(viewer.ui.commentMode) { if (!viewer.ui.commentMode) cu.addingTo = null }
     // تعليقات الـ commit المعروض تُقرأ من GitHub مرة (بصمت إن لم يكن اتصال)
-    LaunchedEffect(model.shownCommit, model.state.account?.login, model.notable) {
+    LaunchedEffect(model.shownCommit, model.gitHubAccountOf(commentRepo?.let { model.state.repo(it) })?.id, model.notable) {
         val c = model.shownCommit ?: return@LaunchedEffect
         if (model.notable && commentRepo != null) cm.readCommit(commentRepo, c)
     }
@@ -406,13 +409,23 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             val s = Shortcuts.of(e.key.nativeKeyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed) ?: return@onPreviewKeyEvent false
             perform(s)
         }) {
-            TopBar(onAdd = { url, branch, shallow -> scope.launch { model.add(url, branch, shallow) } }, busy = model.progress != null, focus = focus, onSettings = { settingsOpen = true }) {
+            TopBar(
+                onAdd = { url, branch, shallow, accountId -> scope.launch { model.add(url, branch, shallow, accountId) } },
+                accounts = model.state.accounts,
+                busy = model.progress != null,
+                focus = focus,
+                onSettings = { settingsOpen = true },
+            ) {
                 AccountButton(model) { accountOpen = true }
             }
             model.details?.let { DetailsDialog(it, model::closeDetails) }
             if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }) { settingsOpen = false }
             if (helpOpen) ShortcutsDialog { helpOpen = false }
             if (accountOpen) AccountDialog(model) { accountOpen = false }
+            // مستودع يحتاج حساباً (خاص، أو تعليقات بلا حساب GitHub): يُختار له من الحسابات التي على خادمه
+            model.accountFor?.let { id -> model.state.repo(id) }?.let { entry ->
+                RepoAccountDialog(model, entry, onAddAccount = { accountOpen = true }) { model.accountFor = null }
+            }
             if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
             model.progress?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -463,7 +476,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 maxWidth.value,
             )
             Row(Modifier.fillMaxSize()) {
-                Sidebar(model, focus, onOpenAccount = { accountOpen = true }, Modifier.width(sidebarWidth.dp).fillMaxHeight())
+                Sidebar(model, focus, onOpenAccount = { model.accountFor = model.selected?.id }, Modifier.width(sidebarWidth.dp).fillMaxHeight())
                 PaneHandle(model, Panel.SIDEBAR)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     TabStrip(model)
@@ -509,10 +522,10 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                     PaneHandle(model, sidePanel)
                     val paneModifier = Modifier.width(sideWidth.dp).fillMaxHeight()
                     when (sidePanel) {
-                        Panel.REPLY -> if (issue != null) ReplyPane(model, issue, onOpenAccount = { accountOpen = true }, onClose = { replying = false }, paneModifier)
+                        Panel.REPLY -> if (issue != null) ReplyPane(model, issue, onOpenAccount = { model.accountFor = issue.repoId }, onClose = { replying = false }, paneModifier)
                         Panel.HISTORY -> HistoryPane(model, paneModifier)
                         // لوحة التعليق: كتابة تعليق أو ردّ، أو ما على كتلة نُقرت شارتها
-                        Panel.COMMENT -> CommentPane(model, viewer, cu, onOpenAccount = { accountOpen = true }, paneModifier)
+                        Panel.COMMENT -> CommentPane(model, viewer, cu, onOpenAccount = { model.accountFor = model.location?.repoId }, paneModifier)
                         // لوحة الملاحظات: تُكتب فيها ملاحظة، أو تُعرض ملاحظات ما نُقر في العارض أو الملف كله
                         Panel.NOTES -> NotesPane(model, viewer, allNotesOpen, onClose = ::closeNotes, paneModifier)
                         Panel.SIDEBAR -> {}
@@ -525,16 +538,29 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
 }
 
 @Composable
-private fun TopBar(onAdd: (String, String?, Boolean) -> Unit, busy: Boolean, focus: AppFocus, onSettings: () -> Unit, account: @Composable () -> Unit) {
+private fun TopBar(
+    onAdd: (url: String, branch: String?, shallow: Boolean, accountId: String?) -> Unit,
+    accounts: List<HostAccount>,
+    busy: Boolean,
+    focus: AppFocus,
+    onSettings: () -> Unit,
+    account: @Composable () -> Unit,
+) {
     var url by remember { mutableStateOf("") }
     var options by remember { mutableStateOf(false) }
     val submit = {
         if (url.isNotBlank() && !busy) {
-            onAdd(url, null, false)
-            url = ""
+            val candidates = AccountBinding.candidates(accounts, normalizeRepoUrl(url.trim()))
+            // أكثر من حساب على خادم الرابط: يُختار أحدها في نافذة الاستنساخ، لا يُختار عن المستخدم
+            if (candidates.size > 1) {
+                options = true
+            } else {
+                onAdd(url, null, false, candidates.singleOrNull()?.id)
+                url = ""
+            }
         }
     }
-    if (options) CloneDialog(url, onClone = { u, branch, shallow -> onAdd(u, branch, shallow); url = "" }) { options = false }
+    if (options) CloneDialog(url, accounts, onClone = { u, branch, shallow, accountId -> onAdd(u, branch, shallow, accountId); url = "" }) { options = false }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
