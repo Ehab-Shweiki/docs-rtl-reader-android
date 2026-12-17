@@ -4,7 +4,9 @@
 
 Status: accepted (2026-12-17, with [P4.41](../roadmap/phase-4-polish.md#p441); owner: "change the app's name in the
 remaining places too; do not worry about the data"). It replaces the list of identifiers that
-[ADR-0011](0011-app-name.md) kept, and the id that [ADR-0008](0008-application-id.md) chose.
+[ADR-0011](0011-app-name.md) kept, and the id that [ADR-0008](0008-application-id.md) chose. Its rows for
+Android's application id and the sideload key are replaced by [ADR-0014](0014-update-in-place.md): the first
+id and key came back, and the data is carried over.
 
 ## Context
 

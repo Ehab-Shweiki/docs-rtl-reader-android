@@ -1228,3 +1228,13 @@ On a phone and on Windows, with the owner's own tokens ([report](reports/2026-12
 | MT-600 | Two repositories bound to two GitHub accounts: send a comment from each | On GitHub each comment is written by its own repository's account | not run |
 | MT-601 | Desktop: the accounts button at the top -> *Add account* on each site (as MT-589 - MT-593); select an account and clone one of its repositories | The window lists the accounts with their sites, a signed-out mark, and the selected account's repositories; the clone is bound to it | not run |
 | MT-602 | Desktop: right-click a repository -> *Account*; clone a link of a site with two accounts; look at `%LOCALAPPDATA%\RepoLensRTL\accounts` | The repository's account changes; *Clone* waits for an account to be chosen; one `.bin` file per account, with no token readable in it | not run |
+
+## The update keeps the app and its data (P4.44)
+
+On a phone with 0.3.3 and on Windows with 0.3.3's MSI ([report](reports/2026-12-17-p4.44.md), [ADR-0014](../adr/0014-update-in-place.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-603 | With 0.3.3 installed and signed in to GitHub, install the new APK | Android offers *Update*, not a new app; the repositories, notes, comments and read marks are there; Settings -> *Accounts* shows the GitHub account, and a private repository updates without a new sign-in | not run |
+| MT-604 | Look at an account signed in with *Sign in with GitHub* | No *This classic token has no "repo" scope* line; a pasted classic token without *repo* still shows it | not run |
+| MT-605 | On Windows with 0.3.3's data in `%LOCALAPPDATA%\\DocsRtlReader`, install the new MSI and start it | The repositories, notes and the GitHub account are there; `DocsRtlReader` is gone and `RepoLensRTL` holds the data | not run |

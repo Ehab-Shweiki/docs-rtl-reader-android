@@ -7,6 +7,7 @@ import io.github.ehabshweiki.repolens.core.CommentStore
 import io.github.ehabshweiki.repolens.core.NoteStore
 import io.github.ehabshweiki.repolens.core.GitHubAuth
 import io.github.ehabshweiki.repolens.core.GitHubEndpoints
+import io.github.ehabshweiki.repolens.core.LegacyAccount
 import io.github.ehabshweiki.repolens.core.RemoteCommentStore
 import io.github.ehabshweiki.repolens.core.RepoStorage
 import io.github.ehabshweiki.repolens.core.StateStore
@@ -14,6 +15,7 @@ import io.github.ehabshweiki.repolens.data.RepoManager
 import io.github.ehabshweiki.repolens.data.TokenStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
+import java.util.UUID
 
 class RepoLensApp : Application() {
     lateinit var repos: RepoManager
@@ -31,7 +33,21 @@ class RepoLensApp : Application() {
      * حالة التطبيق، واحدة في العملية: تقرؤها الواجهة ويكتب فيها التحديث في الخلفية، فلا تحفظ إحداهما
      * نسخة قديمة فوق ما كتبته الأخرى.
      */
-    val state: MutableStateFlow<AppState> by lazy { MutableStateFlow(store.load()) }
+    val state: MutableStateFlow<AppState> by lazy { MutableStateFlow(migrated(store.load())) }
+
+    /**
+     * حساب GitHub الذي حفظه 0.3.3 (رمزه في account.bin بمفتاح github-token) يصير حساباً بين الحسابات (P4.44)،
+     * فيبقى الدخول بعد التحديث. الرمز القديم يُمسح بعد حفظ الحالة الجديدة.
+     */
+    private fun migrated(loaded: AppState): AppState {
+        if (loaded.legacyAccount == null) return loaded
+        val old = TokenStore(File(filesDir, "account.bin"))
+        val next = LegacyAccount.migrate(
+            loaded, UUID.randomUUID().toString().take(12), endpoints, old,
+            { id -> TokenStore.forAccount(filesDir, id) }, System.currentTimeMillis(),
+        )
+        return runCatching { store.save(next); old.clear(); next }.getOrDefault(next)
+    }
 
     /** عناوين GitHub: الحقيقية دائماً في نسخة الإصدار. */
     val endpoints: GitHubEndpoints get() = DebugHooks.endpoints(this)

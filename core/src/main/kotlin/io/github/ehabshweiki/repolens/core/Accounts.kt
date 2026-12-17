@@ -55,8 +55,11 @@ data class HostAccount(
     /** «login · host»: يفرّق بين حسابين على موقعين أو حسابين على الموقع نفسه. */
     val label: String get() = "$login · ${host + if (port > 0) ":$port" else ""}"
 
-    /** رمز GitHub كلاسيكي بلا صلاحية repo لا يفتح المستودعات الخاصة. */
-    val lacksRepoScope: Boolean get() = kind == WebHostKind.GITHUB && scopes != null && "repo" !in scopes
+    /**
+     * رمز GitHub كلاسيكي ملصوق بلا صلاحية repo لا يفتح المستودعات الخاصة. دخول تطبيق GitHub يعلن ترويسة صلاحيات
+     * فارغة، وما يفتحه تحدده أماكن تثبيت التطبيق لا الصلاحيات، فلا يُحذَّر منه (P4.44).
+     */
+    val lacksRepoScope: Boolean get() = kind == WebHostKind.GITHUB && !viaApp && scopes != null && "repo" !in scopes
 
     /** رابط المستودع [url] على خادم هذا الحساب نفسه (الخادم والمنفذ)، عبر https. */
     fun serves(url: String): Boolean {
@@ -189,6 +192,32 @@ object AccountBinding {
 /** مخزن الرموز: مخزن مشفَّر لكل حساب باسم معرّفه، لا يرى أحدها رمز غيره. */
 fun interface TokenVaults {
     fun of(accountId: String): TokenVault
+}
+
+/**
+ * حساب GitHub الوحيد في 0.3.3 وما قبله ([AppState.legacyAccount]) يصير حساباً بين الحسابات عند أول تشغيل لما بعده
+ * (P4.44): رمزه من مخزنه القديم [old] إلى مخزن الحساب الجديد، ومستودعات GitHub التي كانت تستعمله تُربط به، فلا
+ * يُطلب الدخول من جديد ولا يضيع شيء. ومن له حسابات (P4.43) لا يُنقل له شيء.
+ */
+object LegacyAccount {
+    /**
+     * الحالة بعد النقل، أو [state] نفسها إن لم يكن ما يُنقل. لا يمسح [old]: يمسحه المستدعي بعد حفظ الحالة، فلا يضيع
+     * الرمز إن تعذّر الحفظ. رمز تعذّرت قراءته يترك الحساب «خارج الحساب» بمستودعاته حتى يُدخل رمز جديد.
+     */
+    fun migrate(state: AppState, id: String, endpoints: GitHubEndpoints, old: TokenVault, vaults: TokenVaults, now: Long): AppState {
+        val legacy = state.legacyAccount ?: return state
+        if (state.accounts.isNotEmpty()) return state.copy(legacyAccount = null)
+        val text = runCatching { old.load() }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (text != null) vaults.of(id).save(text)
+        val account = HostAccount.gitHub(id, legacy, endpoints, now).copy(
+            scopes = if (legacy.viaApp) null else legacy.scopes,
+            tokenExpiresAt = if (legacy.viaApp) null else legacy.tokenExpiresAt,
+            viaApp = legacy.viaApp,
+            signedOut = text == null,
+        )
+        val repos = state.repos.map { if (it.accountId == null && account.serves(it.url)) it.copy(accountId = id) else it }
+        return state.copy(accounts = listOf(account), repos = repos, legacyAccount = null)
+    }
 }
 
 /**

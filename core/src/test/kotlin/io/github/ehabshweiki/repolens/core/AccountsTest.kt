@@ -234,4 +234,57 @@ class AccountsTest {
         val basic = "Basic " + java.util.Base64.getEncoder().encodeToString("me@example.com:ATATT-x".toByteArray())
         assertTrue(t.seen.all { it.headers["Authorization"] == basic })
     }
+
+    // ───────── حساب 0.3.3 (P4.44) ─────────
+
+    @Test
+    fun theAccountOf033BecomesAnAccountWithItsTokenAndItsGitHubRepositories() {
+        val dir = java.nio.file.Files.createTempDirectory("legacy").toFile()
+        try {
+            // الحالة كما كتبها 0.3.3: حساب واحد تحت "account"
+            java.io.File(dir, "state.json").writeText(
+                """{"repos":[{"id":"r1","name":"b","url":"https://github.com/a/b","branch":"main","dirName":"r1","addedAt":1},""" +
+                    """{"id":"r2","name":"d","url":"https://gitlab.com/c/d","branch":"main","dirName":"r2","addedAt":2}],""" +
+                    """"account":{"login":"me","name":"Me","scopes":[],"viaApp":true}}""",
+            )
+            val loaded = StateStore(java.io.File(dir, "state.json")).load()
+            assertEquals("me", loaded.legacyAccount?.login)
+            val old = MemoryVault("{\"access\":\"ghu_x\",\"refresh\":\"ghr_y\"}")
+            val vaults = HashMap<String, MemoryVault>()
+            val next = LegacyAccount.migrate(loaded, "acc-1", GitHubEndpoints(), old, { vaults.getOrPut(it) { MemoryVault() } }, 42)
+            assertNull(next.legacyAccount)
+            val a = next.accounts.single()
+            assertEquals(listOf("acc-1", "me", "Me"), listOf(a.id, a.login, a.name))
+            assertTrue(a.viaApp)
+            assertFalse(a.signedOut)
+            // ترويسة صلاحيات رمز التطبيق فارغة: لا تحذير من صلاحية repo
+            assertNull(a.scopes)
+            assertFalse(a.lacksRepoScope)
+            assertEquals(old.text, vaults.getValue("acc-1").text)
+            // مستودع GitHub يُربط بالحساب، ومستودع GitLab لا
+            assertEquals(listOf("acc-1", null), next.repos.map { it.accountId })
+            // بعد الحفظ لا يُنقل مرة أخرى
+            StateStore(java.io.File(dir, "state.json")).save(next)
+            assertNull(StateStore(java.io.File(dir, "state.json")).load().legacyAccount)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aLostLegacyTokenSignsTheAccountOutAndAccountsAlreadyThereWin() {
+        val legacy = Account("me", scopes = listOf("public_repo"))
+        val state = AppState(repos = listOf(entry("https://github.com/a/b")), legacyAccount = legacy)
+        val lost = LegacyAccount.migrate(state, "acc-2", GitHubEndpoints(), MemoryVault(null), { MemoryVault() }, 1)
+        assertTrue(lost.accounts.single().signedOut)
+        assertEquals("acc-2", lost.repos.single().accountId)
+        // رمز كلاسيكي بلا repo ما زال يُحذَّر منه
+        assertTrue(lost.accounts.single().lacksRepoScope)
+        val already = LegacyAccount.migrate(state.copy(accounts = listOf(work)), "acc-3", GitHubEndpoints(), MemoryVault("t"), { fail("no vault"); MemoryVault() }, 1)
+        assertEquals(listOf(work), already.accounts)
+        assertNull(already.legacyAccount)
+        assertNull(already.repos.single().accountId)
+        assertTrue(LegacyAccount.migrate(AppState(), "x", GitHubEndpoints(), MemoryVault("t"), { MemoryVault() }, 1).accounts.isEmpty())
+    }
 }
+

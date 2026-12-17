@@ -50,6 +50,7 @@ import io.github.ehabshweiki.repolens.core.RepoSort
 import io.github.ehabshweiki.repolens.core.RepoSorting
 import io.github.ehabshweiki.repolens.core.RepoStorage
 import io.github.ehabshweiki.repolens.core.StateStore
+import io.github.ehabshweiki.repolens.core.LegacyAccount
 import io.github.ehabshweiki.repolens.core.TableWidths
 import io.github.ehabshweiki.repolens.core.TextDirection
 import io.github.ehabshweiki.repolens.core.ViewerRequests
@@ -149,8 +150,22 @@ data class LinkMenu(val x: Float, val y: Float, val title: String, val location:
  */
 class DesktopModel(val base: File) : ChromiumViewer.Host {
     private val store = StateStore(File(base, "state.json"))
-    var state by mutableStateOf(store.load())
+    var state by mutableStateOf(migrated(store.load()))
         private set
+
+    /**
+     * حساب GitHub الذي حفظه 0.3.3 يصير حساباً بين الحسابات (P4.44)، فيبقى الدخول بعد التحديث. الرمز القديم يُمسح
+     * بعد حفظ الحالة الجديدة.
+     */
+    private fun migrated(loaded: AppState): AppState {
+        if (loaded.legacyAccount == null) return loaded
+        val old = DesktopVault.legacy(base)
+        val next = LegacyAccount.migrate(
+            loaded, UUID.randomUUID().toString().take(12), GitHubEndpoints(), old,
+            { id -> DesktopVault.forAccount(base, id) }, System.currentTimeMillis(),
+        )
+        return runCatching { store.save(next); old.clear(); next }.getOrDefault(next)
+    }
     private val opened = ConcurrentHashMap<String, GitRepo>()
 
     // ───── الحسابات (P5.3، P4.43) ─────

@@ -9,7 +9,7 @@ import io.github.ehabshweiki.repolens.core.GitHubEndpoints
 /**
  * نسخة debug فقط: توجيه التطبيق إلى خادم GitHub وهمي على الجهاز المضيف، لاختبار تسجيل الدخول
  * والمستودعات الخاصة والتعليقات دون حساب حقيقي (docs/testing/README.md).
- *   adb shell am start -n io.github.ehabshweiki.repolens/.MainActivity --es fakeGitHub http://10.0.2.2:8099
+ *   adb shell am start -n io.github.ehabshweiki.docsreader/io.github.ehabshweiki.repolens.MainActivity --es fakeGitHub http://10.0.2.2:8099
  * وبقيمة off يعود إلى GitHub. نسخة الإصدار لا تحوي هذا الكود.
  */
 object DebugHooks {

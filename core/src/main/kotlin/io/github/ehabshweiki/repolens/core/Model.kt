@@ -431,6 +431,11 @@ data class AppState(
     val folders: List<RepoFolder> = emptyList(),
     /** موضع الأزرار العائمة فوق العارض. خارج [settings]: سحبها لا يعيد عرض الملف. */
     val viewerButtons: ButtonsSpot = ButtonsSpot(),
+    /**
+     * حساب GitHub الوحيد كما حفظه 0.3.3 وما قبله. يُقرأ لينقله [LegacyAccount] إلى [accounts] عند أول تشغيل،
+     * ثم يبقى null (P4.44).
+     */
+    @SerialName("account") val legacyAccount: Account? = null,
 ) {
     fun repo(id: String?): RepoEntry? = repos.firstOrNull { it.id == id }
 

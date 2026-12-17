@@ -137,6 +137,8 @@ fun popupsAboveTheBrowser() {
 fun main(args: Array<String>) {
     popupsAboveTheBrowser()
     val base = DesktopDirs.current()
+    // بيانات 0.3.3 في مجلدها القديم تنتقل إلى الجديد قبل أن يُقرأ شيء (P4.44)
+    DesktopDirs.adoptLegacy(DesktopDirs.legacyDir(System.getProperty("os.name"), System.getenv(), System.getProperty("user.home")), base)
     if (args.firstOrNull() == "--smoke") {
         exitProcess(Smoke.run(args.drop(1), base))
     }

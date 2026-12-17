@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.44 The update keeps the app and its data
+
+- **The next APK updates 0.3.3 in place**: Android's application id and the sideload key are those of
+  0.1.0 - 0.3.3 again, so the repositories, notes, comments and the sign-in stay. The APK of P4.41 - P4.43
+  is a separate app, to uninstall by hand ([ADR-0014](docs/adr/0014-update-in-place.md)).
+- **0.3.3's GitHub sign-in becomes an account**, bound to its GitHub repositories, with no new sign-in.
+- **The desktop moves 0.3.3's data** from `DocsRtlReader` to `RepoLensRTL` at its first start.
+- **No scope warning for *Sign in with GitHub***: only a pasted classic token without *repo* is warned about.
+
 ### Records
 
 - The repository is now `repo-lens-rtl` on GitHub; the links to it in the release notes and a test report use the new address.

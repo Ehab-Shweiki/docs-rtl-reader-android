@@ -163,7 +163,8 @@ class DesktopGitHub(private val model: DesktopModel) {
                     email = email?.takeIf { site.needsEmail },
                     // رمز التطبيق يتجدد وحده: موعد انتهائه لا يهم المستخدم
                     tokenExpiresAt = if (viaApp) null else user.tokenExpiresAt,
-                    scopes = user.scopes,
+                    // ترويسة صلاحيات رمز التطبيق فارغة ولا تعني شيئاً (P4.44)
+                    scopes = if (viaApp) null else user.scopes,
                     viaApp = viaApp,
                     addedAt = same?.addedAt ?: System.currentTimeMillis(),
                 )

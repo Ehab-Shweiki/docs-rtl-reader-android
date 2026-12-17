@@ -21,7 +21,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.ehabshweiki.repolens"
+        applicationId = "io.github.ehabshweiki.docsreader"
         minSdk = 26
         targetSdk = 36
         versionCode = 7

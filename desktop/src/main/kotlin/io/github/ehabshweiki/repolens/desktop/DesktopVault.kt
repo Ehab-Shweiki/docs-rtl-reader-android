@@ -85,6 +85,13 @@ class DesktopVault(
             require(ID.matches(id)) { "bad account id" }
             return DesktopVault(File(File(base, "accounts"), "$id.bin"), windows, "io.github.ehabshweiki.repolens/account/$id".toByteArray(Charsets.UTF_8))
         }
+
+        /**
+         * رمز GitHub الوحيد كما حفظه 0.3.3 (`account.bin` بنصه القديم)، ليُنقل إلى حساب (P4.44،
+         * [io.github.ehabshweiki.repolens.core.LegacyAccount]).
+         */
+        fun legacy(base: File, windows: Boolean = isWindows()): DesktopVault =
+            DesktopVault(File(base, "account.bin"), windows, "io.github.ehabshweiki.docsreader/github".toByteArray(Charsets.UTF_8))
     }
 }
 

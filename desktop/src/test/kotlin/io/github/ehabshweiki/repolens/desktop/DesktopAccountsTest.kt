@@ -1,5 +1,6 @@
 package io.github.ehabshweiki.repolens.desktop
 
+import io.github.ehabshweiki.repolens.core.Account
 import io.github.ehabshweiki.repolens.core.AppState
 import io.github.ehabshweiki.repolens.core.GitErrorKind
 import io.github.ehabshweiki.repolens.core.GitRepo
@@ -172,4 +173,40 @@ class DesktopAccountsTest {
         // للمستودع حساب: يُراجع هو، باسمه
         assertTrue(m.gitFailure(auth, "https://github.com/acme/private", home).contains(home.label))
     }
+
+    @Test
+    fun theDataOf033MovesToTheNewFolderWithItsAccount() {
+        val old = File(tmp, "DocsRtlReader")
+        StateStore(File(old, "state.json")).save(
+            AppState(repos = listOf(repo("r1", "https://github.com/a/b", null)), legacyAccount = Account("me", scopes = listOf("repo"))),
+        )
+        File(old, "repos/r1").mkdirs()
+        File(old, "repos/r1/HEAD").writeText("ref: refs/heads/main")
+        File(old, "notes.json").writeText("[]")
+        File(old, "chromium/bin").mkdirs()
+        DesktopVault.legacy(old).save("old-token")
+        assertTrue(DesktopDirs.adoptLegacy(old, base))
+        assertFalse(old.exists())
+        assertTrue(File(base, "repos/r1/HEAD").isFile)
+        assertTrue(File(base, "notes.json").isFile)
+        // ملفات Chromium القديمة لا تُنقل
+        assertFalse(File(base, "chromium").exists())
+        val m = DesktopModel(base)
+        val a = m.state.accounts.single()
+        assertEquals("me", a.login)
+        assertFalse(a.signedOut)
+        assertEquals(a.id, m.state.repos.single().accountId)
+        assertEquals("old-token", DesktopVault.forAccount(base, a.id).load())
+        assertFalse(File(base, "account.bin").exists())
+        assertNull(StateStore(File(base, "state.json")).load().legacyAccount)
+        // مجلد فيه مستودعات لا يُكتب فوقه
+        val again = File(tmp, "again")
+        StateStore(File(again, "state.json")).save(AppState(repos = listOf(repo("x", "https://github.com/x/y", null))))
+        assertFalse(DesktopDirs.adoptLegacy(again, base))
+        assertTrue(File(again, "state.json").isFile)
+        assertFalse(DesktopDirs.adoptLegacy(null, base))
+        assertEquals("DocsRtlReader", DesktopDirs.legacyDir("Windows 11", mapOf("LOCALAPPDATA" to "C:\\L"), "C:\\U")!!.name)
+        assertNull(DesktopDirs.legacyDir("Linux", mapOf(DesktopDirs.OVERRIDE to "/x"), "/home/u"))
+    }
 }
+
