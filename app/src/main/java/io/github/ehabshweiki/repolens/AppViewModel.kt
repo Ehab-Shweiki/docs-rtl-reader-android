@@ -62,6 +62,8 @@ import io.github.ehabshweiki.repolens.core.Part
 import io.github.ehabshweiki.repolens.core.Note
 import io.github.ehabshweiki.repolens.core.NotePlace
 import io.github.ehabshweiki.repolens.core.NotePlacement
+import io.github.ehabshweiki.repolens.core.NoteStage
+import io.github.ehabshweiki.repolens.core.NoteStages
 import io.github.ehabshweiki.repolens.core.RemoteComment
 import io.github.ehabshweiki.repolens.core.RemoteIdentity
 import io.github.ehabshweiki.repolens.core.RepoFolders
@@ -1310,6 +1312,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val git = repos.get(repoId) ?: return@withContext notes.map { NotePlace(it, null, it.more.map { null }) }
             NotePlacement.place(notes, commit) { c -> git.readFile(c, path)?.toString(Charsets.UTF_8) }
         }
+    }
+
+    /** مراحل النص الذي كُتبت عليه كل عبارة من [note] حتى رأس فرع المستودع (P4.51)؛ null إن لم يوجد المستودع. */
+    suspend fun noteStages(note: Note): List<List<NoteStage>?>? = withContext(Dispatchers.IO) {
+        val entry = repoEntry(note.repoId) ?: return@withContext null
+        val git = repos.get(note.repoId) ?: return@withContext null
+        runCatching { NoteStages.of(note, git, entry.branch) }.getOrNull()
     }
 
     // ───────── إرسال التعليقات إلى GitHub ─────────

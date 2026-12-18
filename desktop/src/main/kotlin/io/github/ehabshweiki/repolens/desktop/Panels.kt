@@ -3,6 +3,7 @@ package io.github.ehabshweiki.repolens.desktop
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import io.github.ehabshweiki.repolens.core.NoteFilter
+import io.github.ehabshweiki.repolens.core.NoteHistoryView
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.runtime.setValue
@@ -456,6 +457,27 @@ private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) ->
     HorizontalDivider(Modifier.padding(vertical = 8.dp))
     SectionTitle(tr("الملاحظات", "Notes"))
     Choice(tr("الملاحظات المعروضة", "Notes shown"), settings.noteFilter, listOf(NoteFilter.CURRENT to tr("الحالية", "Current"), NoteFilter.PREVIOUS to tr("السابقة", "Previous"), NoteFilter.BOTH to tr("كلاهما", "Both"))) { v -> onChange { it.copy(noteFilter = v) } }
+    // ما يُعرض من سجلّ كل ملاحظة (P4.51): نصها والنص الذي كُتبت عليه
+    Choice(
+        tr("سجلّ كل ملاحظة", "History of each note"),
+        settings.noteHistory,
+        listOf(NoteHistoryView.LATEST to tr("الأخير", "Latest"), NoteHistoryView.PREVIOUS to tr("وما قبله", "And the one before"), NoteHistoryView.LAST_N to tr("آخر عدد", "Last few")),
+    ) { v -> onChange { it.copy(noteHistory = v) } }
+    if (settings.noteHistory == NoteHistoryView.LAST_N) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("السابقة المعروضة: ${settings.noteHistoryCount}", "Earlier entries shown: ${settings.noteHistoryCount}"), Modifier.weight(1f))
+            TextButton(enabled = settings.noteHistoryCount > 1, onClick = { onChange { it.copy(noteHistoryCount = it.noteHistoryCount - 1) } }) { Text("−") }
+            TextButton(enabled = settings.noteHistoryCount < 20, onClick = { onChange { it.copy(noteHistoryCount = it.noteHistoryCount + 1) } }) { Text("+") }
+        }
+    }
+    Text(
+        tr(
+            "يشمل نص الملاحظة والنص الذي كُتبت عليه. لا تضيف نسخة جديدة من المستودع شيئاً، بل يضيف تعديل ذلك النص وحده، وتُذكر النسخة مرجعاً.",
+            "Applies to the note's own text and to the text it was written on. A new version of the repository adds nothing: only an edit to that text does, with the version shown as a reference.",
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** تبويب عام: التحديث في الخلفية، والاختصارات. */

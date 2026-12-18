@@ -781,7 +781,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             val parts = d.parts.map { it.part }
                             val e = d.editing
                             if (e != null) {
-                                vm.saveNote(e.copy(body = d.body.trim(), updatedAt = now).withParts(parts))
+                                vm.saveNote(e.edited(d.body, parts, now, spec?.commit?.takeIf { it != LocalFiles.REV }))
                             } else if (parts.isNotEmpty()) {
                                 vm.saveNote(Note.create(vm.newCommentId(), repo.id, path, parts, d.body, now))
                             }
@@ -807,6 +807,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         onGoTo = { n -> closeNotes(); webView.revealNote(n.id) },
                         onOpenVersion = { n -> closeNotes(); vm.navigate(Location.File(repo.id, path, n.commit, line = n.line, lineEnd = n.lineEnd)) },
                         onClose = { closeNotes() },
+                        history = env.state.settings.noteHistory,
+                        historyCount = env.state.settings.noteHistoryCount,
+                        loadStages = { n -> vm.noteStages(n) },
+                        onOpenCommit = { c -> closeNotes(); vm.navigate(Location.File(repo.id, path, c)) },
                     )
                     edited != null -> CommentComposer(
                         draft = draft,

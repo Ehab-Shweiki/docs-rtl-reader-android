@@ -44,8 +44,39 @@ data class Note(
     val updatedAt: Long = createdAt,
     /** العبارات الأخرى للملاحظة نفسها، بعد الأولى. */
     val more: List<NotePart> = emptyList(),
+    /** النسخة التي كُتبت عليها أول مرة (P4.51)؛ null في ملاحظة سبقت السجلّ: نسختها [commit]. */
+    val createdOn: String? = null,
+    /** متى كُتب نصها الحالي ([body])؛ null: [updatedAt]. تغيير العبارات وحده لا يغيّره. */
+    val bodyAt: Long? = null,
+    /** النسخة المعروضة حين كُتب نصها الحالي؛ null: نسخة الملاحظة. */
+    val bodyCommit: String? = null,
+    /** نصوصها السابقة، الأقدم أولاً: كل تعديل لنصها يضيف ما كان قبله، ولا يضيف تحديثُ المستودع شيئاً. */
+    val history: List<NoteRevision> = emptyList(),
 ) {
     val range: LineRange get() = LineRange(line, lineEnd)
+
+    /** أول تسجيل لها: نصها الأول ومتى كُتب وعلى أي نسخة. */
+    val first: NoteRevision get() = history.firstOrNull() ?: current
+
+    /** نصها الحالي بتاريخه ونسخته. */
+    val current: NoteRevision get() = NoteRevision(body, bodyAt ?: updatedAt, bodyCommit ?: createdOn ?: commit)
+
+    /** نصوصها كلها، الأقدم أولاً والحالي آخراً. */
+    val bodies: List<NoteRevision> get() = history + current
+
+    /**
+     * الملاحظة بعد تعديلها في [now] وهي معروضة على النسخة [shown]: نصها [body] وعباراتها [parts]. إن تغيّر
+     * نصها حُفظ ما كان قبله في [history] بتاريخه ونسخته؛ وإن تغيّرت عباراتها وحدها لم يُضف شيء.
+     */
+    fun edited(body: String, parts: List<NotePart>, now: Long, shown: String?): Note {
+        val text = body.trim()
+        val base = if (text == this.body) copy(updatedAt = now, bodyAt = bodyAt ?: updatedAt)
+        else copy(
+            body = text, updatedAt = now, bodyAt = now, bodyCommit = shown,
+            createdOn = createdOn ?: commit, history = history + current,
+        )
+        return base.withParts(parts)
+    }
 
     /** عباراتها كلها بالترتيب، لكلٍّ نسختها. */
     val parts: List<NotePart>
@@ -60,6 +91,7 @@ data class Note(
             return Note(
                 id = id, repoId = repoId, path = path, commit = c, line = first.line, lineEnd = first.lineEnd,
                 phrase = first.phrase, occurrence = first.occurrence, context = first.context, body = body.trim(), createdAt = now,
+                createdOn = c,
             ).withParts(parts)
         }
     }
@@ -74,6 +106,98 @@ data class Note(
             context = first.context,
             more = parts.drop(1).map { p -> p.copy(commit = (p.commit ?: commit).takeIf { it != c }) },
         )
+    }
+}
+
+/** نص كانت عليه ملاحظة (P4.51): النص، ومتى كُتب، والنسخة المعروضة حينها (مرجع لا أكثر). */
+@Serializable
+data class NoteRevision(val body: String, val at: Long, val commit: String? = null)
+
+/**
+ * ما يُعرض من سجلّ الملاحظة (P4.51)، في نصها وفي النص الذي كُتبت عليه: الأخير وحده، أو الأخير وما قبل
+ * آخر تعديل، أو الأخير ومعه عدد يُختار من التعديلات السابقة.
+ */
+@Serializable
+enum class NoteHistoryView { LATEST, PREVIOUS, LAST_N }
+
+object NoteHistory {
+    /** آخر ما يُعرض من [all] (الأقدم أولاً) بالخيار [view]، و[count] عدد السابقة في [NoteHistoryView.LAST_N]. */
+    fun <T> pick(all: List<T>, view: NoteHistoryView, count: Int): List<T> = when (view) {
+        NoteHistoryView.LATEST -> all.takeLast(1)
+        NoteHistoryView.PREVIOUS -> all.takeLast(2)
+        NoteHistoryView.LAST_N -> all.takeLast(count.coerceAtLeast(1) + 1)
+    }
+
+    /** كم بقي مخفياً من [all] بالخيار نفسه. */
+    fun <T> hidden(all: List<T>, view: NoteHistoryView, count: Int): Int = all.size - pick(all, view, count).size
+}
+
+/**
+ * مرحلة من النص الذي كُتبت عليه عبارة (P4.51): النص في النسخة التي كُتبت عليها، ثم كل commit غيّره فعلاً.
+ * commit لم يمسّه لا يضيف مرحلة. [text] سطور العنصر في الملف بعد ذلك الـ commit، وnull إن حُذف. [hasPhrase]:
+ * العبارة ما زالت فيه.
+ */
+data class NoteStage(
+    val commit: String,
+    val message: String,
+    /** بالثواني منذ 1970، كما في [CommitInfo]. */
+    val time: Long,
+    val text: String?,
+    val hasPhrase: Boolean,
+)
+
+object NoteStages {
+    /** حروف النص وأرقامه وحدها، بحالة صغيرة: لتُعرف العبارة المقروءة في سطور Markdown. */
+    private fun letters(s: String) = buildString { s.forEach { if (it.isLetterOrDigit()) append(it.lowercaseChar()) } }
+
+    /**
+     * مراحل نص عبارة [part]: [start] نص الملف في نسختها، و[later] ما بعدها من commits غيّرت الملف (الأقدم أولاً)
+     * ونص الملف في كلٍّ منها (null: حُذف). تقف عند حذف العنصر.
+     */
+    fun of(part: NotePart, start: Pair<CommitInfo, String>, later: List<Pair<CommitInfo, String?>>): List<NoteStage> {
+        val phrase = letters(part.phrase)
+        fun stage(c: CommitInfo, text: String?) = NoteStage(c.id, c.shortMessage, c.time, text, text != null && letters(text).contains(phrase))
+        var text = start.second
+        var range = part.range
+        val out = arrayListOf(stage(start.first, CommentLines.source(text, range) ?: part.context))
+        for ((c, next) in later) {
+            if (next == null) {
+                out += stage(c, null)
+                break
+            }
+            when (val f = NoteTracking.follow(text, next, range) ?: break) {
+                is NoteFollow.Same -> range = f.range
+                is NoteFollow.Changed -> {
+                    if (f.from == f.to) {
+                        out += stage(c, null)
+                        break
+                    }
+                    range = LineRange(f.from + 1, f.to)
+                    val now = CommentLines.source(next, range)
+                    // سطور تغيّرت حوله والعنصر نفسه كما كان: لا مرحلة جديدة
+                    if (now != out.last().text) out += stage(c, now)
+                }
+            }
+            text = next
+        }
+        return out
+    }
+
+    /**
+     * مراحل كل عبارة من [note] حتى رأس [tip] في [git]: من سجلّ الملف (مع إعادة التسمية) ما جاء بعد نسخة
+     * العبارة. null لعبارة لا تُعرف نسختها في المستودع.
+     */
+    fun of(note: Note, git: GitRepo, tip: String): List<List<NoteStage>?> {
+        val all = git.fileHistory(tip, note.path)
+        return note.parts.map { p ->
+            val c = p.commit ?: return@map null
+            val info = git.commit(c) ?: return@map null
+            val before = git.fileHistory(c, note.path).mapTo(HashSet()) { it.commit.id }
+            val start = git.readFile(c, note.path)?.toString(Charsets.UTF_8) ?: return@map null
+            val later = all.filter { it.commit.id !in before }.reversed()
+                .map { fc -> fc.commit to git.readFile(fc.commit.id, fc.path)?.toString(Charsets.UTF_8) }
+            of(p, info to start, later)
+        }
     }
 }
 

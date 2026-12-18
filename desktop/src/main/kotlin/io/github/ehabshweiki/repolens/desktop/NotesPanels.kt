@@ -29,6 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.Note
 import io.github.ehabshweiki.repolens.core.NoteFilter
+import io.github.ehabshweiki.repolens.core.NoteHistory
+import io.github.ehabshweiki.repolens.core.NoteHistoryView
+import io.github.ehabshweiki.repolens.core.NoteStage
 import io.github.ehabshweiki.repolens.core.NotePart
 import io.github.ehabshweiki.repolens.core.NoteSelection
 import java.time.Instant
@@ -252,7 +258,16 @@ fun NoteList(
     onOpenVersion: (Note) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    history: NoteHistoryView = NoteHistoryView.PREVIOUS,
+    historyCount: Int = 3,
+    loadStages: (suspend (Note) -> List<List<NoteStage>?>?)? = null,
+    onOpenCommit: (Note, String) -> Unit = { _, _ -> },
 ) {
+    // سجلّ ملاحظة فُتح كله، ومراحل النص الذي كُتبت عليه لما طُلب منها (P4.51)
+    val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    val stages = remember { mutableStateMapOf<String, List<List<NoteStage>?>?>() }
+    val loading = remember { mutableStateMapOf<String, Boolean>() }
+    val scope = rememberCoroutineScope()
     Column(modifier) {
         Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -265,7 +280,26 @@ fun NoteList(
             }
             notes.forEachIndexed { i, n ->
                 if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp))
-                NoteItem(n, states[n.id], partStates[n.id].orEmpty(), onEdit, onDelete, onOpenVersion, onGoTo.takeIf { n.id in drawn })
+                val all = expanded[n.id] == true
+                NoteItem(
+                    n, states[n.id], partStates[n.id].orEmpty(), onEdit, onDelete, onOpenVersion, onGoTo.takeIf { n.id in drawn },
+                    view = if (all) NoteHistoryView.LAST_N else history,
+                    count = if (all) Int.MAX_VALUE / 2 else historyCount,
+                    stages = stages[n.id],
+                    hasStages = n.id in stages,
+                    loadingStages = loading[n.id] == true,
+                    onMore = { expanded[n.id] = true },
+                    onLoadStages = loadStages?.let { load ->
+                        {
+                            loading[n.id] = true
+                            scope.launch {
+                                stages[n.id] = runCatching { load(n) }.getOrNull()
+                                loading[n.id] = false
+                            }
+                        }
+                    },
+                    onOpenCommit = { c -> onOpenCommit(n, c) },
+                )
             }
         }
     }
@@ -280,6 +314,14 @@ private fun NoteItem(
     onDelete: (Note) -> Unit,
     onOpenVersion: (Note) -> Unit,
     onGoTo: ((Note) -> Unit)?,
+    view: NoteHistoryView,
+    count: Int,
+    stages: List<List<NoteStage>?>?,
+    hasStages: Boolean,
+    loadingStages: Boolean,
+    onMore: () -> Unit,
+    onLoadStages: (() -> Unit)?,
+    onOpenCommit: (String) -> Unit,
 ) {
     var ask by remember(n.id) { mutableStateOf(false) }
     val moved = state != null && state != "same"
@@ -297,7 +339,8 @@ private fun NoteItem(
                 Spacer(Modifier.size(8.dp))
             }
             Text(
-                "${n.commit.take(7)} · ${DATE.format(Instant.ofEpochMilli(n.updatedAt))}",
+                tr("كُتبت أول مرة على ${n.first.commit?.take(7).orEmpty()} · ", "First written on ${n.first.commit?.take(7).orEmpty()} · ") +
+                    DATE.format(Instant.ofEpochMilli(n.first.at)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -331,11 +374,8 @@ private fun NoteItem(
                 }
             }
         }
-        Text(
-            n.body,
-            Modifier.padding(top = 6.dp, end = 8.dp),
-            style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(n.body)),
-        )
+        NoteBodies(n, view, count, onMore)
+        if (hasStages) NoteStagesBlock(n, stages, view, count, onMore, onOpenCommit)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (ask) {
                 // حذف بخطوتين في اللوحة نفسها: لا نافذة تُفتح فوق العارض
@@ -343,6 +383,9 @@ private fun NoteItem(
                 TextButton(onClick = { ask = false }) { Text(tr("إلغاء", "Cancel")) }
                 TextButton(onClick = { ask = false; onDelete(n) }) { Text(tr("حذف", "Delete"), color = MaterialTheme.colorScheme.error) }
             } else {
+                if (onLoadStages != null && !hasStages) {
+                    TextButton(enabled = !loadingStages, onClick = onLoadStages) { Text(tr("تغيّرات النص الذي كُتبت عليه", "Changes to the text it is on")) }
+                }
                 TextButton(onClick = { ask = true }) { Text(tr("حذف", "Delete")) }
                 TextButton(onClick = { onEdit(n) }) { Text(tr("تعديل", "Edit")) }
                 if (onGoTo != null) TextButton(onClick = { onGoTo(n) }) { Text(tr("الانتقال إليها", "Go to")) }
@@ -350,6 +393,94 @@ private fun NoteItem(
             }
         }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** نص الملاحظة وما سبقه (P4.51) بخيار العرض: الأقدم أولاً، لكلٍّ نسخته وتاريخه، والحالي آخراً. */
+@Composable
+private fun NoteBodies(n: Note, view: NoteHistoryView, count: Int, onMore: () -> Unit) {
+    val all = n.bodies
+    val shown = NoteHistory.pick(all, view, count)
+    val hidden = NoteHistory.hidden(all, view, count)
+    if (hidden > 0) TextButton(onClick = onMore) { Text(tr("عرض $hidden من نصوصها السابقة", "Show $hidden earlier texts")) }
+    shown.forEachIndexed { i, r ->
+        val last = i == shown.lastIndex
+        if (all.size > 1) {
+            Text(
+                (if (last) tr("نصها الآن", "Its text now") else tr("قبل تعديل", "Before an edit")) +
+                    " · ${r.commit?.take(7).orEmpty()} · ${DATE.format(Instant.ofEpochMilli(r.at))}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        Text(
+            r.body,
+            Modifier.padding(top = if (all.size > 1) 0.dp else 6.dp, end = 8.dp),
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(r.body)),
+            color = if (last) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * مراحل النص الذي كُتبت عليه كل عبارة (P4.51): حين كُتبت، ثم كل commit غيّره فعلاً، بخيار العرض نفسه.
+ * النقر على الـ commit يفتح الملف عليه.
+ */
+@Composable
+private fun NoteStagesBlock(
+    n: Note,
+    all: List<List<NoteStage>?>?,
+    view: NoteHistoryView,
+    count: Int,
+    onMore: () -> Unit,
+    onOpenCommit: (String) -> Unit,
+) {
+    Text(
+        tr("تغيّرات النص الذي كُتبت عليه", "Changes to the text it is on"),
+        style = MaterialTheme.typography.labelLarge,
+        color = QuickNoteColor,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+    val none = tr("نسختها ليست في نسخة المستودع على هذا الجهاز.", "Its version is not in this copy of the repository.")
+    if (all == null) {
+        Text(none, style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val parts = n.parts
+    all.forEachIndexed { k, list ->
+        if (parts.size > 1) PartIndex(k, parts.size)
+        if (list == null) {
+            Text(none, style = MaterialTheme.typography.bodySmall)
+            return@forEachIndexed
+        }
+        if (list.size == 1) {
+            Text(
+                tr("لم يتغيّر النص منذ كُتبت الملاحظة.", "The text has not changed since the note was written."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val shown = NoteHistory.pick(list, view, count)
+        val hidden = NoteHistory.hidden(list, view, count)
+        if (hidden > 0) TextButton(onClick = onMore) { Text(tr("عرض $hidden من التغيّرات الأقدم", "Show $hidden earlier changes")) }
+        shown.forEach { st ->
+            val label = when {
+                st === list.first() -> tr("حين كُتبت", "When written")
+                st.text == null -> tr("حُذف", "Removed")
+                st.hasPhrase -> tr("تغيّر", "Changed")
+                else -> tr("تغيّر وزالت العبارة", "Changed, the phrase is gone")
+            }
+            TextButton(onClick = { onOpenCommit(st.commit) }) {
+                Text(
+                    "$label · ${st.commit.take(7)} · ${DATE.format(Instant.ofEpochSecond(st.time))} · ${st.message}",
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            st.text?.let { Quote(it, maxLines = 4) }
+        }
     }
 }
 
@@ -405,6 +536,10 @@ fun NotesPane(model: DesktopModel, viewer: ChromiumViewer, all: Boolean, onClose
         },
         onClose = onClose,
         modifier = modifier,
+        history = model.state.settings.noteHistory,
+        historyCount = model.state.settings.noteHistoryCount,
+        loadStages = { n -> model.noteStages(n) },
+        onOpenCommit = { n, c -> model.navigate(Location.File(n.repoId, n.path, c)) },
     )
 }
 

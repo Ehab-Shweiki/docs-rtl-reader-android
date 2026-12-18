@@ -11,6 +11,7 @@ import io.github.ehabshweiki.repolens.core.AppState
 import io.github.ehabshweiki.repolens.core.EntryKind
 import io.github.ehabshweiki.repolens.core.GitRepo
 import io.github.ehabshweiki.repolens.core.Location
+import io.github.ehabshweiki.repolens.core.NoteRevision
 import io.github.ehabshweiki.repolens.core.NoteSelection
 import io.github.ehabshweiki.repolens.core.ReadMark
 import io.github.ehabshweiki.repolens.core.SearchOptions
@@ -767,6 +768,15 @@ class DesktopModelTest {
         assertEquals(9L, edited.updatedAt)
         assertEquals("عُدّلت الملاحظة.", m.message)
         assertEquals(listOf(edited), m.notes)
+        // سجلّها (P4.51): نصها الأول بنسخته، والحالي بالنسخة المعروضة حين عُدّل، وأول تسجيل كما كان
+        assertEquals(listOf(NoteRevision("نصها", 5, commits[0])), edited.history)
+        assertEquals(NoteRevision("نص آخر", 9, m.shownCommit), edited.current)
+        assertEquals(NoteRevision("نصها", 5, commits[0]), edited.first)
+        // «سطر أول» تغيّر في two: مرحلتان، حين كُتبت ثم حين تغيّر
+        val stages = runBlocking { m.noteStages(edited) }!!.single()!!
+        assertEquals(2, stages.size)
+        assertEquals(commits[0], stages[0].commit)
+        assertEquals("سطر أول.", stages[0].text)
 
         // ملاحظة لم تُحفظ تُترك مع صفحتها
         m.startNote(title)

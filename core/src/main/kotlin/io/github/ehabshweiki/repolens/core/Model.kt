@@ -344,6 +344,9 @@ data class ViewSettings(
     val searchOptions: SearchOptions = SearchOptions(),
     /** أي الملاحظات السريعة تُرسم على الملف أو المقارنة. */
     val noteFilter: NoteFilter = NoteFilter.BOTH,
+    /** ما يُعرض من سجلّ كل ملاحظة ([NoteHistory]، P4.51)، و[noteHistoryCount] عدد السابقة في «آخر عدد». */
+    val noteHistory: NoteHistoryView = NoteHistoryView.PREVIOUS,
+    val noteHistoryCount: Int = 3,
     /** تحديث المستودعات في الخلفية مع إشعار بما تغيّر. */
     val background: BackgroundUpdates = BackgroundUpdates(),
 )

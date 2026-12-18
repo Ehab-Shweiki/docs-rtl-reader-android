@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.49 The history of a note
+
+- **A note keeps its earlier texts**, each with when it was written and the version shown then; a new
+  version of the repository adds nothing.
+- **First written on** a version and a date, in its panel.
+- **Changes to the text it is on**: the commits that changed the element the note was written on.
+- **History of each note** in Display: the latest, and the one before, or the last few.
+
 ## [0.3.4] - 2026-12-17
 
 Published by the release workflow when the commit that raised `versionName` reached the

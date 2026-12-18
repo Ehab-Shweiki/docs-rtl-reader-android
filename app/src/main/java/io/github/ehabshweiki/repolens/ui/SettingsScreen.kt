@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ import io.github.ehabshweiki.repolens.core.DiffInline
 import io.github.ehabshweiki.repolens.core.DiffLayout
 import io.github.ehabshweiki.repolens.core.HistoryCounts
 import io.github.ehabshweiki.repolens.core.NoteFilter
+import io.github.ehabshweiki.repolens.core.NoteHistoryView
 import io.github.ehabshweiki.repolens.core.TableFit
 import io.github.ehabshweiki.repolens.core.TextDirection
 import io.github.ehabshweiki.repolens.core.ThemeMode
@@ -192,7 +194,22 @@ private fun DisplaySettings(s: ViewSettings, update: ((ViewSettings) -> ViewSett
     HorizontalDivider()
     Section(R.string.display_notes)
     Choice(R.string.notes_shown, s.noteFilter, NOTE_FILTERS_SHORT) { v -> update { it.copy(noteFilter = v) } }
+    Choice(R.string.note_history, s.noteHistory, NOTE_HISTORIES, hint = R.string.note_history_hint) { v -> update { it.copy(noteHistory = v) } }
+    if (s.noteHistory == NoteHistoryView.LAST_N) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.note_history_count, s.noteHistoryCount), Modifier.weight(1f))
+            TextButton(enabled = s.noteHistoryCount > 1, onClick = { update { it.copy(noteHistoryCount = it.noteHistoryCount - 1) } }) { Text("−") }
+            TextButton(enabled = s.noteHistoryCount < 20, onClick = { update { it.copy(noteHistoryCount = it.noteHistoryCount + 1) } }) { Text("+") }
+        }
+    }
 }
+
+/** ما يُعرض من سجلّ كل ملاحظة (P4.51). */
+private val NOTE_HISTORIES = listOf(
+    NoteHistoryView.LATEST to R.string.note_history_latest,
+    NoteHistoryView.PREVIOUS to R.string.note_history_previous,
+    NoteHistoryView.LAST_N to R.string.note_history_last_n,
+)
 
 /** أعداد السطور في السجلّ، في ⋮ السجلّ. */
 internal val HISTORY_COUNTS = listOf(

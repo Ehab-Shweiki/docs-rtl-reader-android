@@ -36,6 +36,8 @@ import io.github.ehabshweiki.repolens.core.LocalFiles
 import io.github.ehabshweiki.repolens.core.NoteFilter
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.Note
+import io.github.ehabshweiki.repolens.core.NoteStage
+import io.github.ehabshweiki.repolens.core.NoteStages
 import io.github.ehabshweiki.repolens.core.NotePlacement
 import io.github.ehabshweiki.repolens.core.NoteSelection
 import io.github.ehabshweiki.repolens.core.NoteStore
@@ -1096,12 +1098,19 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val repoId = location?.repoId ?: return null
         val path = shownPath ?: return null
         val e = d.editing
-        val note = if (e != null) e.copy(body = body, updatedAt = now).withParts(parts)
+        val note = if (e != null) e.edited(body, parts, now, shownCommit?.takeIf { it != LocalFiles.REV })
         else Note.create(UUID.randomUUID().toString().take(12), repoId, path, parts, body, now)
         saveNotes(if (notes.any { it.id == note.id }) notes.map { if (it.id == note.id) note else it } else notes + note)
         noteDraft = null
         message = if (e != null) tr("عُدّلت الملاحظة.", "Note updated.") else tr("حُفظت الملاحظة على هذا الجهاز.", "Note saved on this device.")
         return note
+    }
+
+    /** مراحل النص الذي كُتبت عليه كل عبارة من [note] حتى رأس فرع المستودع (P4.51)؛ null إن لم يوجد المستودع. */
+    suspend fun noteStages(note: Note): List<List<NoteStage>?>? = withContext(Dispatchers.IO) {
+        val entry = state.repo(note.repoId) ?: return@withContext null
+        val git = repoForId(note.repoId) ?: return@withContext null
+        runCatching { NoteStages.of(note, git, entry.branch) }.getOrNull()
     }
 
     fun deleteNote(id: String) {

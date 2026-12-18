@@ -1290,3 +1290,13 @@ On Windows ([report](reports/2026-12-17-p5.10.md)).
 | MT-620 | Open the filter of the repositories, a file's menu and the settings while a file is shown | Each over the page; the rest of the window stays; the page back as it was when it closes | not run |
 | MT-621 | Comment mode: click a paragraph, then Ctrl+click two more; highlight a phrase, *ملاحظة*, then Ctrl+highlight another | The three in one comment (a second Ctrl+click takes one out); both phrases in the note | not run |
 | MT-622 | The mouse's back and forward buttons in the page and in the sidebar; a middle click on a tab; a click on the strip of changes beside the scroll bar | Back and forward; the tab closed; the page at the change nearest the click | not run |
+
+## The history of a note (P4.49)
+
+Android and Windows ([report](reports/2026-12-18-p4.49.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-623 | Write a note, edit its text twice (on two versions of the file), then open it | *First written on* the first version; its text now and, by default, the one before it with its version; *Show 1 earlier texts* shows the first | not run |
+| MT-624 | Settings, Display, *History of each note*: *Latest*, then *Last few* with 1 and 3 | Only the text now; then the text now with 1, then with all 3 earlier | not run |
+| MT-625 | On a note whose paragraph changed in a later commit: *Changes to the text it is on* | *When written* with the old text, then *Changed* with the commit and the new text; a commit that changed another paragraph is not listed; a tap opens the file at that commit | not run |

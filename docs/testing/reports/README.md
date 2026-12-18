@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-17 | records 0.3.4 | not changed | not changed | - | the release workflow green on `8191c36`; the released APK downloaded: its SHA-256 matches `sha256sums.txt`, signed CN=Docs RTL Reader sideload, package `io.github.ehabshweiki.docsreader`, versionCode 8, versionName 0.3.4, label RepoLens RTL | - |
+| this commit | 2026-12-18 | P4.49 | not changed | 264 pass (8 new); desktop 73 pass | not run (the emulator was not used) | MT-623 - MT-625 **not run** | [P4.49](2026-12-18-p4.49.md) |
+| `7cc9975` | 2026-12-17 | records 0.3.4 | not changed | not changed | - | the release workflow green on `8191c36`; the released APK downloaded: its SHA-256 matches `sha256sums.txt`, signed CN=Docs RTL Reader sideload, package `io.github.ehabshweiki.docsreader`, versionCode 8, versionName 0.3.4, label RepoLens RTL | - |
 | `8191c36` | 2026-12-17 | release 0.3.4 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.4 --skip-tag` passes; CI green on every commit from `9a72121` to `11663df`, the Windows `desktop` job too | - |
 | `11663df` | 2026-12-17 | P5.10 | 136 pass (1 new) | 256 pass; desktop 73 pass | not run (the emulator was not used) | MT-616 - MT-622 **not run** | [P5.10](2026-12-17-p5.10.md) |
 | `58848a6` | 2026-12-17 | P4.48 | not changed | 256 pass; desktop 73 pass | not run (the emulator was not used) | MT-614 - MT-615 **not run** | [P4.48](2026-12-17-p4.48.md) |
