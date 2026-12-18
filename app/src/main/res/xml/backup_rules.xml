@@ -3,4 +3,5 @@
 <full-backup-content>
     <exclude domain="file" path="repos/" />
     <exclude domain="file" path="account.bin" />
+    <exclude domain="file" path="notes-sync.bin" />
 </full-backup-content>

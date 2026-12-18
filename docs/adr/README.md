@@ -21,6 +21,7 @@
 | [0012](0012-every-name.md) | Every identifier takes the name RepoLens: the application id and packages `io.github.ehabshweiki.repolens`, a new sideload key, the desktop's data folder and Chromium's policy key; the data starts again; the MSI's upgrade id, the GitHub App and the repository's name are kept | accepted; [0014](0014-update-in-place.md) brings back Android's first id and key |
 | [0013](0013-accounts-on-several-sites.md) | Accounts on several sites (GitHub, GitLab, Bitbucket, Codeberg and Gitea), several on one site; each repository bound to one account that serves it, never another; a token sent only to its own server, each in its own encrypted file | accepted |
 | [0014](0014-update-in-place.md) | The first application id (`io.github.ehabshweiki.docsreader`) and sideload key come back, so the next APK updates 0.3.3 in place; 0.3.3's GitHub sign-in becomes an account, and the desktop's old data folder is moved | accepted |
+| [0015](0015-notes-through-github.md) | Notes go through secret gists in the user's GitHub account, encrypted on the device (AES-256-GCM): one gist per account syncs the user's devices under a key from a passphrase; one gist per shared repository is read by others through a link that carries its key after `#`; no commit, no server | accepted |
 
 Template: context (what forced a choice), decision, consequences, alternatives that
 were weighed.

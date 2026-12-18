@@ -232,6 +232,20 @@ fun NoteList(
                                         .padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
+                            // ملاحظة غيره من رابط مشاركة (P4.52): اسم كاتبها، وتُقرأ فقط
+                            n.author?.let { who ->
+                                Text(
+                                    stringResource(R.string.note_by, who),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .padding(start = if (stateLabel(state) != null) 6.dp else 0.dp)
+                                        .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
                             Text(
                                 joinParts(stringResource(R.string.note_first_on, shortSha(n.first.commit)), relativeTime(n.first.at)),
                                 style = MaterialTheme.typography.bodySmall,
@@ -285,8 +299,10 @@ fun NoteList(
                                     }
                                 }) { Text(stringResource(R.string.note_text_history)) }
                             }
-                            TextButton(onClick = { onDelete(n) }) { Text(stringResource(R.string.delete)) }
-                            TextButton(onClick = { onEdit(n) }) { Text(stringResource(R.string.edit)) }
+                            if (!n.readOnly) {
+                                TextButton(onClick = { onDelete(n) }) { Text(stringResource(R.string.delete)) }
+                                TextButton(onClick = { onEdit(n) }) { Text(stringResource(R.string.edit)) }
+                            }
                             if (n.id in drawn) TextButton(onClick = { onGoTo(n) }) { Text(stringResource(R.string.note_go_to)) }
                             if (moved) TextButton(onClick = { onOpenVersion(n) }) { Text(stringResource(R.string.note_open_version)) }
                         }

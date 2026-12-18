@@ -21,6 +21,7 @@ On github.com: Settings -> Developer settings -> GitHub Apps -> **New GitHub App
 | **Enable Device Flow** | **check** |
 | Webhook -> Active | **uncheck** |
 | Repository permissions | **Contents**: Read-only · **Pull requests**: Read and write · **Issues**: Read and write (Metadata: Read-only is added by GitHub) |
+| Account permissions | **Gists**: Read and write, for [notes through GitHub](notes-sync.md) (P4.52). Without it everything else works, and sync says the permission is missing |
 | Where can this GitHub App be installed? | *Only on this account* if you alone use the app; *Any account* if other people will read their own repositories with it |
 
 After *Create GitHub App*, the app's page shows the **Client ID** (it starts with
@@ -35,6 +36,15 @@ githubAppSlug=docs-rtl-reader
 
 Both are public (the client id is sent in the clear to anyone who signs in), so they
 are committed. With them empty the app offers the pasted token only.
+
+## Adding the Gists permission to an existing GitHub App (P4.52)
+
+Notes through GitHub ([notes-sync.md](notes-sync.md)) write secret gists with the signed-in account. On the
+app's page, `https://github.com/settings/apps/docs-rtl-reader/permissions`, open **Account permissions**,
+set **Gists** to **Read and write**, and choose *Save changes*. GitHub then asks every user to accept the
+new permission. Until a user accepts it, their sync is refused, and the app names the missing permission.
+If it is still refused after accepting, remove the account in the app and sign in again, so that the new
+token carries the permission.
 
 ## What a user does
 
@@ -56,7 +66,8 @@ To take a repository away, or add one: GitHub -> Settings -> Applications ->
 ## What the app can and cannot do with it
 
 - Read the contents of the installed repositories, read and write pull request
-  comments and issues there. Nothing else, and no other repository.
+  comments and issues there. With the Gists permission, also create, update and delete the
+  user's gists ([notes through GitHub](notes-sync.md)). Nothing else, and no other repository.
 - The token lasts 8 hours and is renewed by the app; a sign-in not used for six months
   ends. *Sign out* deletes it from the device.
 - An organisation's owner may have to approve the installation.

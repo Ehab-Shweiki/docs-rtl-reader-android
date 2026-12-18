@@ -356,7 +356,7 @@ private fun <T> Choice(label: String, value: T, choices: List<Pair<T, String>>, 
 
 /** مفتاح بعنوانه في سطر، وتحته شرح إن كان. */
 @Composable
-private fun Switched(label: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
+internal fun Switched(label: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         Switch(checked, onChange)
@@ -365,7 +365,7 @@ private fun Switched(label: String, checked: Boolean, hint: String? = null, onCh
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
 }
 
@@ -383,14 +383,16 @@ internal fun stepFactor(f: Float, step: Int): Float =
 private var settingsTab by mutableStateOf(0)
 
 /**
- * إعدادات العرض نفسها التي في أندرويد ([ViewSettings])، ويُعاد رسم المعروض بها فوراً. في تبويبين كأندرويد
- * (P4.32): العرض (النص والمقارنة والملاحظات)، وعام (التحديث في الخلفية والاختصارات). الحساب في نافذته من الشريط.
+ * إعدادات العرض نفسها التي في أندرويد ([ViewSettings])، ويُعاد رسم المعروض بها فوراً. في تبويبات كأندرويد
+ * (P4.32): العرض (النص والمقارنة والملاحظات)، والملاحظات عبر GitHub (P4.52)، وعام (التحديث في الخلفية
+ * والاختصارات). الحساب في نافذته من الشريط.
  */
 @Composable
 fun SettingsDialog(
     settings: ViewSettings,
     onChange: ((ViewSettings) -> ViewSettings) -> Unit,
     onShortcuts: () -> Unit,
+    notes: (@Composable () -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     AppAlertDialog(
@@ -399,14 +401,21 @@ fun SettingsDialog(
         title = { Text(tr("الإعدادات", "Settings")) },
         text = {
             Column {
-                PrimaryTabRow(selectedTabIndex = settingsTab) {
-                    listOf(tr("العرض", "Display"), tr("عام", "General")).forEachIndexed { i, name ->
-                        Tab(selected = settingsTab == i, onClick = { settingsTab = i }, text = { Text(name) })
+                // الملاحظات عبر GitHub في تبويبها (P4.52)، كأندرويد
+                val tabs = listOfNotNull(tr("العرض", "Display"), notes?.let { tr("الملاحظات", "Notes") }, tr("عام", "General"))
+                val tab = settingsTab.coerceIn(0, tabs.lastIndex)
+                PrimaryTabRow(selectedTabIndex = tab) {
+                    tabs.forEachIndexed { i, name ->
+                        Tab(selected = tab == i, onClick = { settingsTab = i }, text = { Text(name) })
                     }
                 }
-                androidx.compose.runtime.key(settingsTab) {
+                androidx.compose.runtime.key(tab) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
-                        if (settingsTab == 0) DisplaySettings(settings, onChange) else GeneralSettings(settings, onChange, onShortcuts)
+                        when {
+                            tab == 0 -> DisplaySettings(settings, onChange)
+                            notes != null && tab == 1 -> notes()
+                            else -> GeneralSettings(settings, onChange, onShortcuts)
+                        }
                     }
                 }
             }

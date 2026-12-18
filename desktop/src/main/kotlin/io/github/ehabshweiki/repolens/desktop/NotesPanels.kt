@@ -338,6 +338,20 @@ private fun NoteItem(
                 )
                 Spacer(Modifier.size(8.dp))
             }
+            // ملاحظة غيره من رابط مشاركة (P4.52): اسم كاتبها، وتُقرأ فقط
+            n.author?.let { who ->
+                Text(
+                    tr("من $who", "By $who"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+            }
             Text(
                 tr("كُتبت أول مرة على ${n.first.commit?.take(7).orEmpty()} · ", "First written on ${n.first.commit?.take(7).orEmpty()} · ") +
                     DATE.format(Instant.ofEpochMilli(n.first.at)),
@@ -386,8 +400,10 @@ private fun NoteItem(
                 if (onLoadStages != null && !hasStages) {
                     TextButton(enabled = !loadingStages, onClick = onLoadStages) { Text(tr("تغيّرات النص الذي كُتبت عليه", "Changes to the text it is on")) }
                 }
-                TextButton(onClick = { ask = true }) { Text(tr("حذف", "Delete")) }
-                TextButton(onClick = { onEdit(n) }) { Text(tr("تعديل", "Edit")) }
+                if (!n.readOnly) {
+                    TextButton(onClick = { ask = true }) { Text(tr("حذف", "Delete")) }
+                    TextButton(onClick = { onEdit(n) }) { Text(tr("تعديل", "Edit")) }
+                }
                 if (onGoTo != null) TextButton(onClick = { onGoTo(n) }) { Text(tr("الانتقال إليها", "Go to")) }
                 if (moved) TextButton(onClick = { onOpenVersion(n) }) { Text(tr("فتح نسختها", "Open its version")) }
             }

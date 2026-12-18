@@ -3,9 +3,11 @@
     <cloud-backup>
         <exclude domain="file" path="repos/" />
         <exclude domain="file" path="account.bin" />
+        <exclude domain="file" path="notes-sync.bin" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="repos/" />
         <exclude domain="file" path="account.bin" />
+        <exclude domain="file" path="notes-sync.bin" />
     </device-transfer>
 </data-extraction-rules>

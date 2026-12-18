@@ -48,6 +48,7 @@ import io.github.ehabshweiki.repolens.core.FileCompare
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Share
@@ -112,6 +113,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ehabshweiki.repolens.LinkMenu
 import io.github.ehabshweiki.repolens.R
+import io.github.ehabshweiki.repolens.SettingsTab
 import kotlinx.coroutines.delay
 import io.github.ehabshweiki.repolens.core.AppState
 import io.github.ehabshweiki.repolens.core.Comment
@@ -315,7 +317,12 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
     // ───── الملاحظات السريعة: تُرسم على عباراتها في المعروض، وتُكتب على عبارة يظلّلها المستخدم ─────
     val allNotes by vm.notes.collectAsStateWithLifecycle()
-    val fileNotes = remember(allNotes, repo.id, path) { allNotes.filter { it.repoId == repo.id && it.path == path } }
+    // ومعها ملاحظات الآخرين من روابط المشاركة (P4.52): للقراءة فقط، باسم كاتبها
+    val sharedNotes by vm.sharedNotes.collectAsStateWithLifecycle()
+    val notesSync by vm.notesSync.collectAsStateWithLifecycle()
+    val fileNotes = remember(allNotes, sharedNotes, notesSync.links, repo.id, path) {
+        allNotes.filter { it.repoId == repo.id && it.path == path } + vm.sharedNotesFor(repo.id, path, sharedNotes, notesSync, allNotes)
+    }
     val noteFilter = env.state.settings.noteFilter
     var noteDraft by remember(loc) { mutableStateOf<NoteDraft?>(null) }
     // «ملاحظات هذا الملف» من ⋮: كلها في اللوحة، لا ملاحظات عبارة ملموسة فقط
@@ -668,6 +675,8 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             }
                         }
                         SubMenuItem(stringResource(R.string.notes_shown), stringResource(NOTE_FILTERS_SHORT_LABELS.getValue(noteFilter)), Icons.Filled.FilterList) { menuPage = MenuPage.NOTES }
+                        // المزامنة بين الأجهزة ومشاركة ملاحظات المستودع وروابط الآخرين (P4.52)
+                        FileMenuItem(stringResource(R.string.notes_on_github), Icons.Outlined.CloudSync) { close(); vm.openSettings(SettingsTab.NOTES) }
                     }
                     // ── المسار والرابط والتصدير
                     HorizontalDivider()

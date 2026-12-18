@@ -1322,3 +1322,16 @@ Android and Windows ([report](reports/2026-12-18-p4.51.md)).
 | MT-631 | *Save to repository…*, choose a repository and a folder; then share a text without a link with the app | The file opens in the repository's folder with the *Local* badge; the shared text opens as *shared <date>.md* | not run |
 | MT-632 | Windows: install the MSI, right-click a `.md`, *Open with*, RepoLens RTL; again while the app runs | The file opens in the app; the second time in the same window, in a new tab, with no second window | not run |
 | MT-633 | Windows: drag a `.md` onto the sidebar, then onto the viewer; *Open a file…* in the top bar | Each opens in a new tab; the viewer does not navigate to the file; the top bar lists the opened files | not run |
+
+## Notes through GitHub (P4.52)
+
+Android and Windows, with a GitHub account that may write gists ([report](reports/2026-12-18-p4.52.md), [how](../notes-sync.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-634 | Add a GitHub token with the `gist` scope (or Gists: Read and write); Settings -> *Notes*; a passphrase of 10 characters or more; *Turn on sync* | *Sync is on: a secret gist was made*; on gist.github.com a secret gist *RepoLens RTL: encrypted notes* with `repolens-notes.json`, `README.md` and one `notes-….enc` per repository, all ciphertext | not run |
+| MT-635 | On Windows (or a second phone) add the same repository and account; *Notes*, a wrong passphrase, then the right one | The wrong one is refused and nothing changes; with the right one the notes of that repository appear on the same phrases | not run |
+| MT-636 | Edit a note on one device, delete another, wait half a minute (or *Sync now*); then *Sync now* on the other | The edit and the deletion arrive; an edit made on both before syncing keeps the other text in the note's history | not run |
+| MT-637 | *Share a repository's notes* -> *Share…* next to a repository; send the link to another account or device without an account; there *Others' notes* -> paste -> *Add* | *Added N notes by <name>*; in that repository's files the notes show with the writer's name and cannot be edited or deleted | not run |
+| MT-638 | Change a shared note and sync; *Refresh* on the reader; then the switch beside the link, *Remove*; then *Stop sharing* and *Refresh* on another reader | The change arrives; the switch hides and shows the notes, *Remove* removes them; after stopping: *The link no longer works* | not run |
+| MT-639 | The owner adds *Account permissions -> Gists: Read and write* to the GitHub App; a user signed in with GitHub accepts it, then turns on sync | Before: *The account may not write gists*; after: sync works | not run |

@@ -20,6 +20,13 @@ import io.github.ehabshweiki.repolens.core.StateStore
 import io.github.ehabshweiki.repolens.core.TreeEntry
 import io.github.ehabshweiki.repolens.core.CompareSide
 import io.github.ehabshweiki.repolens.core.FileCompare
+import io.github.ehabshweiki.repolens.core.JsonFile
+import io.github.ehabshweiki.repolens.core.NotesBundle
+import io.github.ehabshweiki.repolens.core.NotesCrypto
+import io.github.ehabshweiki.repolens.core.NotesLink
+import io.github.ehabshweiki.repolens.core.NotesSyncState
+import io.github.ehabshweiki.repolens.core.SharedNotes
+import io.github.ehabshweiki.repolens.core.notesKey
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -891,6 +898,56 @@ class DesktopModelTest {
         m.deleteNote(note.id)
         assertEquals(emptyList<Any>(), m.notes)
         assertEquals(emptyList<Any>(), DesktopModel(base).notes)
+    }
+
+    @Test
+    fun othersNotesFromALinkAreShownReadOnlyAndADeletedNoteIsRemembered() {
+        val m = added()
+        val id = m.selectedId!!
+        fun shown(x: DesktopModel) = x.shown(DesktopRequests.build(x.state, x.selected!!, x.repoForId(id)!!, x.location!!)!!)
+        shown(m)
+        m.startNote(NoteSelection(1, 1, "أهلاً", 0, "أهلاً"))
+        m.noteDraft!!.body = "ملاحظتي"
+        val mine = m.saveNote(now = 5)!!
+        // هوية المستودع في المزامنة: الخادم/المالك/الاسم، لا معرّفه على هذا الجهاز
+        val key = m.notesSync.keyOf(id)!!
+        assertEquals(m.selected!!.remote!!.notesKey, key)
+
+        // ما قُرئ من رابط غيره: ملاحظة على README، وملاحظتي نفسها (وصلته منّي) فلا تتكرر، وأخرى على ملف آخر
+        val theirs = mine.copy(id = "n9", body = "ملاحظة دانة", createdAt = 7, updatedAt = 7)
+        val bundle = NotesBundle(key, listOf(theirs, mine, theirs.copy(id = "n10", path = "docs/guide.md")), author = "dana", authorName = "Dana", at = 8)
+        val link = NotesLink("g1", "https://gist.github.com/dana/g1", NotesCrypto.keyText(NotesCrypto.newKey()), at = 8)
+        JsonFile.shared(File(base, "shared-notes.json")).save(listOf(SharedNotes("g1", bundle, fetchedAt = 8)))
+        JsonFile.syncState(File(base, "notes-sync.json")).save(NotesSyncState(links = listOf(link), auto = false))
+
+        val m2 = DesktopModel(base)
+        m2.navigate(Location.File(id, "README.md"))
+        shown(m2)
+        val notes = m2.fileNotes
+        assertEquals(listOf(mine.id, "g1_n9"), notes.map { it.id })
+        assertFalse(notes[0].readOnly)
+        assertTrue(notes[1].readOnly)
+        assertEquals("Dana", notes[1].author)
+        assertEquals(id, notes[1].repoId)
+        // تُخفى ثم تُعاد، ويُحذف الرابط فيزول ما قُرئ منه
+        m2.notesSync.setLinkHidden("g1", true)
+        assertEquals(listOf(mine.id), m2.fileNotes.map { it.id })
+        m2.notesSync.setLinkHidden("g1", false)
+        assertEquals(2, m2.fileNotes.size)
+        m2.notesSync.removeLink("g1")
+        assertEquals(listOf(mine.id), m2.fileNotes.map { it.id })
+        assertEquals(emptyList<Any>(), JsonFile.shared(File(base, "shared-notes.json")).load())
+        assertTrue(JsonFile.syncState(File(base, "notes-sync.json")).load().links.single().removed)
+
+        // نص ليس رابط ملاحظات لا يُضاف
+        assertFalse(runBlocking { m2.notesSync.addLink("https://gist.github.com/dana/g1") })
+        assertEquals(1, m2.notesSync.state.links.size)
+
+        // الحذف يُسجَّل ليُحذف من الأجهزة الأخرى في المزامنة التالية
+        m2.deleteNote(mine.id)
+        assertTrue(mine.id in m2.notesSync.state.deleted)
+        assertTrue(mine.id in JsonFile.syncState(File(base, "notes-sync.json")).load().deleted)
+        assertEquals(emptyList<Any>(), m2.notes)
     }
 
     @Test

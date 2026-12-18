@@ -19,6 +19,7 @@
 | [releases/](releases/README.md) | How a version is published with its APK, and the release notes of each version |
 | [github-app.md](github-app.md) | The GitHub App behind *Sign in with GitHub*: what the owner registers once, what a user does |
 | [github-token.md](github-token.md) | How to create the personal access token the app asks for, and what each permission is for |
+| [notes-sync.md](notes-sync.md) | Notes through GitHub: syncing them between your devices and showing a repository's notes to others, allowing gists, what is encrypted |
 | [session-memory.md](session-memory.md) | What AI sessions must remember from the conversations with the owner (loaded by [CLAUDE.md](../CLAUDE.md)) |
 
 The list of changes per version is in the [changelog](../CHANGELOG.md).

@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.52 Notes through GitHub
+
+- **Sync notes between your devices** through one secret gist in your GitHub account: no commits and no
+  server, each repository's notes encrypted on the device with a key from your passphrase.
+- **Show a repository's notes to others** by a link: they see them read-only, with your name, in the same
+  repository, with no account. *Stop sharing* ends the link.
+- **Allowing gists** is explained in Settings -> *Notes* and in `docs/notes-sync.md`; *Create a token* now asks
+  for the Gists permission too.
+
 ### P4.51 A file opened from outside the app
 
 - **Open with** RepoLens on Android (file managers, downloads, *Share*) and on Windows (`.md`, `.markdown`,

@@ -52,8 +52,16 @@ data class Note(
     val bodyCommit: String? = null,
     /** نصوصها السابقة، الأقدم أولاً: كل تعديل لنصها يضيف ما كان قبله، ولا يضيف تحديثُ المستودع شيئاً. */
     val history: List<NoteRevision> = emptyList(),
+    /**
+     * كاتبها إن وصلت من رابط مشاركة غيره (P4.52): تُعرض للقراءة فقط، ولا تُحفظ في notes.json. null لملاحظات
+     * المستخدم نفسه.
+     */
+    val author: String? = null,
 ) {
     val range: LineRange get() = LineRange(line, lineEnd)
+
+    /** من ملاحظات الآخرين: لا تُعدَّل ولا تُحذف هنا. */
+    val readOnly: Boolean get() = author != null
 
     /** أول تسجيل لها: نصها الأول ومتى كُتب وعلى أي نسخة. */
     val first: NoteRevision get() = history.firstOrNull() ?: current

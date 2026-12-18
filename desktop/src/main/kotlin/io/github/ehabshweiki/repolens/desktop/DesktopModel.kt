@@ -200,6 +200,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     /** التعليقات: تُكتب على الجهاز، وتُرسل إلى GitHub، ونقاشاته تُقرأ منه (P5.3، الجزء الثاني). */
     val comments = DesktopComments(this)
 
+    /** الملاحظات عبر GitHub: المزامنة بين الأجهزة، والمشاركة برابط، وملاحظات الآخرين (P4.52). */
+    val notesSync = DesktopNotesSync(this)
+
     /** سجلّ المستودع والمجلد والملفات التي غيّرها commit (P5.7). */
     val commits = DesktopCommits(this)
 
@@ -1175,10 +1178,20 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         get() {
             val l = location ?: return emptyList()
             val path = shownPath ?: return emptyList()
-            return notes.filter { it.repoId == l.repoId && it.path == path }
+            val repoId = l.repoId ?: return emptyList()
+            // ومعها ملاحظات الآخرين من روابط المشاركة: للقراءة فقط، باسم كاتبها (P4.52)
+            return notes.filter { it.repoId == repoId && it.path == path } + notesSync.sharedFor(repoId, path, notes)
         }
 
     private fun saveNotes(list: List<Note>) {
+        notes = list
+        noteStore.save(list)
+        notesSync.changed(list)
+    }
+
+    /** الملاحظات بعد مزامنة: تُحفظ، ولا تطلب مزامنة أخرى. */
+    internal fun replaceNotes(list: List<Note>) {
+        if (list == notes) return
         notes = list
         noteStore.save(list)
     }
@@ -1243,6 +1256,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun deleteNote(id: String) {
         if (notes.none { it.id == id }) return
         saveNotes(notes.filterNot { it.id == id })
+        // يُحذف من الأجهزة الأخرى ومن المشاركات في المزامنة التالية (P4.52)
+        notesSync.deleted(id)
         message = tr("حُذفت الملاحظة.", "Note deleted.")
     }
 

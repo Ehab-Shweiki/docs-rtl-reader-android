@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -128,6 +129,23 @@ data class ReviewItem(val path: String, val range: LineRange, val body: String)
 /** تعليق مراجعة كما أنشأه GitHub ضمن مراجعة. */
 data class ReviewCommentMade(val id: Long, val path: String, val body: String, val url: String)
 
+/**
+ * gist كما يعيده GitHub (P4.52): ملفاته بأسمائها ونصوصها. ملف أكبر من أن يعيده GitHub كله (truncated) لا
+ * يُقرأ هنا، فلا يُفهم نصفه على أنه كله.
+ */
+data class Gist(
+    val id: String,
+    val description: String?,
+    /** صاحبه (login)، إن أعلنه GitHub. */
+    val owner: String?,
+    val url: String,
+    val files: Map<String, String>,
+    val updatedAt: Long?,
+)
+
+/** gist في قائمة المستخدم: أسماء ملفاته بلا نصوصها. */
+data class GistSummary(val id: String, val description: String?, val files: Set<String>, val url: String)
+
 /** مستودع يصل إليه الدخول، كما يعيده GitHub في قائمة مستودعات الحساب. */
 data class RepoInfo(
     /** owner/name. */
@@ -171,7 +189,13 @@ class UrlConnectionTransport(
     override fun execute(request: HttpRequest): HttpResponse {
         val conn = URL(request.url).openConnection() as HttpURLConnection
         try {
-            conn.requestMethod = request.method
+            try {
+                conn.requestMethod = request.method
+            } catch (e: java.net.ProtocolException) {
+                // HttpURLConnection في JVM لا يعرف PATCH (أندرويد يعرفه): سطح المكتب يضع نقلاً يعرفه
+                val other = fallback ?: throw e
+                return other.execute(request)
+            }
             conn.connectTimeout = connectTimeoutMs
             conn.readTimeout = readTimeoutMs
             // التحويل إلى خادم آخر كان سيحمل ترويسة Authorization معه: العميل يقرّر
@@ -193,6 +217,15 @@ class UrlConnectionTransport(
         } finally {
             conn.disconnect()
         }
+    }
+
+    companion object {
+        /**
+         * نقل لما لا يعرفه HttpURLConnection من الطرق (PATCH في JVM، لتعديل gist في P4.52). يضعه سطح المكتب عند
+         * التشغيل (java.net.http)، والاختبارات؛ أندرويد لا يحتاجه.
+         */
+        @Volatile
+        var fallback: HttpTransport? = null
     }
 }
 
@@ -600,6 +633,61 @@ class GitHubApi(
         return posted(res, (res.json() as? JsonObject)?.int("number"))
     }
 
+    // ───────── gist (P4.52): ملاحظات مشفّرة تُزامَن وتُشارَك بلا commits ─────────
+
+    /** gists المستخدم كلها (العامة والسرية)، بأسماء ملفاتها. */
+    fun gists(): List<GistSummary> = pages("/gists").mapNotNull { o ->
+        val id = o.string("id") ?: return@mapNotNull null
+        GistSummary(id, o.string("description"), (o["files"] as? JsonObject)?.keys.orEmpty(), o.string("html_url").orEmpty())
+    }
+
+    /** gist بملفاته؛ السرّي يُقرأ بمعرّفه، حتى بلا رمز. */
+    fun gist(id: String): Gist = gistOf(call("GET", "/gists/${gistId(id)}"))
+
+    /** gist سرّي جديد ([public] false): لا يظهر في البحث ولا في صفحة صاحبه، ويقرؤه من يعرف رابطه. */
+    fun createGist(description: String, files: Map<String, String>, public: Boolean = false): Gist {
+        val payload = buildJsonObject {
+            put("description", description)
+            put("public", public)
+            put("files", buildJsonObject { files.forEach { (name, text) -> put(name, buildJsonObject { put("content", text) }) } })
+        }
+        return gistOf(call("POST", "/gists", payload))
+    }
+
+    /** يغيّر ملفات gist: نص جديد لكل اسم، وnull يحذف الملف. ما لم يُذكر يبقى كما هو. */
+    fun updateGist(id: String, files: Map<String, String?>, description: String? = null): Gist {
+        val payload = buildJsonObject {
+            description?.let { put("description", it) }
+            put("files", buildJsonObject {
+                files.forEach { (name, text) -> put(name, if (text == null) JsonNull else buildJsonObject { put("content", text) }) }
+            })
+        }
+        return gistOf(call("PATCH", "/gists/${gistId(id)}", payload))
+    }
+
+    fun deleteGist(id: String) {
+        call("DELETE", "/gists/${gistId(id)}")
+    }
+
+    private fun gistId(id: String): String {
+        if (!GIST_ID.matches(id)) throw GitHubException(GitHubErrorKind.INVALID, "Not a gist id")
+        return id
+    }
+
+    private fun gistOf(res: HttpResponse): Gist {
+        val o = res.json() as? JsonObject ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not a gist", res.status)
+        val id = o.string("id") ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not a gist", res.status)
+        val files = (o["files"] as? JsonObject).orEmpty().mapNotNull { (name, v) ->
+            val f = v as? JsonObject ?: return@mapNotNull null
+            if ((f["truncated"] as? JsonPrimitive)?.contentOrNull == "true") {
+                throw GitHubException(GitHubErrorKind.INVALID, "The gist file $name is too large to read", res.status)
+            }
+            name to (f.string("content") ?: return@mapNotNull null)
+        }.toMap()
+        val owner = (o["owner"] as? JsonObject)?.string("login")
+        return Gist(id, o.string("description"), owner, o.string("html_url").orEmpty(), files, o.string("updated_at")?.let(::parseTime))
+    }
+
     private fun posted(res: HttpResponse, number: Int?): Posted {
         val o = res.json() as? JsonObject
         val url = o?.string("html_url") ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no link", res.status)
@@ -678,6 +766,7 @@ class GitHubApi(
         private const val LIST_PER_PAGE = 100
         private const val MAX_LIST_PAGES = 10
         private const val ITEMS_PER_PAGE = 30
+        private val GIST_ID = Regex("[0-9A-Za-z]{1,64}")
 
         /** وقت بصيغة ISO 8601 كما يكتبه GitHub (2026-12-06T10:00:00Z). */
         internal fun parseTime(text: String): Long? = runCatching { java.time.OffsetDateTime.parse(text.trim()).toInstant().toEpochMilli() }.getOrNull()

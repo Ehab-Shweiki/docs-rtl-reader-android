@@ -469,6 +469,9 @@ class FakeGitHub(
         GIT_PATH.matchEntire(path)?.let { return git(ex, it.groupValues[1], it.groupValues[2]) }
         if (login(ex, path)) return
         if (!path.startsWith("/api/")) return ex.reply(404, """{"message":"Not Found"}""")
+        if (path == "/api/gists" || path.startsWith("/api/gists/")) {
+            return gistApi(ex, path.removePrefix("/api"), headers["authorization"]?.removePrefix("Bearer ")?.trim())
+        }
 
         val token = headers["authorization"]?.removePrefix("Bearer ")?.trim()
         val user = token?.let(::userOf)
@@ -484,6 +487,97 @@ class FakeGitHub(
                 ex.reply(200, """{"login":"${user.login}","id":1,"name":$name,"type":"User"}""")
             }
             else -> ex.reply(404, """{"message":"Not Found"}""")
+        }
+    }
+
+    // ───────── gist (P4.52) ─────────
+
+    /** gist «على GitHub»: صاحبه وملفاته. */
+    class FakeGist(val id: String, val owner: String, @Volatile var description: String, val public: Boolean, val files: ConcurrentHashMap<String, String>) {
+        @Volatile var updatedAt: String = now()
+
+        companion object {
+            fun now(): String = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+        }
+    }
+
+    val gists = ConcurrentHashMap<String, FakeGist>()
+
+    private fun gistJson(g: FakeGist, host: String, content: Boolean): JsonObject = buildJsonObject {
+        put("id", g.id)
+        put("description", g.description)
+        put("public", g.public)
+        put("html_url", "http://$host/gist/${g.id}")
+        put("updated_at", g.updatedAt)
+        putJsonObject("owner") { put("login", g.owner) }
+        putJsonObject("files") {
+            g.files.toSortedMap().forEach { (name, text) ->
+                putJsonObject(name) {
+                    put("filename", name)
+                    put("size", text.toByteArray().size)
+                    if (content) {
+                        put("content", text)
+                        put("truncated", false)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * واجهة gist كما في GitHub: السرّي يُقرأ بمعرّفه بلا رمز، والإنشاء والتعديل والحذف برمز صاحبه. رمز لم
+     * تُمنح له صلاحية Gists (gists في [missing]) يُرفض بـ 403 ومعه الصلاحية المطلوبة.
+     */
+    private fun gistApi(ex: HttpExchange, path: String, token: String?) {
+        val host = ex.requestHeaders.getFirst("Host")
+        val user = token?.let(::userOf)
+        val method = ex.requestMethod
+        val id = path.removePrefix("/gists").removePrefix("/").takeIf { it.isNotEmpty() }
+        if (method == "GET" && id != null) {
+            val g = gists[id] ?: return ex.reply(404, NOT_FOUND)
+            return ex.reply(200, gistJson(g, host, content = true).toString())
+        }
+        if (token != null && user == null) return ex.reply(401, """{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}""")
+        if (user == null) return ex.reply(401, """{"message":"Requires authentication","documentation_url":"https://docs.github.com/rest"}""")
+        if (method != "GET" && "gists" in missing[token].orEmpty()) {
+            ex.responseHeaders.add("X-Accepted-GitHub-Permissions", "gists=write")
+            return ex.reply(403, """{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest"}""")
+        }
+        fun body(): JsonObject? = runCatching { Json.parseToJsonElement(ex.requestBody.readBytes().toString(Charsets.UTF_8)) as JsonObject }.getOrNull()
+        when {
+            method == "GET" -> {
+                val mine = gists.values.filter { it.owner == user.login }.sortedBy { it.id }.map { gistJson(it, host, content = false) }
+                ex.reply(200, JsonArray(paged(ex, mine)).toString())
+            }
+            method == "POST" && id == null -> {
+                val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+                val files = ConcurrentHashMap<String, String>()
+                (sent["files"] as? JsonObject).orEmpty().forEach { (name, v) ->
+                    val text = ((v as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
+                    if (!text.isNullOrEmpty()) files[name] = text
+                }
+                if (files.isEmpty()) return ex.reply(422, """{"message":"Validation Failed"}""")
+                val g = FakeGist(randomText(32, "0123456789abcdef"), user.login, sent.text("description").orEmpty(), sent.text("public") == "true", files)
+                gists[g.id] = g
+                ex.reply(201, gistJson(g, host, content = true).toString())
+            }
+            method == "PATCH" && id != null -> {
+                val g = gists[id]?.takeIf { it.owner == user.login } ?: return ex.reply(404, NOT_FOUND)
+                val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+                sent.text("description")?.let { g.description = it }
+                (sent["files"] as? JsonObject).orEmpty().forEach { (name, v) ->
+                    val text = ((v as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull
+                    if (text.isNullOrEmpty()) g.files.remove(name) else g.files[name] = text
+                }
+                g.updatedAt = FakeGist.now()
+                ex.reply(200, gistJson(g, host, content = true).toString())
+            }
+            method == "DELETE" && id != null -> {
+                gists[id]?.takeIf { it.owner == user.login } ?: return ex.reply(404, NOT_FOUND)
+                gists.remove(id)
+                ex.reply(204, "")
+            }
+            else -> ex.reply(404, NOT_FOUND)
         }
     }
 

@@ -7,7 +7,10 @@ import io.github.ehabshweiki.repolens.core.CommentStore
 import io.github.ehabshweiki.repolens.core.NoteStore
 import io.github.ehabshweiki.repolens.core.GitHubAuth
 import io.github.ehabshweiki.repolens.core.GitHubEndpoints
+import io.github.ehabshweiki.repolens.core.JsonFile
 import io.github.ehabshweiki.repolens.core.LegacyAccount
+import io.github.ehabshweiki.repolens.core.NotesSyncState
+import io.github.ehabshweiki.repolens.core.SharedNotes
 import io.github.ehabshweiki.repolens.core.RemoteCommentStore
 import io.github.ehabshweiki.repolens.core.RepoStorage
 import io.github.ehabshweiki.repolens.core.StateStore
@@ -28,6 +31,15 @@ class RepoLensApp : Application() {
         private set
     lateinit var notes: NoteStore
         private set
+
+    /** الملاحظات عبر GitHub (P4.52): حال المزامنة والمشاركة، وما قُرئ من روابط الآخرين. */
+    lateinit var notesSync: JsonFile<NotesSyncState>
+        private set
+    lateinit var sharedNotes: JsonFile<List<SharedNotes>>
+        private set
+
+    /** مفتاح المزامنة (من عبارة المرور) مشفَّراً بمفتاح في Android Keystore، كرموز الحسابات. */
+    val notesKey: TokenStore by lazy { TokenStore(File(filesDir, "notes-sync.bin"), "notes-sync-key") }
 
     /**
      * حالة التطبيق، واحدة في العملية: تقرؤها الواجهة ويكتب فيها التحديث في الخلفية، فلا تحفظ إحداهما
@@ -71,5 +83,7 @@ class RepoLensApp : Application() {
         comments = CommentStore(File(filesDir, "comments.json"))
         remoteComments = RemoteCommentStore(File(filesDir, "remote-comments.json"))
         notes = NoteStore(File(filesDir, "notes.json"))
+        notesSync = JsonFile.syncState(File(filesDir, "notes-sync.json"))
+        sharedNotes = JsonFile.shared(File(filesDir, "shared-notes.json"))
     }
 }

@@ -85,7 +85,7 @@ private fun <T> Choice(title: Int, value: T, options: List<Pair<T, Int>>, hint: 
 }
 
 @Composable
-private fun Switched(label: Int, checked: Boolean, hint: Int? = null, onChange: (Boolean) -> Unit) {
+internal fun Switched(label: Int, checked: Boolean, hint: Int? = null, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(label), Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
@@ -94,12 +94,12 @@ private fun Switched(label: Int, checked: Boolean, hint: Int? = null, onChange: 
 }
 
 @Composable
-private fun Hint(text: Int) {
+internal fun Hint(text: Int) {
     Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun Section(title: Int) {
+internal fun Section(title: Int) {
     Text(stringResource(title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
 }
 
@@ -138,6 +138,7 @@ fun SettingsScreen(env: ScreenEnv) {
                 when (tab) {
                     SettingsTab.DISPLAY -> DisplaySettings(s) { f -> vm.updateSettings(f) }
                     SettingsTab.ACCOUNT -> AccountSection(vm, env.state.accounts, env.state.repos)
+                    SettingsTab.NOTES -> NotesSyncSection(vm, env.state.accounts, env.state.repos)
                     SettingsTab.GENERAL -> {
                         BackgroundSettings(s.background) { b -> vm.updateSettings { it.copy(background = b) } }
                         HorizontalDivider()
@@ -153,6 +154,7 @@ fun SettingsScreen(env: ScreenEnv) {
 private val SETTINGS_TABS = mapOf(
     SettingsTab.DISPLAY to R.string.settings_display,
     SettingsTab.ACCOUNT to R.string.settings_account,
+    SettingsTab.NOTES to R.string.settings_notes,
     SettingsTab.GENERAL to R.string.settings_general,
 )
 

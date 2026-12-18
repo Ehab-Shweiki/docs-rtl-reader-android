@@ -107,6 +107,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.ehabshweiki.repolens.core.UrlConnectionTransport
 import io.github.ehabshweiki.repolens.core.AccountBinding
 import io.github.ehabshweiki.repolens.core.HostAccount
 import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
@@ -149,6 +150,8 @@ fun main(args: Array<String>) {
     // وأظهرت نافذتها، فلا يبدأ Chromium ثانٍ
     val files = args.filter { !it.startsWith("--") }.map { File(it).absoluteFile }.filter { it.isFile }
     if (SingleInstance.forward(base, files.map { it.path })) exitProcess(0)
+    // HttpURLConnection في JVM لا يعرف PATCH، وبه يُعدَّل gist الملاحظات (P4.52)
+    UrlConnectionTransport.fallback = JdkTransport()
     val incoming = Channel<List<File>>(Channel.UNLIMITED)
     if (files.isNotEmpty()) incoming.trySend(files)
     val listening = SingleInstance.listen(base) { paths -> incoming.trySend(paths.map(::File).filter { it.isFile }) }
@@ -202,6 +205,8 @@ fun main(args: Array<String>) {
                 model.say(DesktopBackground.title(n), tr("عرض", "View")) { scope.launch { model.background.openNotice() } }
             }
         }
+        // مزامنة الملاحظات عند الفتح إن فُعّلت (P4.52)
+        LaunchedEffect(Unit) { model.notesSync.start() }
         // ملف وصل من نسخة ثانية أو من سطر الأوامر: النافذة أمام غيرها، والملف فيها
         LaunchedEffect(Unit) {
             for (batch in incoming) {
@@ -497,7 +502,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 AccountButton(model) { accountOpen = true }
             }
             model.details?.let { DetailsDialog(it, model::closeDetails) }
-            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }) { settingsOpen = false }
+            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }, notes = { NotesSyncSettings(model) }) { settingsOpen = false }
             if (helpOpen) ShortcutsDialog { helpOpen = false }
             if (accountOpen) AccountDialog(model) { accountOpen = false }
             // مستودع يحتاج حساباً (خاص، أو تعليقات بلا حساب GitHub): يُختار له من الحسابات التي على خادمه

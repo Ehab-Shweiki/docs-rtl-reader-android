@@ -65,6 +65,17 @@ import io.github.ehabshweiki.repolens.core.Part
 import io.github.ehabshweiki.repolens.core.Note
 import io.github.ehabshweiki.repolens.core.NotePlace
 import io.github.ehabshweiki.repolens.core.NotePlacement
+import io.github.ehabshweiki.repolens.core.NotesSyncState
+import io.github.ehabshweiki.repolens.core.SharedNotes
+import io.github.ehabshweiki.repolens.core.NotesSync
+import io.github.ehabshweiki.repolens.core.NotesSharing
+import io.github.ehabshweiki.repolens.core.NotesLinks
+import io.github.ehabshweiki.repolens.core.NotesMerge
+import io.github.ehabshweiki.repolens.core.NotesCrypto
+import io.github.ehabshweiki.repolens.core.NotesCryptoException
+import io.github.ehabshweiki.repolens.core.NotesRepo
+import io.github.ehabshweiki.repolens.core.SharedNotesView
+import io.github.ehabshweiki.repolens.core.notesKey
 import io.github.ehabshweiki.repolens.core.NoteStage
 import io.github.ehabshweiki.repolens.core.NoteStages
 import io.github.ehabshweiki.repolens.core.RemoteComment
@@ -111,7 +122,7 @@ import java.util.concurrent.ConcurrentHashMap
 enum class OpKind { CLONE, FETCH }
 
 /** تبويبات الإعدادات (P4.32). */
-enum class SettingsTab { DISPLAY, ACCOUNT, GENERAL }
+enum class SettingsTab { DISPLAY, ACCOUNT, NOTES, GENERAL }
 
 /**
  * نتيجة آخر قراءة لتعليقات GitHub: الـ Pull Request المفتوح للفرع (null إن لم يكن له) وعدد تعليقات المراجعة،
@@ -222,6 +233,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _notes = MutableStateFlow(docs.notes.load())
     val notes: StateFlow<List<Note>> = _notes
 
+    /** الملاحظات عبر GitHub (P4.52): حال المزامنة والمشاركة، وما قُرئ من روابط الآخرين. */
+    private val _notesSync = MutableStateFlow(docs.notesSync.load())
+    val notesSync: StateFlow<NotesSyncState> = _notesSync
+    private val _sharedNotes = MutableStateFlow(docs.sharedNotes.load())
+    val sharedNotes: StateFlow<List<SharedNotes>> = _sharedNotes
+    private val _notesSyncing = MutableStateFlow(false)
+    val notesSyncing: StateFlow<Boolean> = _notesSyncing
+    private val notesSyncLock = Mutex()
+
+    /** الملاحظات كما كانت بعد آخر مزامنة: تغيّر الملاحظات بالمزامنة نفسها لا يطلب مزامنة أخرى. */
+    @Volatile private var notesAtSync: List<Note>? = null
+
     /** تعليقات قُرئت من GitHub، لكل مستودع (remote-comments.json): تبقى للقراءة بلا اتصال. */
     private val _remote = MutableStateFlow(docs.remoteComments.load())
     val remoteComments: StateFlow<Map<String, List<RemoteComment>>> = _remote
@@ -298,6 +321,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             _notes.drop(1).collect { docs.notes.save(it) }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _notesSync.drop(1).collect { docs.notesSync.save(it) }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _sharedNotes.drop(1).collect { docs.sharedNotes.save(it) }
+        }
+        // المزامنة التلقائية: بعد فتح التطبيق بقليل، وبعد كل تغيير في الملاحظات بنصف دقيقة
+        viewModelScope.launch {
+            delay(3_000)
+            if (notesSyncWanted()) syncNotes(manual = false)
+        }
+        @OptIn(FlowPreview::class)
+        viewModelScope.launch {
+            _notes.drop(1).debounce(30_000).collect { n -> if (n != notesAtSync && notesSyncWanted()) syncNotes(manual = false) }
         }
         // اختيار الملف الثاني للمقارنة يجري في شجرة مستودعه: الخروج منها إلى غيرها يلغيه
         viewModelScope.launch {
@@ -1310,8 +1348,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (index < 0) return
         val removed = _notes.value[index]
         _notes.update { list -> list.filterNot { it.id == id } }
+        // يُحذف من أجهزته الأخرى ومن مشاركاته في المزامنة التالية (P4.52)
+        _notesSync.update { it.deleted(id, System.currentTimeMillis()) }
         message(str(R.string.note_deleted), str(R.string.undo)) {
             _notes.update { list -> if (list.any { it.id == id }) list else list.toMutableList().apply { add(index.coerceAtMost(size), removed) } }
+            _notesSync.update { it.restored(id) }
         }
     }
 
@@ -1329,6 +1370,250 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val entry = repoEntry(note.repoId) ?: return@withContext null
         val git = repos.get(note.repoId) ?: return@withContext null
         runCatching { NoteStages.of(note, git, entry.branch) }.getOrNull()
+    }
+
+    // ───────── الملاحظات عبر GitHub (P4.52) ─────────
+
+    /** حسابات GitHub التي تصلح للمزامنة والمشاركة. */
+    fun gitHubAccounts(): List<HostAccount> = _state.value.accounts.filter { it.kind == WebHostKind.GITHUB && !it.signedOut }
+
+    /** حساب الملاحظات: الذي اختاره المستخدم، وإلا أول حساب GitHub. */
+    fun notesAccount(): HostAccount? = gitHubAccounts().let { all -> all.firstOrNull { it.id == _notesSync.value.accountId } ?: all.firstOrNull() }
+
+    /** حساب آخر للملاحظات: gist آخر، فالمزامنة تُفعَّل له من جديد بعبارة المرور. */
+    fun chooseNotesAccount(id: String) {
+        if (id == notesAccount()?.id && _notesSync.value.accountId != null) return
+        viewModelScope.launch(Dispatchers.IO) { docs.notesKey.clear() }
+        _notesSync.update { it.copy(accountId = id, gistId = null, lastSync = null, lastError = null) }
+    }
+
+    private fun notesSyncWanted(): Boolean {
+        val s = _notesSync.value
+        return s.auto && (s.connected || s.activeShares().isNotEmpty() || s.activeLinks().isNotEmpty())
+    }
+
+    /** مستودعات هذا الجهاز بهويتها: ما لا رابط له لا يُزامَن. */
+    private fun notesRepos(): List<NotesRepo> = _state.value.repos.mapNotNull { e -> e.remote?.let { NotesRepo(e.id, it.notesKey) } }
+
+    /** هوية المستودع [repoId] في المزامنة، إن كان له رابط. */
+    fun notesKeyOf(repoId: String): String? = repoEntry(repoId)?.remote?.notesKey
+
+    /** يفعّل المزامنة بعبارة المرور: يفتح gist المزامنة في الحساب، أو ينشئه إن كان هذا أول جهاز. */
+    fun connectNotes(passphrase: String) {
+        val account = notesAccount() ?: return say(R.string.notes_no_account)
+        viewModelScope.launch {
+            _notesSyncing.value = true
+            val result = withContext(Dispatchers.IO) {
+                withAccount(account) { token -> NotesSync(GitHubApi(token, HostApis.endpoints(account))).connect(passphrase) }
+            }
+            _notesSyncing.value = false
+            val c = result?.getOrElse { e -> return@launch notesFailed(e) } ?: return@launch say(R.string.notes_no_account)
+            withContext(Dispatchers.IO) { docs.notesKey.save(NotesCrypto.keyText(c.key)) }
+            _notesSync.update { it.copy(accountId = account.id, gistId = c.gistId, lastError = null) }
+            say(if (c.created) R.string.notes_sync_created else R.string.notes_sync_joined)
+            syncNotes(manual = true)
+        }
+    }
+
+    /** يوقف المزامنة على هذا الجهاز: يُنسى المفتاح، ويبقى الـ gist وما فيه للأجهزة الأخرى. */
+    fun disconnectNotes() {
+        viewModelScope.launch(Dispatchers.IO) { docs.notesKey.clear() }
+        _notesSync.update { it.copy(gistId = null, lastSync = null, lastError = null) }
+        say(R.string.notes_sync_stopped)
+    }
+
+    fun setNotesAuto(on: Boolean) = _notesSync.update { it.copy(auto = on) }
+
+    /** مزامنة واحدة: ملاحظات المستخدم بين أجهزته (إن فُعّلت)، ثم ما يشاركه، ثم روابط الآخرين. */
+    fun syncNotes(manual: Boolean) {
+        viewModelScope.launch {
+            if (!notesSyncLock.tryLock()) return@launch
+            _notesSyncing.value = true
+            try {
+                runNotesSync(manual)
+            } finally {
+                _notesSyncing.value = false
+                notesSyncLock.unlock()
+            }
+        }
+    }
+
+    private suspend fun runNotesSync(manual: Boolean) = withContext(Dispatchers.IO) {
+        val s = _notesSync.value
+        val account = notesAccount()
+        var failure: Throwable? = null
+        var received = 0
+        if (s.connected && account != null && account.id == s.accountId) {
+            val key = docs.notesKey.load()?.let(NotesCrypto::keyOf)
+            if (key == null) {
+                // المفتاح لا يُفتح (نسخة احتياطية على جهاز آخر): تُطلب عبارة المرور من جديد
+                _notesSync.update { it.copy(gistId = null) }
+                message(str(R.string.notes_sync_key_lost))
+                return@withContext
+            }
+            val snapshot = _notes.value
+            withAccount(account) { token -> NotesSync(GitHubApi(token, HostApis.endpoints(account))).sync(s.gistId!!, key, notesRepos(), snapshot, s) }
+                ?.onSuccess { r ->
+                    _notes.update { NotesMerge.rebase(snapshot, it, r.notes) }
+                    _notesSync.update { it.after(r.state) }
+                    received = r.received
+                }
+                ?.onFailure { failure = it }
+        }
+        if (account != null) pushShares(account)?.let { failure = failure ?: it }
+        refreshLinks(null)
+        notesAtSync = _notes.value
+        val f = failure
+        if (f != null) {
+            _notesSync.update { it.copy(lastError = notesError(f)) }
+            if (manual) notesFailed(f)
+        } else if (manual) {
+            message(str(R.string.notes_synced, received))
+        }
+    }
+
+    /** يرفع ملاحظات كل مستودع يشاركه المستخدم بهذا الحساب إن تغيّرت. */
+    private fun pushShares(account: HostAccount): Throwable? {
+        val repos = notesRepos()
+        var failure: Throwable? = null
+        for (sh in _notesSync.value.activeShares().filter { it.ownedBy(account) }) {
+            val ids = repos.filter { it.key == sh.repo }.mapTo(HashSet()) { it.id }
+            if (ids.isEmpty()) continue
+            val bundle = NotesSharing.bundleOf(sh.repo, _notes.value.filter { it.repoId in ids }, account.login, account.name, System.currentTimeMillis())
+            withAccount(account) { token -> NotesSharing(GitHubApi(token, HostApis.endpoints(account))).push(sh, bundle, _notesSync.value.sent[sh.gistId]) }
+                ?.onSuccess { print ->
+                    _notesSync.update { st ->
+                        if (print == null) st.copy(shares = st.shares.map { if (it.gistId == sh.gistId) it.copy(removed = true, at = System.currentTimeMillis()) else it }, sent = st.sent - sh.gistId)
+                        else st.copy(sent = st.sent + (sh.gistId to print))
+                    }
+                }
+                ?.onFailure { failure = it }
+        }
+        return failure
+    }
+
+    /** يقرأ روابط الآخرين ([only]: رابطاً واحداً): بحساب GitHub لخادمها إن وُجد، وإلا بلا رمز. */
+    private fun refreshLinks(only: String?) {
+        val accounts = _state.value.accounts
+        for (l in _notesSync.value.activeLinks().filter { only == null || it.gistId == only }) {
+            val base = NotesLinks.apiBase(l.url, accounts) ?: continue
+            val account = NotesLinks.accountFor(l.url, accounts)
+            val result = account?.let { a -> withAccount(a) { token -> NotesSharing(GitHubApi(token, HostApis.endpoints(a))).read(l) } }
+                ?: runCatching { NotesSharing(GitHubApi("", GitHubEndpoints(apiBase = base))).read(l) }
+            val now = System.currentTimeMillis()
+            _sharedNotes.update { list ->
+                val old = list.firstOrNull { it.gistId == l.gistId }
+                val next = result.fold(
+                    { b -> SharedNotes(l.gistId, b, now, null) },
+                    { e -> SharedNotes(l.gistId, old?.bundle, old?.fetchedAt, linkError(e)) },
+                )
+                list.filterNot { it.gistId == l.gistId } + next
+            }
+        }
+    }
+
+    /** يضيف رابط ملاحظات غيره (نصاً لصقه المستخدم) ويقرؤه. false إن لم يكن رابط ملاحظات. */
+    fun addNotesLink(text: String): Boolean {
+        val link = NotesLinks.parse(text, System.currentTimeMillis())
+        if (link == null || NotesLinks.apiBase(link.url, _state.value.accounts) == null) {
+            say(R.string.notes_link_bad)
+            return false
+        }
+        if (_notesSync.value.activeShares().any { it.gistId == link.gistId }) {
+            say(R.string.notes_link_own)
+            return false
+        }
+        _notesSync.update { s -> s.copy(links = s.links.filterNot { it.gistId == link.gistId } + link) }
+        viewModelScope.launch(Dispatchers.IO) {
+            refreshLinks(link.gistId)
+            val got = _sharedNotes.value.firstOrNull { it.gistId == link.gistId }
+            val b = got?.bundle
+            message(
+                if (b != null) str(R.string.notes_link_added, b.notes.size, b.authorName ?: b.author ?: "?")
+                else got?.error ?: str(R.string.notes_link_gone),
+            )
+        }
+        return true
+    }
+
+    /** يُخفي ملاحظات رابط أو يُظهرها، في أجهزته كلها. */
+    fun setLinkHidden(gistId: String, hidden: Boolean) = _notesSync.update { s ->
+        s.copy(links = s.links.map { if (it.gistId == gistId) it.copy(hidden = hidden, at = System.currentTimeMillis()) else it })
+    }
+
+    fun removeLink(gistId: String) {
+        _notesSync.update { s -> s.copy(links = s.links.map { if (it.gistId == gistId) it.copy(removed = true, at = System.currentTimeMillis()) else it }) }
+        _sharedNotes.update { list -> list.filterNot { it.gistId == gistId } }
+    }
+
+    /** ملاحظات الآخرين الظاهرة في ملف [path] من المستودع [repoId]: للقراءة فقط. */
+    fun sharedNotesFor(repoId: String, path: String, shared: List<SharedNotes>, sync: NotesSyncState, own: List<Note>): List<Note> {
+        val key = notesKeyOf(repoId) ?: return emptyList()
+        return SharedNotesView.forRepo(shared, sync.links, repoId, key, own.mapTo(HashSet()) { it.id }).filter { it.path == path }
+    }
+
+    /**
+     * يشارك ملاحظات المستودع [repoId] مع غيره: gist سرّي مشفَّر، ورابطه (بمفتاحه) يُنسخ ليُرسَل لمن يريد.
+     * مشاركة قائمة: يُنسخ رابطها.
+     */
+    fun shareRepoNotes(repoId: String) {
+        val key = notesKeyOf(repoId) ?: return say(R.string.notes_share_no_remote)
+        _notesSync.value.shareOf(key)?.let { return copyNotesLink(it.link) }
+        val account = notesAccount() ?: return say(R.string.notes_no_account)
+        viewModelScope.launch {
+            _notesSyncing.value = true
+            val ids = notesRepos().filter { it.key == key }.mapTo(HashSet()) { it.id }
+            val bundle = NotesSharing.bundleOf(key, _notes.value.filter { it.repoId in ids }, account.login, account.name, System.currentTimeMillis())
+            val result = withContext(Dispatchers.IO) {
+                withAccount(account) { token -> NotesSharing(GitHubApi(token, HostApis.endpoints(account))).share(bundle, account.apiBase) }
+            }
+            _notesSyncing.value = false
+            val share = result?.getOrElse { e -> return@launch notesFailed(e) } ?: return@launch say(R.string.notes_no_account)
+            _notesSync.update { it.copy(shares = it.shares.filterNot { s -> s.gistId == share.gistId } + share, sent = it.sent + (share.gistId to NotesSharing.fingerprint(bundle))) }
+            copyNotesLink(share.link)
+            if (_notesSync.value.connected) syncNotes(manual = false)
+        }
+    }
+
+    private fun copyNotesLink(link: String) {
+        val cm = getApplication<Application>().getSystemService(ClipboardManager::class.java) ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("notes", link))
+        say(R.string.notes_share_copied)
+    }
+
+    /** يوقف مشاركة: يُحذف الـ gist فيبطل الرابط عند كل من أخذه. */
+    fun stopSharing(gistId: String) {
+        val share = _notesSync.value.shares.firstOrNull { it.gistId == gistId } ?: return
+        val account = gitHubAccounts().firstOrNull { share.ownedBy(it) } ?: notesAccount() ?: return say(R.string.notes_no_account)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                withAccount(account) { token -> NotesSharing(GitHubApi(token, HostApis.endpoints(account))).stop(share) }
+            }
+            result?.exceptionOrNull()?.let { return@launch notesFailed(it) }
+            _notesSync.update { s ->
+                s.copy(shares = s.shares.map { if (it.gistId == gistId) it.copy(removed = true, at = System.currentTimeMillis()) else it }, sent = s.sent - gistId)
+            }
+            say(R.string.notes_share_stopped)
+            if (_notesSync.value.connected) syncNotes(manual = false)
+        }
+    }
+
+    /** وصف قصير لفشل المزامنة أو المشاركة، يُحفظ في الحال ويُعرض. */
+    private fun notesError(e: Throwable): String = when {
+        e is NotesCryptoException && e.wrongKey -> str(R.string.notes_wrong_passphrase)
+        e is NotesCryptoException -> str(R.string.notes_broken)
+        e is GitHubException && (e.kind == GitHubErrorKind.FORBIDDEN || e.kind == GitHubErrorKind.NOT_FOUND) -> str(R.string.notes_no_gists)
+        e is GitHubException && e.kind == GitHubErrorKind.NETWORK -> str(R.string.notes_offline)
+        else -> str(R.string.notes_failed, e.message ?: e.javaClass.simpleName)
+    }
+
+    private fun notesFailed(e: Throwable) = message(notesError(e))
+
+    private fun linkError(e: Throwable): String = when {
+        e is NotesCryptoException -> str(R.string.notes_link_wrong_key)
+        e is GitHubException && e.kind == GitHubErrorKind.NOT_FOUND -> str(R.string.notes_link_gone)
+        e is GitHubException && e.kind == GitHubErrorKind.NETWORK -> str(R.string.notes_offline)
+        else -> str(R.string.notes_failed, e.message ?: e.javaClass.simpleName)
     }
 
     // ───────── إرسال التعليقات إلى GitHub ─────────
