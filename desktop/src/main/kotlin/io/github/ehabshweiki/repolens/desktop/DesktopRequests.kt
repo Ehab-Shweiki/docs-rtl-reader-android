@@ -41,6 +41,10 @@ object DesktopRequests {
     fun build(state: AppState, entry: RepoEntry, repo: GitRepo, location: Location, scrollY: Int = 0, dark: Boolean = false, local: LocalFiles? = null): ViewerSpec? =
         ViewerRequests.build(state, repo, entry, location, scrollY, labels, ChromiumViewer.rawBase(entry.id), dark, local)
 
+    /** ملف فُتح من خارج التطبيق أو مقارنة بين نسختين منه (P4.51): لا مستودع وراءه. */
+    fun opened(state: AppState, location: Location, scrollY: Int = 0, dark: Boolean = false, files: LocalFiles?): ViewerSpec? =
+        ViewerRequests.build(state, null, null, location, scrollY, labels, ChromiumViewer.rawBase(location.repoId.orEmpty()), dark, files)
+
     /** صفحة Issue أو Pull Request يكتبها التطبيق ([io.github.ehabshweiki.repolens.core.ItemDocs])، بنصها. */
     fun document(state: AppState, entry: RepoEntry, repo: GitRepo, path: String, text: String, version: String, scrollY: Int = 0, dark: Boolean = false): ViewerSpec? =
         ViewerRequests.document(state, repo, entry, path, text, version, scrollY, labels, ChromiumViewer.rawBase(entry.id), dark)

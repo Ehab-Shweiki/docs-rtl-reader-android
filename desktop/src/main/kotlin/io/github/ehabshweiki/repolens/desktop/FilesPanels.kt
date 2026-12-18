@@ -6,6 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material3.OutlinedTextField
+import io.github.ehabshweiki.repolens.core.OpenedFile
+import io.github.ehabshweiki.repolens.core.OpenedFiles
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -249,6 +254,128 @@ private fun formatSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"
     else -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
+}
+
+/**
+ * زر الملفات المفتوحة من خارج التطبيق في الشريط العلوي (P4.51): «فتح ملف…» من الجهاز، ثم الملفات التي فُتحت
+ * من قبلُ الأحدث أولاً. والملف يُفتح أيضاً بالنقر المزدوج عليه (ارتباط .md) أو بسحبه إلى النافذة.
+ */
+@Composable
+fun OpenedFilesButton(model: DesktopModel) {
+    var open by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val files by produceState(emptyList<OpenedFile>(), open) {
+        if (open) value = withContext(Dispatchers.IO) { model.openedFiles() }
+    }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.FileOpen, tr("فتح ملف من الجهاز", "Open a file from this computer"))
+        }
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(tr("فتح ملف…", "Open a file…")) },
+                onClick = {
+                    open = false
+                    val chosen = chooseFilesToOpen()
+                    if (chosen.isNotEmpty()) scope.launch { model.openExternal(chosen) }
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(tr("أو اسحبه إلى النافذة، أو افتحه بالنقر المزدوج", "Or drag it onto the window, or double-click it"), style = MaterialTheme.typography.bodySmall) },
+                onClick = {},
+                enabled = false,
+            )
+            if (files.isNotEmpty()) {
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text(tr("فُتحت من قبل", "Opened before"), style = MaterialTheme.typography.labelMedium) }, onClick = {}, enabled = false)
+                for (f in files.take(30)) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val versions = if (f.versions > 0) tr(" · النسخة ${f.versions + 1}", " · version ${f.versions + 1}") else ""
+                                Text(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(f.at)) + versions, style = MaterialTheme.typography.bodySmall)
+                            }
+                        },
+                        onClick = { open = false; model.openInNewTab(OpenedFiles.location(f.name)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * «حفظ في مستودع…» للملف المفتوح من خارج التطبيق [path]: يُختار المستودع (آخرها فتحاً أولاً) ثم مجلد فيه من
+ * مجلدات git ومجلدات ملفاته المحلية، ويُضاف ملفاً محلياً هناك.
+ */
+@Composable
+fun SaveToRepoDialog(model: DesktopModel, path: String, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val repos = remember(model.state.repos) { model.state.repos.sortedByDescending { it.lastOpenedAt ?: it.addedAt } }
+    var repoId by remember { mutableStateOf(model.selected?.id ?: repos.firstOrNull()?.id) }
+    var dir by remember(repoId) { mutableStateOf("") }
+    var filter by remember(repoId) { mutableStateOf("") }
+    val folders by produceState(emptyList<String>(), repoId) {
+        value = repoId?.let { id -> withContext(Dispatchers.IO) { model.repoFolders(id) } }.orEmpty()
+    }
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("حفظ «${path.substringAfterLast('/')}» في مستودع", "Save “${path.substringAfterLast('/')}” to a repository")) },
+        text = {
+            Column(Modifier.width(460.dp)) {
+                Text(
+                    tr(
+                        "يُضاف إلى المجلد المختار ملفاً محلياً، على هذا الجهاز وخارج git. وملف محلي بالاسم نفسه هناك يصير هذا نسخته الجديدة.",
+                        "It is added to the chosen folder as a local file, on this computer and outside git. A local file of the same name there gets it as its new version.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (repos.isEmpty()) {
+                    Text(tr("أضف مستودعاً أولاً، ثم احفظ الملف فيه.", "Add a repository first, then save the file to it."), Modifier.padding(top = 12.dp))
+                    return@Column
+                }
+                Text(tr("المستودع", "Repository"), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
+                LazyColumn(Modifier.heightIn(max = 150.dp)) {
+                    items(repos, key = { it.id }) { r ->
+                        Row(Modifier.fillMaxWidth().clickable { repoId = r.id }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = repoId == r.id, onClick = { repoId = r.id })
+                            Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                Text(tr("المجلد", "Folder"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+                if (folders.size > 8) {
+                    OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), label = { Text(tr("تصفية المجلدات", "Filter folders")) }, singleLine = true)
+                }
+                val shown = folders.filter { filter.isBlank() || it.contains(filter.trim(), ignoreCase = true) }
+                LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                    items(shown) { f ->
+                        Row(Modifier.fillMaxWidth().clickable { dir = f }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = dir == f, onClick = { dir = f })
+                            Text(if (f.isEmpty()) tr("جذر المستودع", "The repository’s root") else f, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val id = repoId ?: return@TextButton
+                onDismiss()
+                scope.launch { model.saveOpenedTo(path, id, dir) }
+            }, enabled = repoId != null) { Text(tr("حفظ", "Save")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("إلغاء", "Cancel")) } },
+    )
+}
+
+/** نافذة النظام لاختيار ملفات تُفتح في التطبيق (P4.51). */
+fun chooseFilesToOpen(): List<File> {
+    val d = FileDialog(null as Frame?, tr("فتح ملف", "Open a file"), FileDialog.LOAD)
+    d.isMultipleMode = true
+    d.isVisible = true
+    return d.files?.toList().orEmpty()
 }
 
 /** نافذة النظام لاختيار ملفات تُضاف محلياً إلى المجلد المفتوح. */

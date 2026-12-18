@@ -543,4 +543,21 @@
     <string name="language_system">كالجهاز</string>
     <string name="language_arabic">العربية</string>
     <string name="language_english">English</string>
+    <string name="opened_open_with">فتح في RepoLens</string>
+    <string name="opened_subtitle">مفتوح من خارج التطبيق</string>
+    <string name="opened_save">حفظ في مستودع…</string>
+    <string name="opened_save_title">حفظ «%1$s» في مستودع</string>
+    <string name="opened_save_hint">يُضاف إلى المجلد المختار ملفاً محلياً، على هذا الجهاز وخارج git. وملف محلي بالاسم نفسه هناك يصير هذا نسخته الجديدة.</string>
+    <string name="opened_repo">المستودع</string>
+    <string name="opened_folder">المجلد</string>
+    <string name="opened_root">جذر المستودع</string>
+    <string name="opened_filter">تصفية المجلدات</string>
+    <string name="opened_saved">حُفظ في %1$s ملفاً محلياً.</string>
+    <string name="opened_no_repos">أضف مستودعاً أولاً، ثم احفظ الملف فيه.</string>
+    <string name="opened_files">ملفات فُتحت من خارج التطبيق</string>
+    <string name="opened_files_hint">ملفات فُتحت بالتطبيق من مدير الملفات أو من تنزيل أو بمشاركة. والملف الذي يُفتح ثانيةً بالاسم نفسه يحفظ الذي قبله نسخةً.</string>
+    <string name="opened_delete">إزالة من الملفات المفتوحة</string>
+    <string name="opened_delete_confirm">إزالة «%1$s» ونسخه من التطبيق؟ لا يُمسّ الملف الأصلي.</string>
+    <string name="opened_compare">%1$s ⇄ %2$s</string>
+    <string name="opened_current">الحالية</string>
 </resources>

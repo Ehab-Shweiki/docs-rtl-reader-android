@@ -119,6 +119,13 @@ import io.github.ehabshweiki.repolens.core.SentIndex
 import io.github.ehabshweiki.repolens.core.NoteSelection
 import io.github.ehabshweiki.repolens.core.ThemeMode
 import io.github.ehabshweiki.repolens.core.UpdateRecord
+import kotlinx.coroutines.channels.Channel
+import java.io.File
+import io.github.ehabshweiki.repolens.core.OpenedFiles
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.awtTransferable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -138,6 +145,13 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "--smoke") {
         exitProcess(Smoke.run(args.drop(1), base))
     }
+    // ملفات فُتح بها التطبيق (النقر المزدوج على .md، أو «فتح باستخدام»، P4.51): إن كانت نسخة تعمل أخذتها هي
+    // وأظهرت نافذتها، فلا يبدأ Chromium ثانٍ
+    val files = args.filter { !it.startsWith("--") }.map { File(it).absoluteFile }.filter { it.isFile }
+    if (SingleInstance.forward(base, files.map { it.path })) exitProcess(0)
+    val incoming = Channel<List<File>>(Channel.UNLIMITED)
+    if (files.isNotEmpty()) incoming.trySend(files)
+    val listening = SingleInstance.listen(base) { paths -> incoming.trySend(paths.map(::File).filter { it.isFile }) }
     // Chromium قبل أول نافذة: في لينكس يبدأ قبل AWT، وفي أول تشغيل تُفكّ ملفاته
     val cef = Chromium.init(base) { state, percent -> println("Chromium: $state ${if (percent >= 0) "${percent.toInt()}%" else ""}") }
     application {
@@ -146,12 +160,14 @@ fun main(args: Array<String>) {
         val scope = rememberCoroutineScope()
         val icon = rememberAppIcon()
         var visible by remember { mutableStateOf(true) }
+        var bringFront by remember { mutableStateOf(0) }
         // أُخبر بالبقاء في منطقة الإشعارات مرة في كل تشغيل
         var toldTray by remember { mutableStateOf(false) }
         val background = model.state.settings.background
         // التحديث في الخلفية: إغلاق النافذة يُبقي التطبيق في منطقة الإشعارات ليفحص في موعده
         val inTray = background.enabled && isTraySupported
         val quit = {
+            listening?.close()
             viewer.close()
             Chromium.dispose()
             exitApplication()
@@ -186,6 +202,14 @@ fun main(args: Array<String>) {
                 model.say(DesktopBackground.title(n), tr("عرض", "View")) { scope.launch { model.background.openNotice() } }
             }
         }
+        // ملف وصل من نسخة ثانية أو من سطر الأوامر: النافذة أمام غيرها، والملف فيها
+        LaunchedEffect(Unit) {
+            for (batch in incoming) {
+                visible = true
+                bringFront++
+                if (batch.isNotEmpty()) model.openExternal(batch)
+            }
+        }
         val windowState = rememberWindowState(
             size = DpSize((model.layout.windowWidth ?: DesktopLayout.WINDOW_WIDTH).dp, (model.layout.windowHeight ?: DesktopLayout.WINDOW_HEIGHT).dp),
             placement = if (model.layout.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
@@ -215,8 +239,9 @@ fun main(args: Array<String>) {
                 }
             }
             // النافذة تعود من منطقة الإشعارات أمام غيرها
-            LaunchedEffect(visible) {
+            LaunchedEffect(visible, bringFront) {
                 if (visible) {
+                    if (window.extendedState and java.awt.Frame.ICONIFIED != 0) window.extendedState = window.extendedState and java.awt.Frame.ICONIFIED.inv()
                     window.toFront()
                     window.requestFocus()
                 }
@@ -225,6 +250,14 @@ fun main(args: Array<String>) {
         }
     }
     exitProcess(0)
+}
+
+/** ملفات من الجهاز في ما يُسحب ([peek]: يكفي أن فيه ملفات، قبل الإفلات). */
+private fun droppedFiles(t: java.awt.datatransfer.Transferable, peek: Boolean = false): List<File> {
+    if (!t.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) return emptyList()
+    if (peek) return listOf(File("."))
+    val list = runCatching { t.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as? List<*> }.getOrNull().orEmpty()
+    return list.filterIsInstance<File>().filter { it.isFile }
 }
 
 /** هل الواجهة داكنة: من الإعداد، أو من النظام إن تُرك له. */
@@ -266,6 +299,19 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     LaunchedEffect(issue) { issue?.let { model.github.loadItem(it.repoId, it.number) } }
     LaunchedEffect(model.location, model.revision, model.state.settings, dark, issueView?.readAt, issueView?.error) {
         val loc = model.location ?: return@LaunchedEffect
+        // ملف فُتح من خارج التطبيق أو مقارنة بين نسختين منه (P4.51): بلا مستودع
+        if (OpenedFiles.isOpened(loc.repoId)) {
+            val scrollY = model.tab?.current?.scrollY ?: 0
+            val spec = withContext(Dispatchers.IO) { DesktopRequests.opened(model.state, loc, scrollY, dark, model.localFiles(OpenedFiles.REPO)) }
+            if (spec == null) {
+                viewer.ui.error = tr("الملف غير موجود.", "The file doesn't exist.")
+                viewer.placeholder(viewer.ui.error.orEmpty(), dark)
+            } else {
+                viewer.show(spec.key, spec.json)
+                model.shown(spec)
+            }
+            return@LaunchedEffect
+        }
         // المستودع مستودع الموضع المعروض: قد يكون تبويباً لمستودع غير المختار في القائمة
         val entry = model.state.repo(loc.repoId) ?: return@LaunchedEffect
         val repo = model.repoForId(entry.id) ?: return@LaunchedEffect
@@ -416,8 +462,19 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         viewer.onShortcut = { s -> latest.value(s) }
         onDispose { viewer.onShortcut = null }
     }
+    // ملفات تُسحب من الجهاز إلى النافذة (P4.51): تُفتح فيها. وما يُفلت على العارض نفسه يبلّغ به Chromium
+    val dropTarget = remember(model) {
+        object : DragAndDropTarget {
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                val files = droppedFiles(event.awtTransferable)
+                if (files.isEmpty()) return false
+                scope.launch { model.openExternal(files) }
+                return true
+            }
+        }
+    }
     DesktopTheme(dark) { ThemedContextMenus {
-        Column(Modifier.fillMaxSize().onPointerEvent(PointerEventType.Release) { e ->
+        Column(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { droppedFiles(it.awtTransferable, peek = true).isNotEmpty() }, target = dropTarget).onPointerEvent(PointerEventType.Release) { e ->
             // زرّا الفأرة الجانبيان (P5.10): رجوع وتقدّم في كل الواجهة، وفي العارض برسالة منه
             when (e.button) {
                 PointerButton.Back -> model.back()
@@ -436,6 +493,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 focus = focus,
                 onSettings = { settingsOpen = true },
             ) {
+                OpenedFilesButton(model)
                 AccountButton(model) { accountOpen = true }
             }
             model.details?.let { DetailsDialog(it, model::closeDetails) }
@@ -776,10 +834,25 @@ private fun ViewerBar(
     val sides by produceState<Pair<Location.File?, Location.File?>>(null to null, loc) {
         value = (loc as? Location.Diff)?.let { d -> withContext(Dispatchers.IO) { model.compareSides(d) } } ?: (null to null)
     }
-    val describable = !(loc is Location.File && loc.local)
+    val opened = OpenedFiles.isOpened(loc.repoId)
+    var saveOpen by remember(loc) { mutableStateOf(false) }
+    var removeOpen by remember(loc) { mutableStateOf(false) }
+    val openedPath = (loc as? Location.File)?.path ?: (loc as? Location.Diff)?.path
+    if (saveOpen && openedPath != null) SaveToRepoDialog(model, openedPath) { saveOpen = false }
+    if (removeOpen && openedPath != null) {
+        AppAlertDialog(
+            onDismissRequest = { removeOpen = false },
+            title = { Text(tr("إزالة من الملفات المفتوحة", "Remove from the opened files")) },
+            text = { Text(tr("إزالة «${openedPath}» ونسخه من التطبيق؟ لا يُمسّ الملف الأصلي.", "Remove “$openedPath” and its versions from the app? The original file is not touched.")) },
+            confirmButton = { TextButton(onClick = { removeOpen = false; model.removeOpened(openedPath) }) { Text(tr("إزالة", "Remove")) } },
+            dismissButton = { TextButton(onClick = { removeOpen = false }) { Text(tr("إلغاء", "Cancel")) } },
+        )
+    }
+    val describable = !(loc is Location.File && loc.local) && !opened
     val sub = when (loc) {
         // الملف المحلي: شارته في المسار نفسه
-        is Location.File -> if (loc.local) LocalFiles.versionOf(loc.rev)?.let { tr("النسخة $it", "Version $it") } else loc.rev?.let { tr("نسخة ${it.take(7)}", "Version ${it.take(7)}") }
+        is Location.File -> if (opened) listOfNotNull(tr("مفتوح من خارج التطبيق", "Opened from outside the app"), LocalFiles.versionOf(loc.rev)?.let { tr("النسخة $it", "Version $it") }).joinToString(" · ")
+        else if (loc.local) LocalFiles.versionOf(loc.rev)?.let { tr("النسخة $it", "Version $it") } else loc.rev?.let { tr("نسخة ${it.take(7)}", "Version ${it.take(7)}") }
         is Location.Diff -> tr("مقارنة مع: ", "Compared with: ") + (loc.baseLabel ?: loc.baseRev?.take(7) ?: tr("لا أصل (ملف جديد)", "No base (new file)"))
         else -> null
     }
@@ -792,7 +865,11 @@ private fun ViewerBar(
         val click = if (describable) Modifier.clickable { scope.launch { model.describeHere() } }.pointerHoverIcon(PointerIcon.Hand) else Modifier
         Column(modifier.then(click).padding(horizontal = 4.dp)) {
             // المسار: نقرة على جزء تفتح مجلده، ونقرة يمنى تنسخ المسار حتى هناك (P5.9)
-            PathBar(model, Modifier.padding(vertical = 2.dp))
+            if (opened) {
+                Text(openedPath.orEmpty(), Modifier.padding(horizontal = 2.dp, vertical = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+            } else {
+                PathBar(model, Modifier.padding(vertical = 2.dp))
+            }
             sub?.let { Text(it, Modifier.padding(horizontal = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
@@ -823,7 +900,14 @@ private fun ViewerBar(
             }
         }
         // «مقارنة مع…»: ملف آخر، أو آخر قراءة، أو فرع، أو commit من سجلّه (P5.9)؛ والملف المحلي بملف آخر وحده
-        if (loc is Location.File && loc.local) {
+        if (opened) {
+            // الملف المفتوح من خارج التطبيق (P4.51): نسخه، وحفظه في مستودع، وإزالته
+            if (loc is Location.File) LocalVersionsMenu(model, loc)
+            TextButton(onClick = { saveOpen = true }) { Text(tr("حفظ في مستودع…", "Save to repository…"), maxLines = 1, softWrap = false) }
+            if (loc is Location.File && LocalFiles.versionOf(loc.rev) == null) {
+                TextButton(onClick = { removeOpen = true }) { Text(tr("إزالة", "Remove"), maxLines = 1, softWrap = false) }
+            }
+        } else if (loc is Location.File && loc.local) {
             TextButton(onClick = model::startCompare) { Text(tr("مقارنة مع ملف آخر…", "Compare with another file…"), maxLines = 1, softWrap = false) }
             // نسخ الملف المحلي ومقارنتها، بلا commit (P4.50)
             LocalVersionsMenu(model, loc)
@@ -831,7 +915,7 @@ private fun ViewerBar(
             TextButton(onClick = { compareOpen = true }) { Text(tr("مقارنة مع…", "Compare with…"), maxLines = 1, softWrap = false) }
         }
         // السجلّ قبل الاتجاه (P4.40)، كما في أندرويد حيث أخذ مكانه؛ والملف المحلي خارج git: لا سجلّ له
-        if (!(loc is Location.File && loc.local)) {
+        if (!(loc is Location.File && loc.local) && !opened) {
             TextButton(onClick = model::toggleHistory) { Text(if (model.showHistory) tr("إخفاء السجلّ", "Hide history") else tr("السجلّ", "History"), maxLines = 1, softWrap = false) }
         }
         // اتجاه النص لهذا الملف وحده (P5.9)
@@ -857,7 +941,7 @@ private fun ViewerBar(
         }
         IconButton(onClick = onExport, enabled = model.canExport) { Icon(Icons.Filled.SaveAlt, tr("تصدير صفحة HTML… (Ctrl+S)", "Export HTML page… (Ctrl+S)")) }
         // الملف بنسخته وسطوره، أو المقارنة على ملفها، على موقع المستودع وباسمه (P4.28، P4.33)
-        model.github.siteHere()?.let { site ->
+        model.github.siteHere()?.takeIf { !opened }?.let { site ->
             IconButton(onClick = { model.github.pageHere()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr("فتح على ${site.name} (Ctrl+Shift+G)", "Open on ${site.name} (Ctrl+Shift+G)")) }
         }
     }

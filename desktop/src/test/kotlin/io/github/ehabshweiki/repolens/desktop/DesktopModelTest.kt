@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import io.github.ehabshweiki.repolens.core.RepoStorage
 import io.github.ehabshweiki.repolens.core.LocalFiles
+import io.github.ehabshweiki.repolens.core.OpenedFiles
 import io.github.ehabshweiki.repolens.core.TreeFile
 import io.github.ehabshweiki.repolens.core.AppState
 import io.github.ehabshweiki.repolens.core.EntryKind
@@ -622,6 +623,70 @@ class DesktopModelTest {
         m.openTreeFile(m.tree!!.rows(m.treeOpen).filterIsInstance<TreeFile>().first { it.path == "README.md" })
         assertEquals("README.md", m.shownPath)
         assertTrue(DesktopModel(base).treeMode)
+    }
+
+    @Test
+    fun aFileOpenedFromOutsideIsShownVersionedSavedToARepositoryAndRemoved() {
+        val m = added()
+        val entry = m.selected!!
+        val outside = File(tmp, "downloads").apply { mkdirs() }
+        val first = File(outside, "plan.md").apply { writeText("# خطة\n\nأولى.\n") }
+        runBlocking { m.openExternal(listOf(first)) }
+        val loc = m.location as Location.File
+        assertEquals(OpenedFiles.REPO, loc.repoId)
+        assertEquals("plan.md", loc.path)
+        // المختار في القائمة يبقى المستودع، ولا موقع ولا تصدير للملف المفتوح
+        assertEquals(entry.id, m.selected!!.id)
+        assertFalse(m.canExport)
+        assertNull(m.github.siteHere())
+        // العارض يبنيه بلا مستودع، ويقرؤه من الملفات المفتوحة
+        val spec = DesktopRequests.opened(m.state, loc, files = m.localFiles(OpenedFiles.REPO))!!
+        assertEquals(LocalFiles.REV, spec.commit)
+        assertEquals("# خطة\n\nأولى.\n", String(m.readLocal(OpenedFiles.REPO, "plan.md")!!))
+        // فُتح ثانيةً بعد تعديله (تنزيل أحدث): نسخة جديدة في تبويب جديد، والأولى نسخة سابقة تُقارن بها
+        first.writeText("# خطة\n\nثانية.\n")
+        val tabs = m.workspace.tabs.size
+        runBlocking { m.openExternal(listOf(first, File(outside, "missing.md"))) }
+        assertEquals(tabs + 1, m.workspace.tabs.size)
+        assertEquals("تعذّر فتح: missing.md", m.message)
+        assertEquals(listOf(1), m.localVersions(OpenedFiles.REPO, "plan.md").first.map { it.n })
+        assertEquals(listOf("plan.md"), m.openedFiles().map { it.name })
+        m.compareLocalVersions(OpenedFiles.REPO, "plan.md", null, 1)
+        val d = m.location as Location.Diff
+        assertEquals("mdDiff", DesktopRequests.opened(m.state, d, files = m.localFiles(OpenedFiles.REPO))!!.json["kind"]?.jsonPrimitive?.content)
+        m.swap()
+        assertEquals(LocalFiles.versionRev(1), (m.location as Location.Diff).rev)
+        // حفظ في مستودع: ملف محلي في المجلد المختار، ويُفتح هناك
+        assertTrue("docs" in m.repoFolders(entry.id))
+        runBlocking { m.saveOpenedTo("plan.md", entry.id, "docs") }
+        assertEquals("حُفظ في ${entry.name} ملفاً محلياً.", m.message)
+        val saved = m.location as Location.File
+        assertEquals(Location.File(entry.id, "docs/plan.md", local = true), saved)
+        assertEquals("# خطة\n\nثانية.\n", String(m.readLocal(entry.id, "docs/plan.md")!!))
+        // الإزالة تحذف الملف المفتوح ونسخه، لا الأصل
+        m.openInNewTab(OpenedFiles.location("plan.md"))
+        m.removeOpened("plan.md")
+        assertTrue(m.openedFiles().isEmpty())
+        assertTrue(first.isFile)
+    }
+
+    @Test
+    fun aSecondLaunchHandsItsFilesToTheRunningOne() {
+        val base = File(tmp, "instance").apply { mkdirs() }
+        assertFalse(SingleInstance.forward(base, listOf("/x.md")))
+        val got = java.util.concurrent.LinkedBlockingQueue<List<String>>()
+        val listening = SingleInstance.listen(base) { got.add(it) }!!
+        try {
+            assertTrue(SingleInstance.forward(base, listOf("/a/plan.md", "/b/notes.md")))
+            assertEquals(listOf("/a/plan.md", "/b/notes.md"), got.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+            // رمز خطأ: لا تُقبل الرسالة
+            val (port, _) = File(base, "instance").readText().split(' ').let { it[0].toInt() to it[1] }
+            File(base, "instance").writeText("$port wrong")
+            assertFalse(SingleInstance.forward(base, listOf("/c.md")))
+            assertNull(got.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+        } finally {
+            listening.close()
+        }
     }
 
     @Test

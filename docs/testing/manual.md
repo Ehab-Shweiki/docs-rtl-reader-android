@@ -1310,3 +1310,15 @@ Android and Windows ([report](reports/2026-12-18-p4.50.md)).
 | MT-626 | Add a local `notes.md`, then add another file named `notes.md` to the same folder | One `notes.md` with the new text, not `notes (2).md`; *Version 2 added* and its versions list version 1 | not run |
 | MT-627 | In the versions: *With current* on version 1, then *Swap sides*, then *With next* after adding a third | A comparison of two files, *notes.md · v1* as the base; swapped; version 1 with version 2 | not run |
 | MT-628 | Add the same content again as a new version, then delete the file | *The same as the current version: nothing added*; deleting removes the file and its versions | not run |
+
+## A file opened from outside the app (P4.51)
+
+Android and Windows ([report](reports/2026-12-18-p4.51.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-629 | Download a `.md` file in the browser, open it from the downloads or the file manager and choose RepoLens | It opens in the viewer, *Opened from outside the app* under its name; *View source* and the direction work | not run |
+| MT-630 | Open the same file again after changing it, then the History button | A new tab with the new text; *Version 1* in its versions, compared *with the current* | not run |
+| MT-631 | *Save to repository…*, choose a repository and a folder; then share a text without a link with the app | The file opens in the repository's folder with the *Local* badge; the shared text opens as *shared <date>.md* | not run |
+| MT-632 | Windows: install the MSI, right-click a `.md`, *Open with*, RepoLens RTL; again while the app runs | The file opens in the app; the second time in the same window, in a new tab, with no second window | not run |
+| MT-633 | Windows: drag a `.md` onto the sidebar, then onto the viewer; *Open a file…* in the top bar | Each opens in a new tab; the viewer does not navigate to the file; the top bar lists the opened files | not run |

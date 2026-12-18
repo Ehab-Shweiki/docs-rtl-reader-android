@@ -89,20 +89,41 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /** رابط مستودع وصل بالمشاركة من تطبيق آخر: تُفتح شاشة الإضافة معبّأة به. أو ضغطة على إشعار التحديث. */
+    /**
+     * رابط مستودع وصل بالمشاركة من تطبيق آخر: تُفتح شاشة الإضافة معبّأة به. أو ضغطة على إشعار التحديث.
+     * أو ملف فُتح بالتطبيق من مدير الملفات أو من تنزيل في المتصفح، أو شوركَ معه، أو نصّ شوركَ بلا رابط
+     * مستودع: يُعرض ملفاً مفتوحاً من خارج التطبيق (P4.51).
+     */
     private fun handleIntent(intent: Intent?) {
         // إشعار التحديث في الخلفية: تغييرات المستودع، أو الصفحة الرئيسية لأكثر من مستودع
         if (intent?.action == UpdateNotifications.ACTION_OPEN) {
             vm.openFromNotification(intent.getStringExtra(UpdateNotifications.EXTRA_REPO))
             return
         }
+        if (intent?.action == Intent.ACTION_VIEW) {
+            intent.data?.let { vm.openExternal(it, intent.type) }
+            return
+        }
         if (intent?.action != Intent.ACTION_SEND) return
+        sharedStream(intent)?.let {
+            vm.openExternal(it, intent.type)
+            return
+        }
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        val url = Regex("""((?:https?|git)://\S+|git@\S+)""").find(text)?.value ?: return
+        val url = Regex("""((?:https?|git)://\S+|git@\S+)""").find(text)?.value
+        if (url == null) {
+            vm.openSharedText(text, intent.getStringExtra(Intent.EXTRA_SUBJECT))
+            return
+        }
         vm.addRepoPrefill.value = url
         val at = vm.activeTab?.location
         if (at != Location.AddRepo) vm.navigate(Location.AddRepo, newTab = at != Location.Home)
     }
+
+    @Suppress("DEPRECATION")
+    private fun sharedStream(intent: Intent): Uri? =
+        if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
 
     /**
      * الرجوع والتقدّم من لوحة المفاتيح والفأرة، كما في المتصفح: Alt+← وAlt+→، وزر التقدّم الجانبي

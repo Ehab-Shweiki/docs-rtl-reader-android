@@ -34,6 +34,8 @@ import io.github.ehabshweiki.repolens.core.GitRepo
 import io.github.ehabshweiki.repolens.core.LocalEntry
 import io.github.ehabshweiki.repolens.core.LocalFiles
 import io.github.ehabshweiki.repolens.core.LocalVersion
+import io.github.ehabshweiki.repolens.core.OpenedFiles
+import io.github.ehabshweiki.repolens.core.OpenedFile
 import io.github.ehabshweiki.repolens.core.NoteFilter
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.Note
@@ -78,6 +80,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -954,7 +957,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     // ───── الملفات المحلية ─────
 
     /** ملفات المستودع المحلية: تحت `local/` في مجلد البيانات، كما في أندرويد ([RepoStorage.localDir]). */
-    fun localFiles(id: String): LocalFiles? = state.repo(id)?.let { LocalFiles(RepoStorage.localDir(base, it)) }
+    fun localFiles(id: String): LocalFiles? =
+        if (OpenedFiles.isOpened(id)) LocalFiles(RepoStorage.openedRoot(base)) else state.repo(id)?.let { LocalFiles(RepoStorage.localDir(base, it)) }
 
     /** الملف المحلي، وإلا ملف git على رأس الفرع: صورة يذكرها ملف محلي قد تكون في المستودع. */
     override fun readLocal(repoId: String, path: String, version: Int?): ByteArray? {
@@ -1008,6 +1012,84 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }
     }
 
+    // ───── ملفات تُفتح من خارج التطبيق (P4.51) ─────
+
+    /**
+     * ملفات من الجهاز تُفتح في التطبيق: بالنقر المزدوج (ارتباط .md)، أو بسحبها إلى النافذة، أو بـ «فتح ملف…».
+     * تُنسخ إلى الملفات المفتوحة ويُعرض آخرها، في تبويب جديد إن كان شيء معروضاً. ملف بالاسم نفسه فُتح قبلُ
+     * يصير نسخته الجديدة (P4.50).
+     */
+    suspend fun openExternal(sources: List<File>) {
+        val files = localFiles(OpenedFiles.REPO) ?: return
+        val failed = ArrayList<String>()
+        val opened = withContext(Dispatchers.IO) {
+            sources.mapNotNull { src ->
+                val name = OpenedFiles.nameFor(src.name)
+                val path = name?.takeIf { src.isFile }?.let { n -> runCatching { src.inputStream().use { OpenedFiles.open(files, n, it) } }.getOrNull() }
+                if (path == null) failed += src.name
+                path
+            }
+        }
+        localVersion++
+        if (failed.isNotEmpty()) message = tr("تعذّر فتح: ${failed.joinToString("، ")}", "Could not open: ${failed.joinToString(", ")}")
+        val last = opened.lastOrNull() ?: return
+        if (location == null) navigate(OpenedFiles.location(last)) else openInNewTab(OpenedFiles.location(last))
+    }
+
+    /** ملفات أُفلتت على العارض: تصل من خيط Chromium، فتُفتح على خيط الواجهة. */
+    override fun onFilesDropped(files: List<File>) {
+        CoroutineScope(Dispatchers.Main).launch { openExternal(files) }
+    }
+
+    /** الملفات المفتوحة من خارج التطبيق، الأحدث أولاً. */
+    fun openedFiles(): List<OpenedFile> = localFiles(OpenedFiles.REPO)?.let(OpenedFiles::list).orEmpty()
+
+    /** مجلدات مستودع يُحفظ فيها ملف: مجلدات git على رأس الفرع ومجلدات ملفاته المحلية، والجذر أولاً. */
+    fun repoFolders(repoId: String): List<String> {
+        val entry = state.repo(repoId) ?: return emptyList()
+        val git = runCatching { repoForId(repoId)?.allFiles(entry.branch) }.getOrNull().orEmpty()
+        val local = localFiles(repoId)?.all().orEmpty()
+        val dirs = HashSet<String>()
+        for (p in git + local) {
+            var d = p.substringBeforeLast('/', "")
+            while (d.isNotEmpty() && dirs.add(d)) d = d.substringBeforeLast('/', "")
+        }
+        return listOf("") + dirs.sorted()
+    }
+
+    /**
+     * «حفظ في مستودع…»: ينسخ الملف المفتوح [path] إلى المجلد [dir] في الملفات المحلية للمستودع [repoId]
+     * ويفتحه هناك في تبويب جديد. ملف محلي بالاسم نفسه يصير نسخته الجديدة، واسم ملف في git يُعطى رقماً.
+     */
+    suspend fun saveOpenedTo(path: String, repoId: String, dir: String) {
+        val files = localFiles(OpenedFiles.REPO) ?: return
+        val entry = state.repo(repoId) ?: return
+        val target = localFiles(repoId) ?: return
+        val saved = withContext(Dispatchers.IO) {
+            val git = repoForId(repoId)
+            val inGit = { p: String -> git != null && runCatching { git.pathType(entry.branch, p) != PathType.NONE }.getOrDefault(false) }
+            runCatching { OpenedFiles.saveTo(files, path, target, dir, inGit) }.getOrNull()
+        }
+        localVersion++
+        if (saved == null) {
+            message = tr("تعذّر حفظ: ${path.substringAfterLast('/')}", "Could not save: ${path.substringAfterLast('/')}")
+            return
+        }
+        message = tr("حُفظ في ${entry.name} ملفاً محلياً.", "Saved to ${entry.name} as a local file.")
+        openInNewTab(Location.File(repoId, saved, local = true))
+    }
+
+    /** يزيل الملف المفتوح [path] ونسخه من التطبيق (لا يُمسّ الأصل)، ويغلق ما عرضه. */
+    fun removeOpened(path: String) {
+        if (localFiles(OpenedFiles.REPO)?.delete(path) != true) return
+        localVersion++
+        val t = tab ?: return
+        val shown = location
+        if (shown != null && OpenedFiles.isOpened(shown.repoId)) {
+            if (t.canGoBack) back() else closeTab(t.id)
+        }
+    }
+
     /** النسخ السابقة من ملف محلي (P4.50)، الأقدم أولاً، ووقت الحالية. */
     fun localVersions(repoId: String, path: String): Pair<List<LocalVersion>, Long> {
         val files = localFiles(repoId) ?: return emptyList<LocalVersion>() to 0L
@@ -1035,7 +1117,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * كمقارنة ملفين، فيُبدَّل بينهما ويُفتح كلٌّ وحده.
      */
     fun compareLocalVersions(repoId: String, path: String, newer: Int?, older: Int) {
-        val branch = selected?.branch ?: return
+        // الفرع لا يعني الجهتين المحليتين؛ وللملفات المفتوحة من خارج التطبيق لا فرع أصلاً
+        val branch = selected?.branch.orEmpty()
         FileCompare.diff(
             CompareSide(repoId, path, newer?.let(LocalFiles::versionRev), local = true),
             CompareSide(repoId, path, LocalFiles.versionRev(older), local = true),
@@ -1182,7 +1265,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     // ───── التصدير ─────
 
     /** المعروض يُصدَّر إن كان نصاً منسّقاً أو شيفرة، ملفاً أو مقارنة ([PageExport.exportable]). */
-    val canExport: Boolean get() = location != null && PageExport.exportable(shownKind)
+    val canExport: Boolean get() = location != null && !OpenedFiles.isOpened(location?.repoId) && PageExport.exportable(shownKind)
 
     /** اسم الملف المقترح للصفحة المصدَّرة ([PageExport.fileName])؛ بلا تفاصيل المستودع لا فرع فيه ولا commit. */
     fun exportName(details: Boolean): String? {
@@ -1312,6 +1395,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     private fun followTab() {
         val loc = location ?: return
         val id = loc.repoId ?: return
+        // ملف فُتح من خارج التطبيق (P4.51): لا مستودع له، فيبقى المختار في القائمة كما هو
+        if (OpenedFiles.isOpened(id)) return
         if (id == selectedId && entries.isNotEmpty()) return
         selectedId = id
         dir = shownPath?.substringBeforeLast('/', "").orEmpty()
@@ -1643,8 +1728,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     /** يبدّل جهتي مقارنة ملفين. */
     fun swap() {
-        val entry = selected ?: return
-        (location as? Location.Diff)?.let { FileCompare.swap(it, entry.branch) }?.let(::navigate)
+        val branch = (location?.repoId?.let { state.repo(it) } ?: selected)?.branch.orEmpty()
+        (location as? Location.Diff)?.let { FileCompare.swap(it, branch) }?.let(::navigate)
     }
 
     /**

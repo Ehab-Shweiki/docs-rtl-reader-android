@@ -57,6 +57,8 @@ import io.github.ehabshweiki.repolens.core.withGit
 import io.github.ehabshweiki.repolens.core.LocalFiles
 import io.github.ehabshweiki.repolens.core.LocalVersion
 import io.github.ehabshweiki.repolens.core.Location
+import io.github.ehabshweiki.repolens.core.OpenedFile
+import io.github.ehabshweiki.repolens.core.OpenedFiles
 import io.github.ehabshweiki.repolens.core.PathType
 import io.github.ehabshweiki.repolens.core.Reachable
 import io.github.ehabshweiki.repolens.core.Part
@@ -503,6 +505,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val tab = _state.value.workspace.tabs.firstOrNull { it.id == tabId } ?: return@launch
                 val current = tab.location
                 val repoId = current.repoId ?: return@launch
+                // ملف فُتح من خارج التطبيق: رابطه إلى ملف فُتح معه يُفتح، ولا مستودع وراءه (P4.51)
+                if (OpenedFiles.isOpened(repoId)) {
+                    val p = target.getString("path")
+                    val there = withContext(Dispatchers.IO) { repos.local(repoId)?.isFile(p) == true }
+                    if (there && _state.value.workspace.activeTab?.id == tabId) navigate(OpenedFiles.location(p), newTab = longPress)
+                    return@launch
+                }
                 val entry = repoEntry(repoId) ?: return@launch
                 val currentRev = when (current) {
                     is Location.File -> current.rev
@@ -1716,7 +1725,86 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (!ok) return@launch
             message(str(R.string.local_deleted, path.substringAfterLast('/')))
             val at = activeTab?.location
-            if (at is Location.File && at.local && at.repoId == repoId && at.path == path && !back()) replace(Location.Dir(repoId))
+            if (at is Location.File && at.local && at.repoId == repoId && at.path == path && !back()) {
+                replace(if (OpenedFiles.isOpened(repoId)) Location.Home else Location.Dir(repoId))
+            }
+        }
+    }
+
+    // ───── ملفات تُفتح من خارج التطبيق (P4.51) ─────
+
+    /**
+     * ملف وصل من خارج التطبيق (فتحٌ من مدير الملفات أو من تنزيل، أو مشاركة): يُنسخ إلى الملفات المفتوحة
+     * ويُعرض، في تبويب جديد إن لم يكن المعروض الصفحة الرئيسية. ملف بالاسم نفسه فُتح قبلُ يصير نسخته الجديدة.
+     */
+    fun openExternal(uri: Uri, mime: String?) {
+        val files = repos.local(OpenedFiles.REPO) ?: return
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            val raw = withContext(Dispatchers.IO) { displayName(uri) } ?: uri.lastPathSegment
+            val name = OpenedFiles.nameFor(raw, mime ?: resolver.getType(uri))
+            val path = name?.let { n ->
+                withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(uri)?.use { OpenedFiles.open(files, n, it) } }.getOrNull() }
+            }
+            _localChanges.update { it + 1 }
+            if (path == null) message(str(R.string.local_add_failed, raw.orEmpty())) else showOpened(path)
+        }
+    }
+
+    /** نص شاركه تطبيق آخر بلا رابط مستودع: يُفتح ملفاً باسم يومه ووقته، فيُعرض ويُحفظ في مستودع إن شاء. */
+    fun openSharedText(text: String, subject: String?) {
+        val files = repos.local(OpenedFiles.REPO) ?: return
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HHmm", java.util.Locale.ROOT).format(java.util.Date())
+        val name = subject?.takeIf { it.isNotBlank() }?.let { OpenedFiles.nameFor(it.take(60), "text/markdown") } ?: "shared $stamp.md"
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) { runCatching { OpenedFiles.open(files, name, text.byteInputStream()) }.getOrNull() }
+            _localChanges.update { it + 1 }
+            if (path != null) showOpened(path)
+        }
+    }
+
+    private fun showOpened(path: String) {
+        val at = activeTab?.location
+        navigate(OpenedFiles.location(path), newTab = at != null && at != Location.Home)
+    }
+
+    /** الملفات المفتوحة من خارج التطبيق، الأحدث أولاً؛ يُستدعى خارج الخيط الرئيسي. */
+    fun openedFiles(): List<OpenedFile> = repos.local(OpenedFiles.REPO)?.let(OpenedFiles::list).orEmpty()
+
+    /** مجلدات مستودع يُحفظ فيها ملف: مجلدات git على رأس الفرع ومجلدات ملفاته المحلية، والجذر أولاً. */
+    fun repoFolders(repoId: String): List<String> {
+        val entry = repoEntry(repoId) ?: return emptyList()
+        val git = runCatching { repos.get(repoId)?.allFiles(entry.branch) }.getOrNull().orEmpty()
+        val local = repos.local(repoId)?.all().orEmpty()
+        val dirs = HashSet<String>()
+        for (p in git + local) {
+            var d = p.substringBeforeLast('/', "")
+            while (d.isNotEmpty() && dirs.add(d)) d = d.substringBeforeLast('/', "")
+        }
+        return listOf("") + dirs.sorted()
+    }
+
+    /**
+     * «حفظ في مستودع…»: ينسخ الملف المفتوح [path] إلى المجلد [dir] في الملفات المحلية للمستودع [repoId]
+     * ويفتحه هناك. ملف محلي بالاسم نفسه يصير نسخته الجديدة (P4.50)، واسم ملف في git يُعطى رقماً.
+     */
+    fun saveOpenedTo(path: String, repoId: String, dir: String) {
+        val files = repos.local(OpenedFiles.REPO) ?: return
+        val entry = repoEntry(repoId) ?: return
+        val target = repos.local(repoId) ?: return
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                val git = repos.get(repoId)
+                val inGit = { p: String -> git != null && runCatching { git.pathType(entry.branch, p) != PathType.NONE }.getOrDefault(false) }
+                runCatching { OpenedFiles.saveTo(files, path, target, dir, inGit) }.getOrNull()
+            }
+            _localChanges.update { it + 1 }
+            if (saved == null) {
+                message(str(R.string.local_add_failed, path.substringAfterLast('/')))
+                return@launch
+            }
+            message(str(R.string.opened_saved, entry.name))
+            navigate(Location.File(repoId, saved, local = true))
         }
     }
 

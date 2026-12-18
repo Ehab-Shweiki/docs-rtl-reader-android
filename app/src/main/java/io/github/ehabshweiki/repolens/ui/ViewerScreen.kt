@@ -1179,7 +1179,7 @@ private fun LocalFileBar(versions: Int, onVersions: () -> Unit, onAdd: () -> Uni
  * الأحدث null للحالية.
  */
 @Composable
-private fun LocalVersionsDialog(
+internal fun LocalVersionsDialog(
     name: String,
     versions: List<LocalVersion>,
     currentAt: Long,
@@ -1236,7 +1236,7 @@ fun DeleteLocalDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit
 
 /** إحصاءات المقارنة: مضاف / معدّل / محذوف. */
 @Composable
-private fun DiffInfoBar(stats: io.github.ehabshweiki.repolens.web.DiffStats?, loading: Boolean) {
+internal fun DiffInfoBar(stats: io.github.ehabshweiki.repolens.web.DiffStats?, loading: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -28,6 +28,11 @@ object RepoStorage {
 
     fun localDir(base: File, entry: RepoEntry): File = File(localRoot(base), entry.dirName)
 
+    /** الملفات المفتوحة من خارج التطبيق (P4.51)، خارج كل مستودع. */
+    const val OPENED = "opened"
+
+    fun openedRoot(base: File): File = File(base, OPENED)
+
     /**
      * يجمع أحجام الملفات تحت [dir] وعددها. الروابط الرمزية لا تُتبع ولا تُعدّ (لا يُحسب ما خارج المجلد)،
      * ومجلد غير موجود صفر. يُستدعى خارج الخيط الرئيسي: مستودع كبير فيه آلاف الملفات.

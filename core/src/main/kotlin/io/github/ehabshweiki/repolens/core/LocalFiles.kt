@@ -76,6 +76,21 @@ class LocalFiles(val root: File) {
         }
     }
 
+    /**
+     * يضع [input] باسم [name] في المجلد [dir] كما تُضاف الملفات المحلية: ملف محلي بالاسم نفسه يصير نسخته
+     * الجديدة (P4.50)، واسم يأخذه مجلد أو ملف في git ([inGit]) يُعطى رقماً. يعيد مسار الملف.
+     */
+    fun place(dir: String, name: String, inGit: (String) -> Boolean, input: InputStream): String {
+        val same = join(dir, name)
+        if (isFile(same)) {
+            addVersion(same, input)
+            return same
+        }
+        val path = freePath(dir, name) { isFile(it) || isDir(it) || inGit(it) }
+        add(path, input)
+        return path
+    }
+
     /** الملف على القرص لمسار صالح داخل [root]، أو null. */
     private fun fileOf(path: String): File? {
         val p = normalize(path) ?: return null

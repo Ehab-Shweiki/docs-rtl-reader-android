@@ -103,6 +103,10 @@ compose.desktop {
                 "java.instrument", "java.management", "java.security.jgss", "java.sql", "jdk.unsupported",
                 "jdk.charsets", "jdk.localedata", "jdk.accessibility",
             )
+            // «فتح باستخدام» RepoLens RTL لملفات Markdown في ويندوز (P4.51): الملف يصل إلى التطبيق معاملاً في سطر
+            // الأوامر، وإن كان يعمل أخذته نافذته (SingleInstance). لا يصير التطبيقَ الافتراضي لها إلا باختيار المستخدم
+            fileAssociation(mimeType = "text/markdown", extension = "md", description = "Markdown")
+            fileAssociation(mimeType = "text/markdown", extension = "markdown", description = "Markdown")
             windows {
                 menu = true
                 shortcut = true

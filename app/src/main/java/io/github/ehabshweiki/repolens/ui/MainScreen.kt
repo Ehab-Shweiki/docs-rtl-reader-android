@@ -52,6 +52,7 @@ import io.github.ehabshweiki.repolens.AppViewModel
 import io.github.ehabshweiki.repolens.R
 import io.github.ehabshweiki.repolens.core.AppState
 import io.github.ehabshweiki.repolens.core.Location
+import io.github.ehabshweiki.repolens.core.OpenedFiles
 import io.github.ehabshweiki.repolens.core.Tab
 import io.github.ehabshweiki.repolens.web.WebViewPool
 
@@ -97,8 +98,9 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
             Location.Comments -> CommentsScreen(env)
             is Location.Folder -> HomeScreen(env, loc.folderId)
             is Location.Dir -> DirScreen(env, loc)
-            is Location.File -> ViewerScreen(env, loc)
-            is Location.Diff -> ViewerScreen(env, loc)
+            // ملف فُتح من خارج التطبيق، أو مقارنة بين نسختين منه (P4.51)
+            is Location.File -> if (OpenedFiles.isOpened(loc.repoId)) OpenedScreen(env, loc) else ViewerScreen(env, loc)
+            is Location.Diff -> if (OpenedFiles.isOpened(loc.repoId)) OpenedScreen(env, loc) else ViewerScreen(env, loc)
             is Location.History -> HistoryScreen(env, loc)
             is Location.Log -> LogScreen(env, loc)
             is Location.Changes -> ChangesScreen(env, loc)
@@ -146,7 +148,7 @@ fun locationTitle(state: AppState, loc: Location): Pair<String, String?> {
         Location.Comments -> stringResource(R.string.comments) to null
         is Location.Folder -> (state.folders.firstOrNull { it.id == loc.folderId }?.name ?: stringResource(R.string.repositories)) to null
         is Location.Dir -> (if (loc.path.isEmpty()) repo?.name.orEmpty() else baseName(loc.path)) to repo?.name
-        is Location.File -> baseName(loc.path) to repo?.name
+        is Location.File -> baseName(loc.path) to (repo?.name ?: if (OpenedFiles.isOpened(loc.repoId)) stringResource(R.string.opened_subtitle) else null)
         is Location.Diff -> (if (loc.files) "${baseName(loc.path)} ⇄ ${baseName(loc.basePath ?: loc.path)}" else "± ${baseName(loc.path)}") to repo?.name
         is Location.History -> "${stringResource(R.string.history)}: ${baseName(loc.path).ifEmpty { repo?.name.orEmpty() }}" to repo?.name
         is Location.Log -> stringResource(R.string.commits) to repo?.name

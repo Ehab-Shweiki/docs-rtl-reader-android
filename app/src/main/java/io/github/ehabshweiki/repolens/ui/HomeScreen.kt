@@ -2,6 +2,9 @@
 
 package io.github.ehabshweiki.repolens.ui
 
+import io.github.ehabshweiki.repolens.core.OpenedFiles
+import io.github.ehabshweiki.repolens.core.OpenedFile
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -132,6 +135,15 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
     }
     val headers = settings.groupByAccount && groups.size > 1
     val context = LocalContext.current
+    val localChanges by vm.localChanges.collectAsStateWithLifecycle()
+    val opened by produceState(emptyList<OpenedFile>(), localChanges) { value = withContext(Dispatchers.IO) { vm.openedFiles() } }
+    var openedList by remember { mutableStateOf(false) }
+    if (openedList) {
+        OpenedFilesDialog(opened, onDismiss = { openedList = false }) { name ->
+            openedList = false
+            vm.navigate(OpenedFiles.location(name))
+        }
+    }
 
     ScreenScaffold(
         title = folder?.name ?: stringResource(R.string.app_name),
@@ -146,6 +158,10 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
                 RepoSortButton(settings.repoSort, settings.repoSortAscending, vm::chooseRepoSort, settings.groupByAccount, vm::toggleGroupByAccount)
             }
             if (folder == null) {
+                // ملفات فُتحت من خارج التطبيق (P4.51): تظهر ما دام منها شيء
+                if (opened.isNotEmpty()) {
+                    IconButton(onClick = { openedList = true }) { Icon(Icons.Outlined.FileOpen, stringResource(R.string.opened_files)) }
+                }
                 IconButton(onClick = { newFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, stringResource(R.string.new_folder)) }
                 if (env.state.repos.isNotEmpty()) {
                     IconButton(onClick = { vm.fetchAll() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_all)) }

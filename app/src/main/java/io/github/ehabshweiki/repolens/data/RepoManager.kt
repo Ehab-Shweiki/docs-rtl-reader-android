@@ -3,6 +3,8 @@ package io.github.ehabshweiki.repolens.data
 import io.github.ehabshweiki.repolens.core.GitCredentials
 import io.github.ehabshweiki.repolens.core.GitRepo
 import io.github.ehabshweiki.repolens.core.LocalFiles
+import io.github.ehabshweiki.repolens.core.OpenedFiles
+import io.github.ehabshweiki.repolens.core.RepoStorage
 import io.github.ehabshweiki.repolens.core.RepoEntry
 import org.eclipse.jgit.lib.ProgressMonitor
 import java.io.File
@@ -50,7 +52,12 @@ class ProgressReporter(private val onProgress: (Progress) -> Unit) : ProgressMon
  * يدير المستودعات على القرص: مسار كل مستودع، وفتحه مرة واحدة ومشاركته بين الواجهة والعارض، وملفاته
  * المحلية خارج git تحت [localRoot].
  */
-class RepoManager(private val root: File, private val localRoot: File) {
+class RepoManager(
+    private val root: File,
+    private val localRoot: File,
+    /** الملفات المفتوحة من خارج التطبيق (P4.51)، ملفاتٍ محليةً للمستودع الوهمي [OpenedFiles.REPO]. */
+    private val openedRoot: File = File(localRoot.parentFile, RepoStorage.OPENED),
+) {
     private val dirs = ConcurrentHashMap<String, File>()
     private val localDirs = ConcurrentHashMap<String, File>()
     private val open = ConcurrentHashMap<String, GitRepo>()
@@ -62,7 +69,7 @@ class RepoManager(private val root: File, private val localRoot: File) {
     fun localDirFor(entry: RepoEntry): File = File(localRoot, entry.dirName)
 
     /** الملفات المحلية لمستودع مسجّل (موجودة أو لا). */
-    fun local(id: String): LocalFiles? = localDirs[id]?.let(::LocalFiles)
+    fun local(id: String): LocalFiles? = if (OpenedFiles.isOpened(id)) LocalFiles(openedRoot) else localDirs[id]?.let(::LocalFiles)
 
     /**
      * يجلب في المستودع وحده: تحديث من الواجهة وآخر في الخلفية لا يكتبان مراجع المستودع نفسه معاً.

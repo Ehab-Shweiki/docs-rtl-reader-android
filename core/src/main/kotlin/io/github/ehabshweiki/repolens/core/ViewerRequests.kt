@@ -122,13 +122,15 @@ object ViewerRequests {
     /**
      * @param labels نصوص العارض بلغة الواجهة ([LABEL_KEYS]).
      * @param rawBase أصل ملفات المستودع كما تخدمه المنصة (صور الملف وروابطه).
+     * @param repo مستودع git، وentry سجلّه: null للملفات المفتوحة من خارج التطبيق ([OpenedFiles])، فلا
+     *   يُعرض إلا ملف محلي أو مقارنة بين نسختين محليتين.
      * @param local الملفات المحلية للمستودع، لملف فُتح بـ `local` أو لمقارنة إحدى جهتيها محلية.
      * @return null إن لم تُعرف النسخة أو لم يوجد الملف المحلي، أو لم يكن الموضع ملفاً ولا مقارنة.
      */
     fun build(
         state: AppState,
-        repo: GitRepo,
-        entry: RepoEntry,
+        repo: GitRepo?,
+        entry: RepoEntry?,
         location: Location,
         scrollY: Int,
         labels: JsonObject,
@@ -143,7 +145,7 @@ object ViewerRequests {
             put("style", style(s, dark))
             put("labels", labels)
             put("scrollY", scrollY)
-            put("repo", entry.remote?.let { r -> buildJsonObject { put("host", r.host); put("owner", r.owner); put("name", r.name) } } ?: JsonObject(emptyMap()))
+            put("repo", entry?.remote?.let { r -> buildJsonObject { put("host", r.host); put("owner", r.owner); put("name", r.name) } } ?: JsonObject(emptyMap()))
         }
 
         // ملف محلي: يقرؤه العارض بالمرجع ~local (أو ~local@n لنسخة سابقة منه، P4.50)، ولا commit له
@@ -153,14 +155,14 @@ object ViewerRequests {
             val files = local?.takeIf { it.exists(location.path, version) } ?: return null
             val rev = if (version == null) LocalFiles.REV else LocalFiles.versionRev(version)
             val kind = FileKinds.kind(location.path) { files.isBinary(location.path) }
-            val dir = direction(state, entry.id, location.path)
+            val dir = direction(state, location.repoId, location.path)
             val json = buildJsonObject {
                 common()
                 put("kind", kindName(kind, location.asSource))
                 put("path", location.path)
                 put("rev", rev)
                 put("direction", dir.name.lowercase())
-                put("tableWidths", tableWidths(state, entry.id, location.path))
+                put("tableWidths", tableWidths(state, location.repoId, location.path))
                 place(location, s)
             }
             // وقت التعديل في المفتاح: ملف استُبدل بآخر يُعرض من جديد
@@ -169,6 +171,7 @@ object ViewerRequests {
         }
         return when (location) {
             is Location.File -> {
+                if (repo == null || entry == null) return null
                 val commit = repo.resolveCommit(location.rev ?: entry.branch)?.name ?: return null
                 val kind = FileKinds.kind(location.path) { repo.isBinary(commit, location.path) }
                 val dir = direction(state, entry.id, location.path)
@@ -186,11 +189,11 @@ object ViewerRequests {
             is Location.Diff -> {
                 // جهة محلية (مقارنة ملفين): يقرؤها العارض بالمرجع ~local كما يقرأ الملف المحلي
                 val commit = if (location.localNew) location.rev?.takeIf { local?.exists(location.path, LocalFiles.versionOf(it)) == true } ?: return null
-                else repo.resolveCommit(location.rev ?: entry.branch)?.name ?: return null
+                else repo?.resolveCommit(location.rev ?: entry?.branch ?: return null)?.name ?: return null
                 val base = if (location.localBase) location.baseRev?.takeIf { local?.exists(location.basePath ?: location.path, LocalFiles.versionOf(it)) == true }
-                else location.baseRev?.let { repo.resolveCommit(it)?.name }
+                else location.baseRev?.let { repo?.resolveCommit(it)?.name }
                 val kind = FileKinds.kind(location.path) { false }
-                val dir = direction(state, entry.id, location.path)
+                val dir = direction(state, location.repoId, location.path)
                 val json = buildJsonObject {
                     common()
                     put("kind", when {
@@ -202,7 +205,7 @@ object ViewerRequests {
                     put("rev", commit)
                     put("basePath", location.basePath ?: location.path)
                     put("direction", dir.name.lowercase())
-                    put("tableWidths", tableWidths(state, entry.id, location.path))
+                    put("tableWidths", tableWidths(state, location.repoId, location.path))
                     base?.let { put("baseRev", it) }
                 }
                 // وقت تعديل الملفات المحلية في المفتاح: ملف استُبدل بآخر يُعرض من جديد

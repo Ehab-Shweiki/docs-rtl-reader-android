@@ -35,6 +35,7 @@ import org.cef.callback.CefQueryCallback
 import org.cef.callback.CefContextMenuParams
 import org.cef.callback.CefMenuModel
 import org.cef.handler.CefContextMenuHandlerAdapter
+import org.cef.handler.CefDragHandler
 import org.cef.handler.CefKeyboardHandler
 import org.cef.handler.CefKeyboardHandlerAdapter
 import org.cef.handler.CefMessageRouterHandlerAdapter
@@ -270,6 +271,9 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
          * [version]: نسخة سابقة منه (P4.50).
          */
         fun readLocal(repoId: String, path: String, version: Int? = null): ByteArray? = null
+
+        /** ملفات من الجهاز أُفلتت على العارض (P4.51): تُفتح فيه. */
+        fun onFilesDropped(files: List<File>) = Unit
     }
 
     companion object {
@@ -315,6 +319,10 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
     private val exportIds = AtomicInteger()
 
     val ui = ViewerUi()
+
+    /** ملفات يسحبها المستخدم الآن فوق العارض (P4.51)، من Chromium عند دخولها. */
+    @Volatile
+    private var dragged: List<File> = emptyList()
 
     /**
      * اختصار ضُغط والتركيز في العارض ([Shortcuts])، على خيط الواجهة. تضعه الواجهة، فيعمل الاختصار في العارض
@@ -396,6 +404,18 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         })
         // قائمة Chromium عند النقر الأيمن (رجوع، وإعادة تحميل، وعرض المصدر…) تُفسد العارض: يبقى منها النسخ وحده
         // لما حُدِّد. والنقر الأيمن على رابط تعالجه الصفحة (قائمة الرابط في التطبيق)، فلا تظهر هذه
+        // ملفات تُسحب إلى العارض (P4.51): مساراتها تُعرف هنا عند دخولها، والصفحة تمنع Chromium من فتحها
+        // بنفسه وتبلّغ بالإفلات («filesDropped»)
+        client.addDragHandler(CefDragHandler { _, data, _ ->
+            dragged = if (data.isFile) {
+                val paths = java.util.Vector<String>()
+                if (!data.getFilePaths(paths) || paths.isEmpty()) data.getFileNames(paths)
+                paths.map(::File).filter { it.isFile }
+            } else {
+                emptyList()
+            }
+            false
+        })
         client.addContextMenuHandler(object : CefContextMenuHandlerAdapter() {
             override fun onBeforeContextMenu(browser: CefBrowser?, frame: CefFrame?, params: CefContextMenuParams, model: CefMenuModel) {
                 model.clear()
@@ -509,6 +529,10 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 }
                 ui.layout = msg["layout"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }
                 ui.renderCount++
+            }
+            "filesDropped" -> dragged.takeIf { it.isNotEmpty() }?.let { files ->
+                dragged = emptyList()
+                host.onFilesDropped(files)
             }
             "error" -> if (sameToken) {
                 ui.loading = false

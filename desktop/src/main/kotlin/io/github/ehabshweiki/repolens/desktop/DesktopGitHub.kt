@@ -22,6 +22,7 @@ import io.github.ehabshweiki.repolens.core.ItemDocs
 import io.github.ehabshweiki.repolens.core.ItemEntry
 import io.github.ehabshweiki.repolens.core.ItemsProblem
 import io.github.ehabshweiki.repolens.core.Location
+import io.github.ehabshweiki.repolens.core.OpenedFiles
 import io.github.ehabshweiki.repolens.core.Reachable
 import io.github.ehabshweiki.repolens.core.RepoEntry
 import io.github.ehabshweiki.repolens.core.TokenSet
@@ -487,7 +488,11 @@ class DesktopGitHub(private val model: DesktopModel) {
     }
 
     /** موقع المعروض، إن كان له موقع: يُعرض زرّه باسمه دون قراءة git في كل رسم. */
-    fun siteHere(): RepoSite? = (model.location?.repoId?.let { model.state.repo(it) } ?: model.selected)?.let(::site)
+    fun siteHere(): RepoSite? {
+        // ملف فُتح من خارج التطبيق (P4.51): لا موقع له
+        if (OpenedFiles.isOpened(model.location?.repoId)) return null
+        return (model.location?.repoId?.let { model.state.repo(it) } ?: model.selected)?.let(::site)
+    }
 
     companion object {
         private val ARABIC = Locale.forLanguageTag("ar")

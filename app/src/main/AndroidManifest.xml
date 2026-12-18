@@ -31,11 +31,27 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- مشاركة رابط مستودع من المتصفح لإضافته -->
-            <intent-filter android:label="@string/add_repo">
+            <!-- فتح ملف بالتطبيق من مدير الملفات أو من تنزيل في المتصفح، أو مشاركته معه (P4.51). نوع
+                 application/octet-stream لأن ملفات .md تصل به كثيراً -->
+            <intent-filter android:label="@string/opened_open_with">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <!-- المشاركة مع التطبيق: رابط مستودع لإضافته، أو ملف أو نصّ يُفتح فيه (P4.51) -->
+            <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
 

@@ -543,4 +543,21 @@
     <string name="language_system">As the device</string>
     <string name="language_arabic">العربية</string>
     <string name="language_english">English</string>
+    <string name="opened_open_with">Open in RepoLens</string>
+    <string name="opened_subtitle">Opened from outside the app</string>
+    <string name="opened_save">Save to repository…</string>
+    <string name="opened_save_title">Save “%1$s” to a repository</string>
+    <string name="opened_save_hint">It is added to the chosen folder as a local file, on this device and outside git. A local file of the same name there gets it as its new version.</string>
+    <string name="opened_repo">Repository</string>
+    <string name="opened_folder">Folder</string>
+    <string name="opened_root">The repository’s root</string>
+    <string name="opened_filter">Filter folders</string>
+    <string name="opened_saved">Saved to %1$s as a local file.</string>
+    <string name="opened_no_repos">Add a repository first, then save the file to it.</string>
+    <string name="opened_files">Files opened from outside</string>
+    <string name="opened_files_hint">Files opened with the app from a file manager, a download or a share. Opened again under the same name, a file keeps the one before as a version.</string>
+    <string name="opened_delete">Remove from the opened files</string>
+    <string name="opened_delete_confirm">Remove “%1$s” and its versions from the app? The original file is not touched.</string>
+    <string name="opened_compare">%1$s ⇄ %2$s</string>
+    <string name="opened_current">current</string>
 </resources>

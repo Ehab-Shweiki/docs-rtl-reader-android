@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.51 A file opened from outside the app
+
+- **Open with** RepoLens on Android (file managers, downloads, *Share*) and on Windows (`.md`, `.markdown`,
+  drop on the window, *Open a file…*): the file is shown in the viewer, outside every repository.
+- **Opened again under the same name**, the one before is kept as a version to compare.
+- **Save to repository…**: the file becomes a local file in a chosen folder of a repository.
+- Windows: a second launch hands its file to the running window.
+
 ### P4.50 Versions of local files
 
 - **A local file added again under its name becomes its new version**; the one before it is kept with

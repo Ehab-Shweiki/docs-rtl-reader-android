@@ -584,6 +584,22 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// ───────── ملفات تُسحب إلى العارض (P4.51) ─────────
+// ملف يُفلت على العارض لا يُفتح في الصفحة نفسها (يذهب العارض): يُبلَّغ التطبيق، وهو يعرف مساراته من Chromium
+function hasFiles(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes('Files');
+}
+document.addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+});
+document.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  post({ type: 'filesDropped' });
+});
+
 /** أجزاء الصفحة المصدَّرة: رسائل الجسر تبقى صغيرة مهما كبرت الصفحة بصورها. */
 const EXPORT_CHUNK = 256 * 1024;
 
