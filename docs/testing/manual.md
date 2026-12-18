@@ -1300,3 +1300,13 @@ Android and Windows ([report](reports/2026-12-18-p4.49.md)).
 | MT-623 | Write a note, edit its text twice (on two versions of the file), then open it | *First written on* the first version; its text now and, by default, the one before it with its version; *Show 1 earlier texts* shows the first | not run |
 | MT-624 | Settings, Display, *History of each note*: *Latest*, then *Last few* with 1 and 3 | Only the text now; then the text now with 1, then with all 3 earlier | not run |
 | MT-625 | On a note whose paragraph changed in a later commit: *Changes to the text it is on* | *When written* with the old text, then *Changed* with the commit and the new text; a commit that changed another paragraph is not listed; a tap opens the file at that commit | not run |
+
+## Versions of local files (P4.50)
+
+Android and Windows ([report](reports/2026-12-18-p4.50.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-626 | Add a local `notes.md`, then add another file named `notes.md` to the same folder | One `notes.md` with the new text, not `notes (2).md`; *Version 2 added* and its versions list version 1 | not run |
+| MT-627 | In the versions: *With current* on version 1, then *Swap sides*, then *With next* after adding a third | A comparison of two files, *notes.md · v1* as the base; swapped; version 1 with version 2 | not run |
+| MT-628 | Add the same content again as a new version, then delete the file | *The same as the current version: nothing added*; deleting removes the file and its versions | not run |

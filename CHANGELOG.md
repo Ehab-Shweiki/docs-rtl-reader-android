@@ -6,6 +6,13 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.50 Versions of local files
+
+- **A local file added again under its name becomes its new version**; the one before it is kept with
+  its time, outside git, with no commit.
+- **Versions** of a local file: compared with the current or the next one, or opened alone; *Add a new
+  version* from any file.
+
 ### P4.49 The history of a note
 
 - **A note keeps its earlier texts**, each with when it was written and the version shown then; a new

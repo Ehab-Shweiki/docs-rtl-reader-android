@@ -122,6 +122,7 @@ import io.github.ehabshweiki.repolens.core.CommentMarks
 import io.github.ehabshweiki.repolens.core.CommentTarget
 import io.github.ehabshweiki.repolens.core.CompareSide
 import io.github.ehabshweiki.repolens.core.LocalFiles
+import io.github.ehabshweiki.repolens.core.LocalVersion
 import io.github.ehabshweiki.repolens.core.CommentText
 import io.github.ehabshweiki.repolens.core.CommentType
 import io.github.ehabshweiki.repolens.core.LineRange
@@ -176,6 +177,17 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     val usesLocal = isLocal || localNew || (loc as? Location.Diff)?.localBase == true
     val localChanges by vm.localChanges.collectAsStateWithLifecycle()
     var deleteLocal by remember(loc) { mutableStateOf(false) }
+    // نسخ الملف المحلي (P4.50): السابقة ووقت الحالية، وتُقرأ من جديد كلما تغيّرت الملفات المحلية
+    var versionsOpen by remember(loc) { mutableStateOf(false) }
+    val localVersion = LocalFiles.versionOf((loc as? Location.File)?.rev)
+    val versions by produceState<Pair<List<LocalVersion>, Long>>(emptyList<LocalVersion>() to 0L, loc, localChanges) {
+        value = if (!isLocal) emptyList<LocalVersion>() to 0L else withContext(Dispatchers.IO) {
+            vm.localVersions(repo.id, path) to (vm.repos.local(repo.id)?.stamp(path, null) ?: 0L)
+        }
+    }
+    val pickVersion = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.addLocalVersion(repo.id, path, it) }
+    }
     val isMarkdown = FileKinds.isMarkdown(path)
     val direction = ViewerRequests.direction(env.state, repo.id, path)
     var sinceRead by remember(loc) { mutableStateOf<ReadMark?>(null) }
@@ -355,7 +367,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     // جهة في مقارنة ملفين: اسم الملف، ونسخته إن كانت commit بعينه، أو أنه محلي
     val localShort = stringResource(R.string.local_short)
     fun revLabel(r: String?): String? = when {
-        r == LocalFiles.REV -> localShort
+        LocalFiles.isLocalRev(r) -> LocalFiles.versionOf(r)?.let { "$localShort v$it" } ?: localShort
         r == null || r == repo.branch -> null
         else -> shortSha(r)
     }
@@ -365,7 +377,11 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             R.string.compare_with_label,
             if (loc.files) sideLabel(loc.basePath ?: loc.path, loc.baseRev) else loc.baseLabel ?: shortSha(loc.baseRev).ifEmpty { "∅" },
         )
-        else -> joinParts(repo.name, if (isLocal) stringResource(R.string.local_badge) else rev?.let { shortSha(it) } ?: repo.branch, path.substringBeforeLast('/', ""))
+        else -> joinParts(
+            repo.name,
+            if (isLocal) stringResource(R.string.local_badge) + (localVersion?.let { " · v$it" } ?: "") else rev?.let { shortSha(it) } ?: repo.branch,
+            path.substringBeforeLast('/', ""),
+        )
     }
 
     // اللوحة الجانبية: الملفات المتغيرة في مقارنة نسختين (لا في مقارنة ملفين)، وشجرة ملفات النسخة
@@ -399,7 +415,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         }
     }
     // الشجرة بنسخة الملف المفتوح؛ على رأس الفرع ومعها الملفات المحلية. مجلدات الملف تُفتح ليظهر
-    val treeRev = fileLoc?.rev
+    val treeRev = fileLoc?.rev?.takeIf { !LocalFiles.isLocalRev(it) }
     val tree = rememberFileTree(env, repo, treeRev, panelOn && treePanel)
     var treeOpen by rememberTreeOpen(repo.id, treeRev, FileTree.ancestors(path))
     fun treeTarget(f: TreeFile) = Location.File(repo.id, f.path, if (f.local) null else treeRev, local = f.local)
@@ -487,7 +503,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     }
 
     val details = commitDetails(
-        vm, repo.id, shown?.commit?.takeIf { !isLocal && it != LocalFiles.REV }, repo.name,
+        vm, repo.id, shown?.commit?.takeIf { !isLocal && !LocalFiles.isLocalRev(it) }, repo.name,
         // مقارنة ملفين (P4.42): مسار كل جهة في صفّها، فلا صفّ «المسار» عام
         if (filesDiff != null) emptyList() else listOf(stringResource(R.string.detail_path) to path) +
             (if (loc is Location.Diff && loc.baseRev == null) listOf(stringResource(R.string.detail_compared) to (loc.baseLabel ?: "∅")) else emptyList()),
@@ -535,6 +551,9 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
             // سجلّ الملف في مكان زرّ الاتجاه (P4.40)، فيبقى ظاهراً في الملف وفي المقارنة؛ والاتجاه في ⋮
             if (!isLocal && !localNew) {
                 IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
+            } else if (isLocal) {
+                // سجلّ الملف المحلي نسخه (P4.50)
+                IconButton(onClick = { versionsOpen = true }) { Icon(Icons.Filled.History, stringResource(R.string.local_versions)) }
             }
             // قائمة ⋮ للملف (P4.34): لكل عنصر رمزه الذي في بقية التطبيق، في آخر سطره (أقصى اليسار بالعربية)؛
             // والعناصر في مجموعات، الأكثر استعمالاً أولاً، والاختيارات الطويلة (شكل المقارنة، الملاحظات
@@ -676,7 +695,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
         },
     ) {
         if (loc is Location.Diff) DiffInfoBar(ui.stats, ui.loading)
-        if (isLocal) LocalFileBar()
+        if (isLocal) LocalFileBar(versions.first.size, onVersions = { versionsOpen = true }, onAdd = { pickVersion.launch(arrayOf("*/*")) })
         sinceRead?.let { mark ->
             Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -972,6 +991,25 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     // الضغط المطوّل على رابط في هذا التبويب: قائمته بدل فتحه في تبويب جديد
     val linkMenu by vm.linkMenu.collectAsStateWithLifecycle()
     linkMenu?.takeIf { it.tabId == env.tab.id }?.let { m -> LinkMenuSheet(env, m, CompareSide.of(loc)) }
+    if (versionsOpen) {
+        LocalVersionsDialog(
+            name = baseName(path),
+            versions = versions.first,
+            currentAt = versions.second,
+            shown = localVersion,
+            onDismiss = { versionsOpen = false },
+            onOpen = { n -> versionsOpen = false; vm.navigate(Location.File(repo.id, path, n?.let(LocalFiles::versionRev), local = true)) },
+            onCompare = { newer, older ->
+                versionsOpen = false
+                FileCompare.diff(
+                    CompareSide(repo.id, path, newer?.let(LocalFiles::versionRev), local = true),
+                    CompareSide(repo.id, path, LocalFiles.versionRev(older), local = true),
+                    repo.branch,
+                )?.let(vm::navigate)
+            },
+            onAdd = { versionsOpen = false; pickVersion.launch(arrayOf("*/*")) },
+        )
+    }
     if (deleteLocal) {
         DeleteLocalDialog(baseName(path), onDismiss = { deleteLocal = false }) {
             deleteLocal = false
@@ -1059,9 +1097,9 @@ private fun ExportDialog(
 }
 
 /** موضع ملف من جهة في مقارنة ملفين: المحلي بعلامته، ورأس الفرع بلا نسخة (فيتبع التحديث). */
-private fun sideFile(repoId: String, path: String, rev: String?, branch: String): Location.File = when (rev) {
-    LocalFiles.REV -> Location.File(repoId, path, local = true)
-    branch -> Location.File(repoId, path)
+private fun sideFile(repoId: String, path: String, rev: String?, branch: String): Location.File = when {
+    LocalFiles.isLocalRev(rev) -> Location.File(repoId, path, rev.takeIf { it != LocalFiles.REV }, local = true)
+    rev == branch -> Location.File(repoId, path)
     else -> Location.File(repoId, path, rev)
 }
 
@@ -1111,19 +1149,77 @@ private fun LinkMenuSheet(env: ScreenEnv, m: LinkMenu, current: CompareSide?) {
     }
 }
 
-/** شريط تحت عنوان الملف المحلي: أنه أُضيف باليد خارج git، فلا تاريخ له ولا تعليق (ويقارَن بملف آخر). */
+/**
+ * شريط تحت عنوان الملف المحلي: أنه أُضيف باليد خارج git فلا تعليق عليه، وزرّا نسخه (P4.50): «النسخ» بعددها،
+ * و«إضافة نسخة جديدة».
+ */
 @Composable
-private fun LocalFileBar() {
+private fun LocalFileBar(versions: Int, onVersions: () -> Unit, onAdd: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            LocalBadge()
-            Text(
-                "  " + stringResource(R.string.local_file_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LocalBadge()
+                Text(
+                    "  " + stringResource(R.string.local_file_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (versions > 0) TextButton(onClick = onVersions) { Text(stringResource(R.string.local_versions) + " ($versions)") }
+                TextButton(onClick = onAdd) { Text(stringResource(R.string.local_version_add)) }
+            }
         }
     }
+}
+
+/**
+ * نسخ ملف محلي (P4.50): الحالية ثم السابقة من الأحدث، لكلٍّ تاريخها وحجمها. كل سابقة تُفتح وحدها، أو تُقارن
+ * بالحالية أو بالتي بعدها. [shown] النسخة المعروضة الآن (null: الحالية). [onCompare] (الأحدث، الأقدم):
+ * الأحدث null للحالية.
+ */
+@Composable
+private fun LocalVersionsDialog(
+    name: String,
+    versions: List<LocalVersion>,
+    currentAt: Long,
+    shown: Int?,
+    onDismiss: () -> Unit,
+    onOpen: (Int?) -> Unit,
+    onCompare: (Int?, Int) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val current = (versions.lastOrNull()?.n ?: 0) + 1
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.local_versions_title, name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                @Composable
+                fun Head(text: String, sub: String, mine: Boolean) {
+                    Text(text, style = MaterialTheme.typography.titleSmall, color = if (mine) MaterialTheme.colorScheme.primary else Color.Unspecified, modifier = Modifier.padding(top = 8.dp))
+                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Head(stringResource(R.string.local_version_current, current), relativeTime(currentAt), shown == null)
+                if (shown != null) TextButton(onClick = { onOpen(null) }) { Text(stringResource(R.string.local_version_open)) }
+                if (versions.isEmpty()) {
+                    Text(stringResource(R.string.local_versions_none), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                }
+                versions.asReversed().forEach { v ->
+                    HorizontalDivider(Modifier.padding(top = 8.dp))
+                    Head(stringResource(R.string.local_version_n, v.n), joinParts(relativeTime(v.at), android.text.format.Formatter.formatShortFileSize(LocalContext.current, v.size)), shown == v.n)
+                    Row {
+                        TextButton(onClick = { onCompare(null, v.n) }) { Text(stringResource(R.string.local_version_with_current)) }
+                        val next = versions.firstOrNull { it.n > v.n }?.n
+                        if (next != null) TextButton(onClick = { onCompare(next, v.n) }) { Text(stringResource(R.string.local_version_with_next)) }
+                        if (shown != v.n) TextButton(onClick = { onOpen(v.n) }) { Text(stringResource(R.string.local_version_open)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onAdd) { Text(stringResource(R.string.local_version_add)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 /** تأكيد حذف ملف محلي: لا نسخة له في git فلا يعود. */

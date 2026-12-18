@@ -265,8 +265,11 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         /** كل رسالة من العارض، بعد أن يعالجها هذا الصنف (للفحص الآلي). */
         fun onMessage(message: JsonObject) = Unit
 
-        /** ملف بمرجع [LocalFiles.REV]: الملف المحلي، وإلا ملف git على رأس الفرع (صورة يذكرها ملف محلي). */
-        fun readLocal(repoId: String, path: String): ByteArray? = null
+        /**
+         * ملف بمرجع [LocalFiles.REV]: الملف المحلي، وإلا ملف git على رأس الفرع (صورة يذكرها ملف محلي).
+         * [version]: نسخة سابقة منه (P4.50).
+         */
+        fun readLocal(repoId: String, path: String, version: Int? = null): ByteArray? = null
     }
 
     companion object {
@@ -441,7 +444,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         val rev = segments[1]
         val path = segments.drop(2).joinToString("/")
         val bytes = try {
-            if (rev == LocalFiles.REV) host.readLocal(segments[0], path) else host.repoForId(segments[0])?.readFile(rev, path)
+            if (LocalFiles.isLocalRev(rev)) host.readLocal(segments[0], path, LocalFiles.versionOf(rev)) else host.repoForId(segments[0])?.readFile(rev, path)
         } catch (_: Exception) {
             null
         } ?: return notFound()

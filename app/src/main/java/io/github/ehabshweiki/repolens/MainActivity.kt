@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
 
     private val host = object : ViewerWebView.Host {
         override fun repoForId(id: String): GitRepo? = vm.repoForViewer(id)
-        override fun readLocal(repoId: String, path: String): ByteArray? = vm.readLocal(repoId, path)
+        override fun readLocal(repoId: String, path: String, version: Int?): ByteArray? = vm.readLocal(repoId, path, version)
         override fun onLink(tabId: String, target: JSONObject, longPress: Boolean) = vm.openLink(tabId, target, longPress)
         override fun onScroll(tabId: String, y: Int) = vm.setScroll(tabId, y)
         override fun onBrokenAnchor(tabId: String, anchor: String) = vm.brokenAnchor(anchor)

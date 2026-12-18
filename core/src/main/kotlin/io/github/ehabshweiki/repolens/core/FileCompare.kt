@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * ملف في جهة من مقارنة: مساره في مستودع ونسخته ([rev] null: رأس الفرع)، أو ملف محلي أضافه المستخدم
- * بيده ([local]، بلا نسخة).
+ * بيده ([local]، و[rev] null للحالي أو مرجع نسخة سابقة منه، P4.50).
  */
 @Serializable
 data class CompareSide(
@@ -16,7 +16,7 @@ data class CompareSide(
     companion object {
         /** الملف المفتوح في [location]، إن كان ملفاً. */
         fun of(location: Location): CompareSide? = when (location) {
-            is Location.File -> CompareSide(location.repoId, location.path, if (location.local) null else location.rev, location.local)
+            is Location.File -> CompareSide(location.repoId, location.path, if (location.local) location.rev?.takeIf { LocalFiles.versionOf(it) != null } else location.rev, location.local)
             else -> null
         }
     }
@@ -40,8 +40,8 @@ object FileCompare {
         return Location.Diff(
             repoId = main.repoId,
             path = main.path,
-            rev = if (main.local) LocalFiles.REV else main.rev?.takeIf { it != branch },
-            baseRev = if (other.local) LocalFiles.REV else other.rev ?: branch,
+            rev = if (main.local) main.rev ?: LocalFiles.REV else main.rev?.takeIf { it != branch },
+            baseRev = if (other.local) other.rev ?: LocalFiles.REV else other.rev ?: branch,
             basePath = other.path,
             baseLabel = label(other),
             files = true,
@@ -65,9 +65,9 @@ object FileCompare {
      * رأس الفرع [branch] يُفتح بلا نسخة، كما يُفتح الملف من شجرته.
      */
     fun sides(d: Location.Diff, branch: String, baseExists: Boolean): Pair<Location.File?, Location.File?> {
-        fun file(path: String, rev: String?) = when (rev) {
-            LocalFiles.REV -> Location.File(d.repoId, path, local = true)
-            null, branch -> Location.File(d.repoId, path)
+        fun file(path: String, rev: String?) = when {
+            LocalFiles.isLocalRev(rev) -> Location.File(d.repoId, path, rev.takeIf { it != LocalFiles.REV }, local = true)
+            rev == null || rev == branch -> Location.File(d.repoId, path)
             else -> Location.File(d.repoId, path, rev)
         }
         val old = d.baseRev?.takeIf { baseExists }?.let { file(d.basePath ?: d.path, it) }
@@ -86,17 +86,18 @@ object FileCompare {
     /** الجهتان الملف نفسه بالنسخة نفسها (رأس الفرع null أو باسمه). */
     fun sameFile(a: CompareSide, b: CompareSide, branch: String): Boolean =
         a.repoId == b.repoId && a.path == b.path && a.local == b.local &&
-            (a.local || (a.rev ?: branch) == (b.rev ?: branch))
+            (if (a.local) a.rev == b.rev else (a.rev ?: branch) == (b.rev ?: branch))
 
     /** اسم الملف، ومعه أول سبعة من commit إن كان نسخة محددة (لا فرعاً). */
     fun label(side: CompareSide): String {
         val name = side.path.substringAfterLast('/')
+        LocalFiles.versionOf(side.rev)?.takeIf { side.local }?.let { return "$name · v$it" }
         val rev = side.rev?.takeIf { !side.local && SHA.matches(it) } ?: return name
         return "$name · ${rev.take(7)}"
     }
 
     private fun sideOf(repoId: String, path: String, rev: String?): CompareSide =
-        if (rev == LocalFiles.REV) CompareSide(repoId, path, local = true) else CompareSide(repoId, path, rev)
+        if (LocalFiles.isLocalRev(rev)) CompareSide(repoId, path, rev.takeIf { it != LocalFiles.REV }, local = true) else CompareSide(repoId, path, rev)
 
     private val SHA = Regex("[0-9a-f]{40}")
 }

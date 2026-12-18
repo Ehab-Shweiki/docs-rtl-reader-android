@@ -33,6 +33,7 @@ import io.github.ehabshweiki.repolens.core.withGit
 import io.github.ehabshweiki.repolens.core.GitRepo
 import io.github.ehabshweiki.repolens.core.LocalEntry
 import io.github.ehabshweiki.repolens.core.LocalFiles
+import io.github.ehabshweiki.repolens.core.LocalVersion
 import io.github.ehabshweiki.repolens.core.NoteFilter
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.Note
@@ -956,15 +957,18 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun localFiles(id: String): LocalFiles? = state.repo(id)?.let { LocalFiles(RepoStorage.localDir(base, it)) }
 
     /** الملف المحلي، وإلا ملف git على رأس الفرع: صورة يذكرها ملف محلي قد تكون في المستودع. */
-    override fun readLocal(repoId: String, path: String): ByteArray? {
+    override fun readLocal(repoId: String, path: String, version: Int?): ByteArray? {
+        // نسخة سابقة من ملف محلي (P4.50): هي وحدها، لا ملف git باسمها
+        if (version != null) return localFiles(repoId)?.read(path, version)
         localFiles(repoId)?.read(path)?.let { return it }
         val entry = state.repo(repoId) ?: return null
         return runCatching { repoForId(repoId)?.readFile(entry.branch, path) }.getOrNull()
     }
 
     /**
-     * ينسخ ملفات من الجهاز إلى المجلد المفتوح في المستودع، خارج git، كما في أندرويد: اسم يأخذه ملف محلي
-     * أو مجلد أو ملف في git يُعطى رقماً، فلا يُكتب فوق شيء ولا يُخفى ملف من git. ملف واحد يُفتح بعد نسخه.
+     * ينسخ ملفات من الجهاز إلى المجلد المفتوح في المستودع، خارج git، كما في أندرويد: ملف باسم ملف محلي
+     * موجود يصير نسخته الجديدة وتُحفظ التي قبله (P4.50)؛ واسم يأخذه مجلد أو ملف في git يُعطى رقماً، فلا
+     * يُكتب فوق شيء ولا يُخفى ملف من git. ملف واحد يُفتح بعد نسخه.
      */
     suspend fun addLocal(sources: List<File>) {
         if (sources.isEmpty()) return
@@ -985,6 +989,11 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
                     failed += src.name
                     continue
                 }
+                val same = LocalFiles.join(at, name)
+                if (files.isFile(same)) {
+                    if (runCatching { src.inputStream().use { files.addVersion(same, it) } }.isSuccess) added += same else failed += name
+                    continue
+                }
                 val path = LocalFiles.freePath(at, name, taken)
                 if (runCatching { src.inputStream().use { files.add(path, it) } }.isSuccess) added += path else failed += name
             }
@@ -997,6 +1006,41 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             added.size == 1 -> navigate(Location.File(entry.id, added.single(), local = true))
             added.isNotEmpty() -> message = tr("أُضيفت ملفات محلية: ${added.size}", "Local files added: ${added.size}")
         }
+    }
+
+    /** النسخ السابقة من ملف محلي (P4.50)، الأقدم أولاً، ووقت الحالية. */
+    fun localVersions(repoId: String, path: String): Pair<List<LocalVersion>, Long> {
+        val files = localFiles(repoId) ?: return emptyList<LocalVersion>() to 0L
+        return files.versions(path) to files.stamp(path, null)
+    }
+
+    /** يكتب [src] نسخةً جديدة من الملف المحلي [path] ويعرض الحالية، وتبقى التي قبله نسخةً سابقة (P4.50). */
+    suspend fun addLocalVersion(repoId: String, path: String, src: File) {
+        val files = localFiles(repoId) ?: return
+        val (before, n) = withContext(Dispatchers.IO) {
+            val before = files.current(path)
+            before to runCatching { src.inputStream().use { files.addVersion(path, it) } }.getOrNull()
+        }
+        localVersion++
+        message = when (n) {
+            null -> tr("تعذّرت إضافة: ${src.name}", "Could not add: ${src.name}")
+            before -> tr("مطابقة للنسخة الحالية: لم يُضف شيء.", "The same as the current version: nothing added.")
+            else -> tr("أُضيفت النسخة $n، وحُفظت التي قبلها.", "Version $n added; the one before it is kept.")
+        }
+        if (n != null && n != before) navigate(Location.File(repoId, path, local = true))
+    }
+
+    /**
+     * يقارن نسختين من الملف المحلي [path] (P4.50): [newer] (null للحالية) جهةً جديدة و[older] أصلاً،
+     * كمقارنة ملفين، فيُبدَّل بينهما ويُفتح كلٌّ وحده.
+     */
+    fun compareLocalVersions(repoId: String, path: String, newer: Int?, older: Int) {
+        val branch = selected?.branch ?: return
+        FileCompare.diff(
+            CompareSide(repoId, path, newer?.let(LocalFiles::versionRev), local = true),
+            CompareSide(repoId, path, LocalFiles.versionRev(older), local = true),
+            branch,
+        )?.let(::navigate)
     }
 
     fun openLocal(e: LocalEntry, newTab: Boolean = false) {
@@ -1515,7 +1559,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             if (loc is Location.Diff && loc.baseRev == null) add(tr("المقارنة مع", "Compared with") to (loc.baseLabel ?: "∅"))
         }
         val compareRev = (loc as? Location.Diff)?.baseRev
-        val rows = withContext(Dispatchers.IO) { detailRows(entry, shownCommit?.takeIf { !local && it != LocalFiles.REV }, rest, compareRev) }
+        val rows = withContext(Dispatchers.IO) { detailRows(entry, shownCommit?.takeIf { !local && !LocalFiles.isLocalRev(it) }, rest, compareRev) }
         details = Details(title, "", rows)
     }
 
@@ -1535,7 +1579,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     fun compareSides(d: Location.Diff): Pair<Location.File?, Location.File?> {
         val entry = state.repo(d.repoId) ?: return null to null
         val base = d.baseRev
-        val baseExists = d.files || base == null || base == LocalFiles.REV ||
+        val baseExists = d.files || base == null || LocalFiles.isLocalRev(base) ||
             runCatching { repoForId(entry.id)?.blobId(base, d.basePath ?: d.path) != null }.getOrDefault(true)
         return FileCompare.sides(d, entry.branch, baseExists)
     }

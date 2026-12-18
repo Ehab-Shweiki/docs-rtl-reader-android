@@ -55,6 +55,7 @@ import io.github.ehabshweiki.repolens.core.ItemEntry
 import io.github.ehabshweiki.repolens.core.ItemsProblem
 import io.github.ehabshweiki.repolens.core.withGit
 import io.github.ehabshweiki.repolens.core.LocalFiles
+import io.github.ehabshweiki.repolens.core.LocalVersion
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.PathType
 import io.github.ehabshweiki.repolens.core.Reachable
@@ -506,7 +507,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val currentRev = when (current) {
                     is Location.File -> current.rev
                     // مقارنة جهتها الجديدة ملف محلي: روابطه تُقرأ من رأس الفرع كما في الملف المحلي نفسه
-                    is Location.Diff -> current.rev?.takeIf { it != LocalFiles.REV }
+                    is Location.Diff -> current.rev?.takeIf { !LocalFiles.isLocalRev(it) }
                     is Location.Dir -> current.rev
                     else -> null
                 }
@@ -1618,15 +1619,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * ما يطلبه العارض لملف محلي (`~local`): الملف المحلي، وإلا الملف نفسه في git على رأس الفرع، فيرى
      * المستند المحلي صور المستودع وملفاته. يُستدعى خارج الخيط الرئيسي.
      */
-    fun readLocal(repoId: String, path: String): ByteArray? {
+    fun readLocal(repoId: String, path: String, version: Int? = null): ByteArray? {
+        // نسخة سابقة من ملف محلي (P4.50): هي وحدها، لا ملف git باسمها
+        if (version != null) return repos.local(repoId)?.read(path, version)
         repos.local(repoId)?.read(path)?.let { return it }
         val entry = repoEntry(repoId) ?: return null
         return runCatching { repos.get(repoId)?.readFile(entry.branch, path) }.getOrNull()
     }
 
     /**
-     * ينسخ ملفات اختارها المستخدم من جهازه إلى [dir] في المستودع، خارج git. اسم يأخذه ملف محلي أو
-     * مجلد أو ملف في git يُعطى رقماً، فلا يُكتب فوق شيء ولا يُخفى ملف من git.
+     * ينسخ ملفات اختارها المستخدم من جهازه إلى [dir] في المستودع، خارج git. ملف باسم ملف محلي موجود يصير
+     * نسخته الجديدة وتُحفظ التي قبله (P4.50)؛ واسم يأخذه مجلد أو ملف في git يُعطى رقماً، فلا يُكتب فوق شيء
+     * ولا يُخفى ملف من git.
      */
     fun addLocalFiles(repoId: String, dir: String, uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -1649,6 +1653,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         failed += raw
                         continue
                     }
+                    val same = LocalFiles.join(dir, name)
+                    if (files.isFile(same)) {
+                        val ok = runCatching {
+                            resolver.openInputStream(uri)?.use { files.addVersion(same, it) } ?: error("no stream")
+                        }.isSuccess
+                        if (ok) added += same else failed += name
+                        continue
+                    }
                     val path = LocalFiles.freePath(dir, name, taken)
                     val ok = runCatching {
                         resolver.openInputStream(uri)?.use { files.add(path, it) } ?: error("no stream")
@@ -1663,6 +1675,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 added.size == 1 -> navigate(Location.File(repoId, added.single(), local = true))
                 else -> message(str(R.string.local_added, added.size))
             }
+        }
+    }
+
+    /** النسخ السابقة من ملف محلي (P4.50)، الأقدم أولاً. */
+    fun localVersions(repoId: String, path: String): List<LocalVersion> = repos.local(repoId)?.versions(path).orEmpty()
+
+    /** يكتب [uri] نسخةً جديدة من الملف المحلي [path] ويعرضها، وتبقى التي قبله نسخةً سابقة (P4.50). */
+    fun addLocalVersion(repoId: String, path: String, uri: Uri) {
+        val files = repos.local(repoId) ?: return
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            val before = withContext(Dispatchers.IO) { files.current(path) }
+            val n = withContext(Dispatchers.IO) {
+                runCatching { resolver.openInputStream(uri)?.use { files.addVersion(path, it) } }.getOrNull()
+            }
+            _localChanges.update { it + 1 }
+            message(
+                when (n) {
+                    null -> str(R.string.local_add_failed, path.substringAfterLast('/'))
+                    before -> str(R.string.local_version_same)
+                    else -> str(R.string.local_version_added, n)
+                },
+            )
         }
     }
 

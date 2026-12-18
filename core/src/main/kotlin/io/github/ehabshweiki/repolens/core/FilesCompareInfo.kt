@@ -48,14 +48,14 @@ data class FilesCompareInfo(
 
         /** وصف بلا قراءة من المستودع (قبل اكتمالها): المساران وحدهما. */
         fun unread(d: Location.Diff): FilesCompareInfo =
-            FilesCompareInfo(d.basePath ?: d.path, d.path, null, null, d.baseRev == LocalFiles.REV, d.rev == LocalFiles.REV, null)
+            FilesCompareInfo(d.basePath ?: d.path, d.path, null, null, LocalFiles.isLocalRev(d.baseRev), LocalFiles.isLocalRev(d.rev), null)
 
         /**
          * يقرأ جهتي [d] من المستودع. نسخة null تعني رأس الفرع [branch]، وعليه تُعدّ أرقام المدى (لا أرقام
          * في استنساخ سطحي، كما في [CompareInfo.read]).
          */
         fun read(git: GitRepo, d: Location.Diff, branch: String): FilesCompareInfo {
-            fun commit(rev: String?): CommitInfo? = if (rev == LocalFiles.REV) null else git.commit(rev ?: branch)
+            fun commit(rev: String?): CommitInfo? = if (LocalFiles.isLocalRev(rev)) null else git.commit(rev ?: branch)
             val base = commit(d.baseRev)
             val head = commit(d.rev)
             val cmp = if (base != null && head != null && base.id != head.id) CompareInfo.read(git, base.id, head.id, branch) else null

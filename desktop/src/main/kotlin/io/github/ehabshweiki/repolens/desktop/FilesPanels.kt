@@ -5,6 +5,7 @@ import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,16 +24,20 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -42,10 +47,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.repolens.core.LocalEntry
+import io.github.ehabshweiki.repolens.core.LocalFiles
+import io.github.ehabshweiki.repolens.core.LocalVersion
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.TreeFile
 import io.github.ehabshweiki.repolens.core.TreeFolder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -180,6 +189,66 @@ fun LocalEntryRow(model: DesktopModel, e: LocalEntry) {
             dismissButton = { TextButton(onClick = { ask = false }) { Text(tr("إلغاء", "Cancel")) } },
         )
     }
+}
+
+/**
+ * نسخ الملف المحلي المعروض (P4.50): الحالية ثم السابقة الأحدث أولاً، كلٌّ بوقته وحجمه، مع مقارنته بالحالية
+ * وبالتي بعده وفتحه وحده؛ و«إضافة نسخة جديدة…» تكتب ملفاً من الجهاز فوقه وتحفظ الذي قبله. لا commit ولا git.
+ */
+@Composable
+fun LocalVersionsMenu(model: DesktopModel, loc: Location.File) {
+    var open by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val shown = LocalFiles.versionOf(loc.rev)
+    val listing by produceState(emptyList<LocalVersion>() to 0L, loc, open) {
+        value = withContext(Dispatchers.IO) { model.localVersions(loc.repoId, loc.path) }
+    }
+    val (versions, stamp) = listing
+    val current = (versions.lastOrNull()?.n ?: 0) + 1
+    val label = if (versions.isEmpty()) tr("النسخ", "Versions") else tr("النسخ ($current)", "Versions ($current)")
+    Box {
+        TextButton(onClick = { open = true }) { Text(label, maxLines = 1, softWrap = false) }
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val when_ = { at: Long -> if (at > 0) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(at)) else "" }
+            DropdownMenuItem(
+                text = { Text(tr("النسخة $current · الحالية", "Version $current · current") + "  " + when_(stamp)) },
+                leadingIcon = { RadioButton(selected = shown == null, onClick = null) },
+                onClick = { open = false; model.navigate(loc.copy(rev = null)) },
+            )
+            if (versions.isEmpty()) {
+                DropdownMenuItem(text = { Text(tr("لا نسخ سابقة بعد: أضف نسخة جديدة لتقارن بينهما.", "No earlier versions yet: add a new version to compare them."), style = MaterialTheme.typography.bodySmall) }, onClick = {}, enabled = false)
+            }
+            for (v in versions.asReversed()) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(tr("النسخة ${v.n}", "Version ${v.n}") + "  " + when_(v.at) + "  · " + formatSize(v.size)) },
+                    leadingIcon = { RadioButton(selected = shown == v.n, onClick = null) },
+                    onClick = { open = false; model.navigate(loc.copy(rev = LocalFiles.versionRev(v.n))) },
+                )
+                Row(Modifier.padding(start = 40.dp, end = 8.dp)) {
+                    TextButton(onClick = { open = false; model.compareLocalVersions(loc.repoId, loc.path, null, v.n) }) { Text(tr("مع الحالية", "With current")) }
+                    // التي بعدها: النسخة التالية، أو الحالية للأخيرة
+                    if (v.n + 1 < current) {
+                        TextButton(onClick = { open = false; model.compareLocalVersions(loc.repoId, loc.path, v.n + 1, v.n) }) { Text(tr("مع التالية", "With next")) }
+                    }
+                }
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(tr("إضافة نسخة جديدة…", "Add a new version…")) },
+                onClick = {
+                    open = false
+                    chooseLocalFiles().firstOrNull()?.let { f -> scope.launch { model.addLocalVersion(loc.repoId, loc.path, f) } }
+                },
+            )
+        }
+    }
+}
+
+private fun formatSize(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    else -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
 }
 
 /** نافذة النظام لاختيار ملفات تُضاف محلياً إلى المجلد المفتوح. */

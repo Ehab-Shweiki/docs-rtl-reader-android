@@ -625,6 +625,46 @@ class DesktopModelTest {
     }
 
     @Test
+    fun theSameLocalFileAddedAgainBecomesANewVersionAndVersionsAreCompared() {
+        val m = added()
+        m.goTo("docs")
+        val outside = File(tmp, "out2").apply { mkdirs() }
+        val first = File(outside, "plan.md").apply { writeText("# خطة\n\nأولى.\n") }
+        runBlocking { m.addLocal(listOf(first)) }
+        val entry = m.selected!!
+        assertEquals("docs/plan.md", (m.location as Location.File).path)
+        // الاسم نفسه مرة ثانية: نسخة جديدة لا ملف مرقّم، وتُحفظ الأولى نسخةً سابقة
+        val second = File(File(tmp, "out3").apply { mkdirs() }, "plan.md").apply { writeText("# خطة\n\nثانية.\n") }
+        runBlocking { m.addLocal(listOf(second)) }
+        assertEquals(listOf("plan.md"), m.localEntries.map { it.name })
+        assertEquals(listOf(1), m.localVersions(entry.id, "docs/plan.md").first.map { it.n })
+        assertEquals("# خطة\n\nثانية.\n", String(m.readLocal(entry.id, "docs/plan.md")!!))
+        assertEquals("# خطة\n\nأولى.\n", String(m.readLocal(entry.id, "docs/plan.md", 1)!!))
+        // من نافذة النسخ: نسخة مطابقة لا تُضاف، ونسخة ثالثة تُضاف
+        runBlocking { m.addLocalVersion(entry.id, "docs/plan.md", second) }
+        assertEquals("مطابقة للنسخة الحالية: لم يُضف شيء.", m.message)
+        val third = File(outside, "plan3.md").apply { writeText("# خطة\n\nثالثة.\n") }
+        runBlocking { m.addLocalVersion(entry.id, "docs/plan.md", third) }
+        assertEquals("أُضيفت النسخة 3، وحُفظت التي قبلها.", m.message)
+        assertEquals(listOf(1, 2), m.localVersions(entry.id, "docs/plan.md").first.map { it.n })
+        // مقارنة الأولى بالحالية: الجهتان محليتان، والأصل يُقرأ بمرجع نسخته
+        m.compareLocalVersions(entry.id, "docs/plan.md", null, 1)
+        val d = m.location as Location.Diff
+        assertTrue(d.files && d.localNew && d.localBase)
+        assertEquals(LocalFiles.versionRev(1), d.baseRev)
+        val spec = DesktopRequests.build(m.state, entry, m.repoForId(entry.id)!!, d, local = m.localFiles(entry.id))!!
+        assertEquals("mdDiff", spec.json["kind"]?.jsonPrimitive?.content)
+        assertEquals(LocalFiles.versionRev(1), spec.json["baseRev"]?.jsonPrimitive?.content)
+        // ونسخة تُفتح وحدها بمرجعها، ويقرؤها العارض من نسخها لا من الحالية
+        val v1 = DesktopRequests.build(m.state, entry, m.repoForId(entry.id)!!, Location.File(entry.id, "docs/plan.md", LocalFiles.versionRev(1), local = true), local = m.localFiles(entry.id))!!
+        assertEquals(LocalFiles.versionRev(1), v1.commit)
+        assertEquals("# خطة\n\nأولى.\n", String(m.readLocal(entry.id, "docs/plan.md", LocalFiles.versionOf(v1.commit))!!))
+        // حذف الملف يحذف نسخه
+        m.deleteLocal("docs/plan.md")
+        assertTrue(m.localVersions(entry.id, "docs/plan.md").first.isEmpty())
+    }
+
+    @Test
     fun aLocalFileIsAddedBesideGitShownAndDeleted() {
         val m = added()
         m.goTo("docs")

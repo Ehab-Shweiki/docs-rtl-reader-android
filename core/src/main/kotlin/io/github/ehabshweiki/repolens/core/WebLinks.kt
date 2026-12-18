@@ -76,7 +76,7 @@ object WebLinks {
 
     /** ما بين المسار والصفحة، واحد لكل المواقع: أي صفحة تقابل المجلد والملف والمقارنة والسجلّ. */
     internal fun at(p: SitePages, entry: RepoEntry, loc: Location, parentOf: (String) -> String?): String? {
-        fun ref(rev: String?) = rev?.takeIf { it != LocalFiles.REV } ?: entry.branch
+        fun ref(rev: String?) = rev?.takeIf { !LocalFiles.isLocalRev(it) } ?: entry.branch
         fun dir(path: String) = path.substringBeforeLast('/', "")
         return when (loc) {
             is Location.Dir -> if (loc.path.isEmpty() && loc.rev == null) p.home() else p.tree(ref(loc.rev), loc.path)

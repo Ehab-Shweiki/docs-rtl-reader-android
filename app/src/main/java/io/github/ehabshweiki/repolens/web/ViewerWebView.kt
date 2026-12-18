@@ -112,7 +112,7 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
         fun repoForId(id: String): GitRepo?
 
         /** ملف محلي (خارج git) أو، إن لم يوجد، الملف نفسه في git على رأس الفرع. */
-        fun readLocal(repoId: String, path: String): ByteArray?
+        fun readLocal(repoId: String, path: String, version: Int? = null): ByteArray?
         /** [longPress]: ضغط مطوّل على الرابط، فتُعرض قائمته بدل فتحه. */
         fun onLink(tabId: String, target: JSONObject, longPress: Boolean)
         fun onScroll(tabId: String, y: Int)
@@ -204,7 +204,7 @@ class ViewerWebView(context: Context, val tabId: String, private val host: Host)
         val rev = segments[2]
         val path = segments.drop(3).joinToString("/")
         val bytes = try {
-            if (rev == LocalFiles.REV) host.readLocal(segments[1], path)
+            if (LocalFiles.isLocalRev(rev)) host.readLocal(segments[1], path, LocalFiles.versionOf(rev))
             else host.repoForId(segments[1])?.readFile(rev, path)
         } catch (_: Exception) {
             null

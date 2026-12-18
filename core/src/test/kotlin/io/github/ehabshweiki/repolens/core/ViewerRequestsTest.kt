@@ -168,6 +168,24 @@ class ViewerRequestsTest {
     }
 
     @Test
+    fun aVersionOfALocalFileIsReadByItsOwnRefAndComparedWithTheCurrent() {
+        val local = LocalFiles(File(tmp, "local").apply { mkdirs() })
+        local.add("notes.md", "# أولى\n".byteInputStream())
+        local.addVersion("notes.md", "# ثانية\n".byteInputStream())
+        val v1 = build(Location.File("r1", "notes.md", LocalFiles.versionRev(1), local = true), local = local)!!
+        assertEquals("~local@1", v1.json.str("rev"))
+        assertEquals("~local@1", v1.commit)
+        assertNull(build(Location.File("r1", "notes.md", LocalFiles.versionRev(5), local = true), local = local))
+        val d = build(Location.Diff("r1", "notes.md", LocalFiles.REV, baseRev = LocalFiles.versionRev(1), files = true), local = local)!!
+        assertEquals(LocalFiles.REV, d.json.str("rev"))
+        assertEquals("~local@1", d.json.str("baseRev"))
+        assertEquals("mdDiff", d.json.str("kind"))
+        // نسخة لم تعد موجودة: لا أصل
+        val gone = build(Location.Diff("r1", "notes.md", LocalFiles.REV, baseRev = LocalFiles.versionRev(9), files = true), local = local)!!
+        assertNull(gone.json["baseRev"])
+    }
+
+    @Test
     fun anUnknownVersionOrAPlaceThatIsNotAFileGivesNoRequest() {
         assertNull(build(Location.File("r1", "README.md", "nope")))
         assertNull(build(Location.Home))

@@ -146,23 +146,26 @@ object ViewerRequests {
             put("repo", entry.remote?.let { r -> buildJsonObject { put("host", r.host); put("owner", r.owner); put("name", r.name) } } ?: JsonObject(emptyMap()))
         }
 
-        // ملف محلي: يقرؤه العارض بالمرجع ~local، ولا commit له ولا نسخة («آخر قراءة» والتعليق لا يُعرضان)
+        // ملف محلي: يقرؤه العارض بالمرجع ~local (أو ~local@n لنسخة سابقة منه، P4.50)، ولا commit له
+        // («آخر قراءة» والتعليق لا يُعرضان)
         if (location is Location.File && location.local) {
-            val files = local?.takeIf { it.isFile(location.path) } ?: return null
+            val version = LocalFiles.versionOf(location.rev)
+            val files = local?.takeIf { it.exists(location.path, version) } ?: return null
+            val rev = if (version == null) LocalFiles.REV else LocalFiles.versionRev(version)
             val kind = FileKinds.kind(location.path) { files.isBinary(location.path) }
             val dir = direction(state, entry.id, location.path)
             val json = buildJsonObject {
                 common()
                 put("kind", kindName(kind, location.asSource))
                 put("path", location.path)
-                put("rev", LocalFiles.REV)
+                put("rev", rev)
                 put("direction", dir.name.lowercase())
                 put("tableWidths", tableWidths(state, entry.id, location.path))
                 place(location, s)
             }
             // وقت التعديل في المفتاح: ملف استُبدل بآخر يُعرض من جديد
-            val stamp = File(files.root, location.path).lastModified()
-            return ViewerSpec("$location|local|$stamp|$dir|${viewKey(s)}", json, kind, LocalFiles.REV, null)
+            val stamp = files.stamp(location.path, version)
+            return ViewerSpec("$location|local|$stamp|$dir|${viewKey(s)}", json, kind, rev, null)
         }
         return when (location) {
             is Location.File -> {
@@ -182,9 +185,9 @@ object ViewerRequests {
             }
             is Location.Diff -> {
                 // جهة محلية (مقارنة ملفين): يقرؤها العارض بالمرجع ~local كما يقرأ الملف المحلي
-                val commit = if (location.localNew) LocalFiles.REV.takeIf { local?.isFile(location.path) == true } ?: return null
+                val commit = if (location.localNew) location.rev?.takeIf { local?.exists(location.path, LocalFiles.versionOf(it)) == true } ?: return null
                 else repo.resolveCommit(location.rev ?: entry.branch)?.name ?: return null
-                val base = if (location.localBase) LocalFiles.REV.takeIf { local?.isFile(location.basePath ?: location.path) == true }
+                val base = if (location.localBase) location.baseRev?.takeIf { local?.exists(location.basePath ?: location.path, LocalFiles.versionOf(it)) == true }
                 else location.baseRev?.let { repo.resolveCommit(it)?.name }
                 val kind = FileKinds.kind(location.path) { false }
                 val dir = direction(state, entry.id, location.path)
@@ -204,8 +207,8 @@ object ViewerRequests {
                 }
                 // وقت تعديل الملفات المحلية في المفتاح: ملف استُبدل بآخر يُعرض من جديد
                 val stamps = listOfNotNull(
-                    local?.takeIf { location.localNew }?.let { File(it.root, location.path).lastModified() },
-                    local?.takeIf { location.localBase }?.let { File(it.root, location.basePath ?: location.path).lastModified() },
+                    local?.takeIf { location.localNew }?.stamp(location.path, LocalFiles.versionOf(location.rev)),
+                    local?.takeIf { location.localBase }?.stamp(location.basePath ?: location.path, LocalFiles.versionOf(location.baseRev)),
                 ).joinToString(",")
                 ViewerSpec("$location|$commit|$base|$stamps|$dir|${viewKey(s)}", json, kind, commit, null)
             }

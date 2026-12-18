@@ -65,7 +65,7 @@ object PageExport {
     /** النسخة في اسم الملف: null رأس الفرع (أو لا شيء في جهة الأصل لملف مضاف). */
     private fun revLabel(rev: String?, branch: String, none: String? = null): String = when {
         rev == null -> none ?: branch
-        rev == LocalFiles.REV -> "local"
+        LocalFiles.isLocalRev(rev) -> LocalFiles.versionOf(rev)?.let { "local-v$it" } ?: "local"
         SHA.matches(rev) -> rev.take(7)
         else -> rev
     }
@@ -108,7 +108,7 @@ object PageExport {
         val lines = ArrayList<String>()
         if (details) lines += entry.remote?.let { "${it.host}/${it.owner}/${it.name}" } ?: entry.name
         fun side(path: String, rev: String?): String {
-            if (rev == LocalFiles.REV) return "$path · ${labels.local}"
+            if (LocalFiles.isLocalRev(rev)) return "$path · ${labels.local}" + (LocalFiles.versionOf(rev)?.let { " · v$it" } ?: "")
             val named = rev ?: entry.branch
             val parts = arrayListOf(path)
             if (!SHA.matches(named)) parts += named
@@ -118,7 +118,7 @@ object PageExport {
             return parts.joinToString(" · ")
         }
         if (details) when (location) {
-            is Location.File -> lines += side(location.path, if (location.local) LocalFiles.REV else location.rev)
+            is Location.File -> lines += side(location.path, if (location.local) location.rev ?: LocalFiles.REV else location.rev)
             is Location.Diff -> {
                 lines += labels.newSide(side(location.path, location.rev))
                 lines += labels.baseSide(location.baseRev?.let { side(location.basePath ?: location.path, it) } ?: labels.noBase)

@@ -61,7 +61,10 @@ sealed interface Location {
         val asSource: Boolean = false,
         /** نص بحث فُتح الملف منه (نتيجة البحث في الملفات): يُبحث عنه داخل الملف فور عرضه. */
         val find: String? = null,
-        /** ملف محلي أضافه المستخدم بيده خارج git ([LocalFiles]): لا نسخة له ولا تاريخ ([rev] null). */
+        /**
+         * ملف محلي أضافه المستخدم بيده خارج git ([LocalFiles]): [rev] null للحالي، أو مرجع نسخة سابقة منه
+         * ([LocalFiles.versionRev]، P4.50).
+         */
         val local: Boolean = false,
     ) : Location
 
@@ -86,10 +89,10 @@ sealed interface Location {
         val files: Boolean = false,
     ) : Location {
         /** الجهة الجديدة ملف محلي خارج git. */
-        val localNew: Boolean get() = rev == LocalFiles.REV
+        val localNew: Boolean get() = LocalFiles.isLocalRev(rev)
 
         /** جهة الأصل ملف محلي خارج git. */
-        val localBase: Boolean get() = baseRev == LocalFiles.REV
+        val localBase: Boolean get() = LocalFiles.isLocalRev(baseRev)
     }
 
     /** سجلّ ملف أو مجلد. */

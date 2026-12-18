@@ -113,6 +113,7 @@ import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
 import io.github.ehabshweiki.repolens.core.FileKinds
 import io.github.ehabshweiki.repolens.core.EntryKind
 import io.github.ehabshweiki.repolens.core.CommentMarks
+import io.github.ehabshweiki.repolens.core.LocalFiles
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.SentIndex
 import io.github.ehabshweiki.repolens.core.NoteSelection
@@ -778,7 +779,7 @@ private fun ViewerBar(
     val describable = !(loc is Location.File && loc.local)
     val sub = when (loc) {
         // الملف المحلي: شارته في المسار نفسه
-        is Location.File -> if (loc.local) null else loc.rev?.let { tr("نسخة ${it.take(7)}", "Version ${it.take(7)}") }
+        is Location.File -> if (loc.local) LocalFiles.versionOf(loc.rev)?.let { tr("النسخة $it", "Version $it") } else loc.rev?.let { tr("نسخة ${it.take(7)}", "Version ${it.take(7)}") }
         is Location.Diff -> tr("مقارنة مع: ", "Compared with: ") + (loc.baseLabel ?: loc.baseRev?.take(7) ?: tr("لا أصل (ملف جديد)", "No base (new file)"))
         else -> null
     }
@@ -824,6 +825,8 @@ private fun ViewerBar(
         // «مقارنة مع…»: ملف آخر، أو آخر قراءة، أو فرع، أو commit من سجلّه (P5.9)؛ والملف المحلي بملف آخر وحده
         if (loc is Location.File && loc.local) {
             TextButton(onClick = model::startCompare) { Text(tr("مقارنة مع ملف آخر…", "Compare with another file…"), maxLines = 1, softWrap = false) }
+            // نسخ الملف المحلي ومقارنتها، بلا commit (P4.50)
+            LocalVersionsMenu(model, loc)
         } else if (!(loc is Location.Diff && loc.localNew)) {
             TextButton(onClick = { compareOpen = true }) { Text(tr("مقارنة مع…", "Compare with…"), maxLines = 1, softWrap = false) }
         }

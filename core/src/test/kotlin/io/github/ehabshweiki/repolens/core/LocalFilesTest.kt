@@ -120,4 +120,68 @@ class LocalFilesTest {
         assertEquals(File(base, "local/d1"), RepoStorage.localDir(base, entry))
         assertEquals(File(base, "local"), RepoStorage.localRoot(base))
     }
+
+    // ───── نسخ الملف المحلي (P4.50) ─────
+
+    @Test
+    fun aFileAddedAgainUnderItsNameBecomesItsNextVersionAndKeepsTheOldOnes() {
+        add("docs/a.md", "أولى\n")
+        assertEquals(1, local.current("docs/a.md"))
+        assertEquals(2, local.addVersion("docs/a.md", "ثانية\n".byteInputStream()))
+        assertEquals(3, local.addVersion("docs/a.md", "ثالثة\n".byteInputStream()))
+        assertEquals("ثالثة\n", local.read("docs/a.md")!!.toString(Charsets.UTF_8))
+        assertEquals(listOf(1, 2), local.versions("docs/a.md").map { it.n })
+        assertEquals("أولى\n", local.read("docs/a.md", 1)!!.toString(Charsets.UTF_8))
+        assertEquals("ثانية\n", local.read("docs/a.md", 2)!!.toString(Charsets.UTF_8))
+        assertNull(local.read("docs/a.md", 3))
+        assertTrue(local.exists("docs/a.md", 2))
+        assertFalse(local.exists("docs/a.md", 7))
+        // النص نفسه مرة أخرى لا يضيف نسخة
+        assertEquals(3, local.addVersion("docs/a.md", "ثالثة\n".byteInputStream()))
+        assertEquals(2, local.versions("docs/a.md").size)
+        // ملف جديد يُضاف نسخته الأولى
+        assertEquals(1, local.addVersion("b.md", "ب\n".byteInputStream()))
+        assertTrue(local.versions("b.md").isEmpty())
+    }
+
+    @Test
+    fun theVersionsAreNotListedNorReachableAsAPathAndGoWithTheirFile() {
+        add("a.md", "1\n")
+        local.addVersion("a.md", "2\n".byteInputStream())
+        assertEquals(listOf("a.md"), local.list("").map { it.path })
+        assertEquals(listOf("a.md"), local.all())
+        assertNull(LocalFiles.normalize("${LocalFiles.VERSIONS}/a.md/1"))
+        assertFalse(local.isFile("${LocalFiles.VERSIONS}/a.md/1"))
+        assertTrue(local.delete("a.md"))
+        assertTrue(local.versions("a.md").isEmpty())
+        assertFalse(File(local.root, LocalFiles.VERSIONS).exists())
+    }
+
+    @Test
+    fun aVersionHasItsOwnReferenceAndComparisonsBetweenVersions() {
+        assertEquals("~local@2", LocalFiles.versionRev(2))
+        assertEquals(2, LocalFiles.versionOf("~local@2"))
+        assertNull(LocalFiles.versionOf(LocalFiles.REV))
+        assertNull(LocalFiles.versionOf("~local@x"))
+        assertTrue(LocalFiles.isLocalRev("~local@2"))
+        assertTrue(LocalFiles.isLocalRev(LocalFiles.REV))
+        assertFalse(LocalFiles.isLocalRev("main"))
+        // النسخة 1 مقارنةً بالحالية: الحالية الجهة الجديدة
+        val d = FileCompare.diff(CompareSide("r", "a.md", local = true), CompareSide("r", "a.md", LocalFiles.versionRev(1), local = true), "main")!!
+        assertEquals(LocalFiles.REV, d.rev)
+        assertEquals("~local@1", d.baseRev)
+        assertEquals("a.md · v1", d.baseLabel)
+        assertTrue(d.localNew && d.localBase)
+        // كل جهة تُفتح وحدها بنسختها
+        val (old, new) = FileCompare.sides(d, "main", baseExists = true)
+        assertEquals(Location.File("r", "a.md", "~local@1", local = true), old)
+        assertEquals(Location.File("r", "a.md", local = true), new)
+        assertEquals(CompareSide("r", "a.md", "~local@1", local = true), CompareSide.of(old!!))
+        // والتبديل
+        val swapped = FileCompare.swap(d, "main")!!
+        assertEquals("~local@1", swapped.rev)
+        assertEquals(LocalFiles.REV, swapped.baseRev)
+        // الملف نفسه بالنسخة نفسها لا يُقارن بنفسه
+        assertNull(FileCompare.diff(CompareSide("r", "a.md", "~local@1", local = true), CompareSide("r", "a.md", "~local@1", local = true), "main"))
+    }
 }
